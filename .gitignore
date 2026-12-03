@@ -1,0 +1,38 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Django
+*.log
+db.sqlite3
+*.sqlite3
+/staticfiles/
+/media/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Dokumen spreadsheet dan PDF
+*.xlsx
+*.pdf
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store

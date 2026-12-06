@@ -1,26 +1,4 @@
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-:root {
-  --green: #2e7d32;
-  --mint: #e8f5e9;
-  --line: #dcece0;
-  --ink: #1b2e1e;
-  --muted: #5a6f5e;
-}
-
-body {
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-  background: #f1f8f2;
-  color: var(--ink);
-}
-
-.login-page {
+.page {
   min-height: 100vh;
   display: flex;
   align-items: center;
@@ -211,7 +189,7 @@ body {
   font-weight: 400;
 }
 
-.login-form {
+.form {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -345,7 +323,7 @@ body {
 }
 
 @media (max-width: 767px) {
-  .login-page {
+  .page {
     padding: 16px;
   }
 

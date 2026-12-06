@@ -17,3 +17,13 @@ Pusat Bahasa UMSURA
    ```bash
    python manage.py runserver
    ```
+
+## Frontend
+
+Frontend menggunakan React + TypeScript dengan Vite.
+
+```bash
+cd frontend
+npm install
+npm run dev
+```

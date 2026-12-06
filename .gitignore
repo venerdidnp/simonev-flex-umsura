@@ -25,6 +25,9 @@ db.sqlite3
 *.xlsx
 *.pdf
 
+# Node
+node_modules/
+
 # Distribution / packaging
 build/
 dist/

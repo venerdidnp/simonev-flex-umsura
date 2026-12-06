@@ -16,12 +16,13 @@ Including another URLconf
 """
 from django.conf import settings
 from django.contrib import admin
-from django.urls import path, re_path
+from django.urls import include, path, re_path
 
 from config.views import serve_frontend
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/v1/', include('flex.api.urls')),
 ]
 
 if not settings.DEBUG:

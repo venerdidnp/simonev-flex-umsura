@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 import os
+import tempfile
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -54,6 +55,7 @@ MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
+    'flex.middleware.AdminSessionMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
@@ -155,6 +157,21 @@ STATICFILES_DIRS = (
     else []
 )
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+SESSION_COOKIE_AGE = 30 * 60
+SESSION_SAVE_EVERY_REQUEST = True
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SAMESITE = 'Lax'
+CSRF_FAILURE_VIEW = 'flex.api.common.csrf_failure'
+
+FLEX_IMPORT_TEMP_DIR = Path(tempfile.gettempdir()) / 'flex_imports'
+FLEX_IMPORT_MAX_BYTES = 5 * 1024 * 1024
+FLEX_IMPORT_MAX_ROWS = 5000
+FLEX_IMPORT_TOKEN_TTL = 60 * 60
+FLEX_LOGIN_MAX_ATTEMPTS = 5
+FLEX_LOGIN_LOCK_MINUTES = 15
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

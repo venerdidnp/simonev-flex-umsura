@@ -1,0 +1,62 @@
+from flex.api.common import api_view, json_response, parse_body
+from flex.models import AturanRekomendasi
+from flex.services.errors import APIError
+from flex.services.rekomendasi_service import (
+    get_active_rule,
+    list_rules,
+    save_rule,
+    serialize_rule,
+)
+
+
+VALID_TUJUAN = {choice[0] for choice in AturanRekomendasi.Tujuan.choices}
+
+
+def _normalize_tujuan(value):
+    tujuan = str(value or '').strip().upper()
+    if tujuan and tujuan not in VALID_TUJUAN:
+        raise APIError('Tujuan aturan tidak valid.', 400)
+    return tujuan or None
+
+
+def _update_rule(request, tujuan, data):
+    parameter = data.get('parameter') if 'parameter' in data else data
+    return json_response(
+        {
+            'detail': 'Aturan baru berhasil disimpan.',
+            'aturan': save_rule(
+                tujuan,
+                parameter,
+                request.flex_admin,
+            ),
+        },
+    )
+
+
+@api_view('GET', 'PUT')
+def aturan_list(request):
+    if request.method == 'PUT':
+        data = parse_body(request)
+        tujuan = _normalize_tujuan(
+            data.get('tujuan') or 'KELULUSAN_FLEX',
+        )
+        return _update_rule(request, tujuan, data)
+
+    tujuan = _normalize_tujuan(request.GET.get('tujuan'))
+    active = get_active_rule(tujuan or 'KELULUSAN_FLEX')
+    return json_response(
+        {
+            'aktif': serialize_rule(active) if active else None,
+            'versi': list_rules(tujuan),
+        },
+    )
+
+
+@api_view('PUT')
+def aturan_update(request, tujuan):
+    tujuan = _normalize_tujuan(tujuan)
+    if tujuan is None:
+        raise APIError('Tujuan aturan wajib diisi.', 400)
+
+    data = parse_body(request)
+    return _update_rule(request, tujuan, data)

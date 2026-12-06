@@ -1,0 +1,79 @@
+from django.urls import path, re_path
+
+from flex.api import (
+    aturan,
+    audit,
+    auth,
+    dashboard,
+    impor,
+    mahasiswa,
+    rekap,
+    rekomendasi,
+)
+from flex.api.common import json_error
+
+
+app_name = 'flex_api'
+
+
+def api_not_found(request, *args, **kwargs):
+    return json_error('Endpoint API tidak ditemukan.', status=404)
+
+
+urlpatterns = [
+    path('auth/login', auth.login, name='auth-login'),
+    path('auth/logout', auth.logout, name='auth-logout'),
+    path('auth/me', auth.me, name='auth-me'),
+    path('audit', audit.audit_list, name='audit-list'),
+    path('impor/template', impor.template, name='impor-template'),
+    path('impor/pratinjau', impor.pratinjau, name='impor-pratinjau'),
+    path(
+        'impor/pratinjau/<str:token>',
+        impor.batalkan_pratinjau,
+        name='impor-pratinjau-delete',
+    ),
+    path(
+        'impor/konfirmasi/<str:token>',
+        impor.konfirmasi,
+        name='impor-konfirmasi',
+    ),
+    path('impor/batch', impor.batch_list, name='impor-batch-list'),
+    path(
+        'impor/batch/<int:id_batch>/cancel',
+        impor.batch_batal,
+        name='impor-batch-cancel',
+    ),
+    path('impor/skor', impor.skor_baru, name='impor-skor-create'),
+    path(
+        'impor/skor/<int:id_skor>',
+        impor.skor_ubah,
+        name='impor-skor-update',
+    ),
+    path('mahasiswa', mahasiswa.mahasiswa_list, name='mahasiswa-list'),
+    path(
+        'mahasiswa/<str:nim>/tren',
+        mahasiswa.mahasiswa_tren,
+        name='mahasiswa-tren',
+    ),
+    path(
+        'mahasiswa/<str:nim>',
+        mahasiswa.mahasiswa_detail,
+        name='mahasiswa-detail',
+    ),
+    path('dashboard', dashboard.dashboard, name='dashboard'),
+    path(
+        'dashboard/perbandingan',
+        dashboard.perbandingan,
+        name='dashboard-perbandingan',
+    ),
+    path('referensi', dashboard.referensi, name='referensi'),
+    path('aturan', aturan.aturan_list, name='aturan-list'),
+    path('aturan/<str:tujuan>', aturan.aturan_update, name='aturan-update'),
+    path(
+        'rekomendasi/hitung',
+        rekomendasi.hitung,
+        name='rekomendasi-hitung',
+    ),
+    path('rekap/pdf', rekap.rekap_pdf, name='rekap-pdf'),
+    re_path(r'^.*$', api_not_found, name='api-not-found'),
+]

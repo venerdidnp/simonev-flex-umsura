@@ -173,6 +173,7 @@ class Command(BaseCommand):
         )
 
         aturan = AturanRekomendasi.objects.create(
+            versi=1,
             tujuan=AturanRekomendasi.Tujuan.KELULUSAN_FLEX,
             parameter=RULE_PARAMETER,
             berlaku_sejak=timezone.now(),

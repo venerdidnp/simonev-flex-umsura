@@ -1,0 +1,300 @@
+.ms {
+  font-family: 'Material Symbols Outlined';
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 16px;
+  width: 16px;
+  height: 16px;
+  overflow: hidden;
+  letter-spacing: -0.1px;
+  font-style: normal;
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: 25px;
+  box-shadow: var(--sh);
+}
+
+.rule {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: var(--mint);
+  border: 1px solid var(--line);
+  border-left: 4px solid #66bb6a;
+  border-radius: 24px;
+  padding: 17px 21px 17px 24px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink);
+}
+
+.rule .ms {
+  color: var(--green);
+  margin-top: 2px;
+  flex: none;
+}
+
+.rule b {
+  font-weight: 700;
+}
+
+.filt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+}
+
+.fl {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 180px;
+  min-width: 160px;
+}
+
+.fl.w {
+  flex: 1.4 1 240px;
+}
+
+.fl label {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  color: var(--muted);
+}
+
+.selw {
+  position: relative;
+  display: block;
+}
+
+.fl select {
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  color: var(--ink);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 11px 39px 11px 15px;
+  cursor: pointer;
+  outline: none;
+  box-shadow: none;
+}
+
+.fl select:focus {
+  border-color: var(--green);
+}
+
+.sel {
+  position: absolute;
+  right: 15px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
+.fbtn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--green);
+  color: #fff;
+  border: 1px solid var(--green);
+  border-radius: 9999px;
+  padding: 10px 16px;
+  height: 38px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  cursor: pointer;
+}
+
+.hit:hover {
+  background: #276b2b;
+}
+
+.hit svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.exp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #fff;
+  color: var(--green);
+  border: 1px solid var(--green);
+  border-radius: 9999px;
+  padding: 10px 17px;
+  height: 38px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  cursor: pointer;
+}
+
+.exp:hover {
+  background: var(--mint);
+}
+
+.exp svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.tcard2 {
+  padding: 0;
+  overflow: hidden;
+}
+
+.tw {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.kt {
+  min-width: 980px;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.kt th {
+  text-align: left;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  color: var(--ink);
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.kt td {
+  padding: 18px 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.kt th:first-child,
+.kt td:first-child {
+  padding-left: 16px;
+  white-space: nowrap;
+}
+
+.kt th:last-child,
+.kt td:last-child {
+  padding-right: 16px;
+}
+
+.kt tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.kt tbody tr:nth-child(even) {
+  background: rgba(232, 245, 233, 0.6);
+}
+
+.kt td.n,
+.kt th.n {
+  text-align: right;
+  padding-right: 12px;
+}
+
+.kt td.nm,
+.kt td.pr {
+  font-size: 13px;
+}
+
+.kt td.s5 {
+  color: var(--green);
+  font-weight: 600;
+}
+
+.kt td.s5.off {
+  color: var(--ink);
+}
+
+.kt td.na {
+  color: var(--muted);
+}
+
+.kt td.kat {
+  font-weight: 600;
+}
+
+.st {
+  display: inline-block;
+  border-radius: 9999px;
+  padding: 5px 9px;
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+.st.ok {
+  background: var(--mint);
+  border: 1px solid var(--line);
+  color: var(--green);
+}
+
+.st.no {
+  background: #f1f5f9;
+  color: #475569;
+  padding: 4px 8px;
+}
+
+.st.wr {
+  background: #fef3c7;
+  color: #92400e;
+  padding: 4px 8px;
+}
+
+.ar {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+  min-width: 130px;
+}
+
+.arOk {
+  color: var(--green);
+}

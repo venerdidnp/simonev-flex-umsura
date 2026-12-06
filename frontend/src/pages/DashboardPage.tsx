@@ -1,21 +1,12 @@
 import { Fragment, useState } from 'react'
 import type { MouseEvent } from 'react'
-import { Link } from 'react-router-dom'
 
 import chevronDownIcon from '../assets/icons/chevron-down.svg'
 import chevronRightIcon from '../assets/icons/chevron-right.svg'
 import dashboardIcon from '../assets/icons/dashboard.svg'
 import printIcon from '../assets/icons/print.svg'
+import AppLayout from '../components/AppLayout'
 import styles from './DashboardPage.module.css'
-
-const navItems = [
-  { icon: 'home', label: 'Dashboard Analitik' },
-  { icon: 'person_search', label: 'Cari Mahasiswa' },
-  { icon: 'upload_file', label: 'Input & Impor Skor' },
-  { icon: 'workspace_premium', label: 'Kandidat Rekomendasi' },
-  { icon: 'history', label: 'Log Audit' },
-  { icon: 'tune', label: 'Aturan' },
-]
 
 const breadcrumbs = [
   'Tingkat Universitas',
@@ -24,7 +15,6 @@ const breadcrumbs = [
 ]
 
 function DashboardPage() {
-  const [activeNav, setActiveNav] = useState(0)
   const [activeCrumb, setActiveCrumb] = useState(0)
 
   const handleDemoLink = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -32,80 +22,36 @@ function DashboardPage() {
   }
 
   return (
-    <div className={styles.layout}>
-      <aside className={styles.side}>
-        <div>
-          <Link
-            to="/dashboard"
-            className={styles.logo}
-            aria-label="UMSURA Pusat Bahasa"
+    <AppLayout
+      activeNav="dashboard"
+      label="Dashboard Analitik"
+      labelIcon={dashboardIcon}
+      actions={
+        <>
+          <div className={styles.selw}>
+            <select aria-label="Filter angkatan">
+              <option>Semua Angkatan</option>
+              <option>Angkatan 2024</option>
+              <option>Angkatan 2023</option>
+            </select>
+            <img
+              className={styles.sel}
+              src={chevronDownIcon}
+              alt=""
+              aria-hidden="true"
+            />
+          </div>
+          <button
+            type="button"
+            className={styles.pillbtn}
+            onClick={() => window.print()}
           >
-            <img alt="UMSURA Pusat Bahasa" src="/logo-umsura-pusba.png" />
-          </Link>
-          <nav className={styles.menu} aria-label="Menu utama">
-            {navItems.map((item, index) => (
-              <a
-                key={item.label}
-                href="#"
-                className={`${styles.nav} ${activeNav === index ? styles.on : ''}`}
-                aria-current={activeNav === index ? 'page' : undefined}
-                onClick={(event) => {
-                  event.preventDefault()
-                  setActiveNav(index)
-                }}
-              >
-                <span className={styles.ms}>{item.icon}</span>
-                <span>{item.label}</span>
-              </a>
-            ))}
-          </nav>
-        </div>
-        <div className={styles.me}>
-          <div className={styles.prof}>
-            <div className={styles.av}>AP</div>
-            <div>
-              <b>Admin Pusat Bahasa</b>
-              <span className={styles.cap}>Staf Internal</span>
-            </div>
-          </div>
-          <Link to="/" className={styles.out}>
-            <span className={styles.ms}>logout</span>
-            Keluar
-          </Link>
-        </div>
-      </aside>
-
-      <div className={styles.main}>
-        <header className={styles.top}>
-          <div className={styles.pillbtn} style={{ cursor: 'default' }}>
-            <img src={dashboardIcon} alt="" aria-hidden="true" />
-            Dashboard Analitik
-          </div>
-          <div className={styles.ctrl}>
-            <div className={styles.selw}>
-              <select aria-label="Filter angkatan">
-                <option>Semua Angkatan</option>
-                <option>Angkatan 2024</option>
-                <option>Angkatan 2023</option>
-              </select>
-              <img
-                className={styles.sel}
-                src={chevronDownIcon}
-                alt=""
-                aria-hidden="true"
-              />
-            </div>
-            <button
-              type="button"
-              className={styles.pillbtn}
-              onClick={() => window.print()}
-            >
-              <img src={printIcon} alt="" aria-hidden="true" />
-              Ekspor Rekap PDF
-            </button>
-          </div>
-        </header>
-
+            <img src={printIcon} alt="" aria-hidden="true" />
+            Ekspor Rekap PDF
+          </button>
+        </>
+      }
+    >
         <section className={`${styles.card} ${styles.hero}`}>
           <div className={styles.hd}>
             <div>
@@ -271,7 +217,7 @@ function DashboardPage() {
               <span className={styles.chip}>3 Fakultas</span>
             </div>
             <div className={styles.list}>
-              <div className={`${styles.sc} ${styles.top}`}>
+              <div className={`${styles.sc} ${styles.featured}`}>
                 <div className={styles.row}>
                   <b>Fakultas Teknik</b>
                   <span className={styles.npill}>• n = 22</span>
@@ -342,8 +288,7 @@ function DashboardPage() {
             </div>
           </section>
         </div>
-      </div>
-    </div>
+    </AppLayout>
   )
 }
 

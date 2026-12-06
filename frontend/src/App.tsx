@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import CandidatesPage from './pages/CandidatesPage'
 import DashboardPage from './pages/DashboardPage'
 import InputScorePage from './pages/InputScorePage'
+import LogAuditPage from './pages/LogAuditPage'
 import LoginPage from './pages/LoginPage'
 import SearchPage from './pages/SearchPage'
 
@@ -18,6 +19,7 @@ function App() {
           path="/kandidat-rekomendasi"
           element={<CandidatesPage />}
         />
+        <Route path="/log-audit" element={<LogAuditPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

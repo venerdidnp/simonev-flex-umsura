@@ -24,7 +24,12 @@ const navItems: {
     label: 'Cari Mahasiswa',
     to: '/cari-mahasiswa',
   },
-  { key: 'input', icon: 'upload_file', label: 'Input & Impor Skor' },
+  {
+    key: 'input',
+    icon: 'upload_file',
+    label: 'Input & Impor Skor',
+    to: '/input-skor',
+  },
   {
     key: 'candidates',
     icon: 'workspace_premium',
@@ -37,7 +42,7 @@ const navItems: {
 type AppLayoutProps = {
   activeNav: NavKey
   label: string
-  labelIcon: string
+  labelIcon: ReactNode
   actions?: ReactNode
   children: ReactNode
 }
@@ -118,7 +123,11 @@ function AppLayout({
       <div className={styles.main}>
         <header className={styles.top}>
           <div className={styles.label}>
-            <img src={labelIcon} alt="" aria-hidden="true" />
+            {typeof labelIcon === 'string' ? (
+              <img src={labelIcon} alt="" aria-hidden="true" />
+            ) : (
+              labelIcon
+            )}
             {label}
           </div>
           {actions && <div className={styles.ctrl}>{actions}</div>}

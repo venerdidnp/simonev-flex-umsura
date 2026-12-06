@@ -181,6 +181,13 @@
   flex: none;
 }
 
+.label svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--green);
+}
+
 .ctrl {
   display: flex;
   flex-wrap: wrap;

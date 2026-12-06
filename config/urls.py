@@ -14,9 +14,17 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
+from django.conf import settings
 from django.contrib import admin
-from django.urls import path
+from django.urls import path, re_path
+
+from config.views import serve_frontend
 
 urlpatterns = [
     path('admin/', admin.site.urls),
 ]
+
+if not settings.DEBUG:
+    urlpatterns += [
+        re_path(r'^(?!api(?:/|$))(?P<path>.*)$', serve_frontend),
+    ]

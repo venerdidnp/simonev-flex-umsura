@@ -1,0 +1,369 @@
+from decimal import Decimal
+
+from django.contrib.auth.hashers import make_password
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
+from django.utils import timezone
+
+from flex.models import (
+    Admin,
+    AturanRekomendasi,
+    BatchImpor,
+    Fakultas,
+    HasilRekomendasi,
+    JenisTes,
+    LogAudit,
+    Mahasiswa,
+    Prodi,
+    Skor,
+)
+
+FACULTIES = [
+    ('FT', 'Fakultas Teknik'),
+    ('FEB', 'Fakultas Ekonomi dan Bisnis'),
+    ('FIK', 'Fakultas Ilmu Kesehatan'),
+]
+
+PRODI = [
+    ('IF', 'Teknik Informatika', 'FT'),
+    ('SI', 'Sistem Informasi', 'FT'),
+    ('MN', 'Manajemen', 'FEB'),
+    ('AK', 'Akuntansi', 'FEB'),
+    ('KP', 'Keperawatan', 'FIK'),
+    ('GZ', 'Gizi', 'FIK'),
+]
+
+JENIS_TES = [
+    ('MAPPING', 1, 'Mapping', '0', '100'),
+    ('MKU', 2, 'MKU', '0', '100'),
+    ('CONVERSATION', 3, 'Conversation', '0', '100'),
+    ('TOEIC_PEMBELAJARAN', 4, 'TOEIC Pembelajaran', '10', '990'),
+    ('TOEIC_INTERNASIONAL', 5, 'TOEIC Internasional', '10', '990'),
+]
+
+RULE_PARAMETER = {
+    'kode_tes_kelulusan': 'TOEIC_INTERNASIONAL',
+    'nilai_min_kelulusan': 440,
+    'semester_wajib': [1, 2, 3, 4, 5],
+    'kategori': {
+        'Sangat Bagus': {'min': 500, 'maks': 990},
+        'Bagus': {'min': 440, 'maks': 499},
+        'Cukup': {'min': 0, 'maks': 439},
+    },
+}
+
+GROUP_A_SCORES = {
+    1: (540, 86, 91, 720, 815),
+    2: (505, 84, 89, 695, 465),
+    3: (480, 78, 80, 610, 390),
+    4: (72, 85, 88, 650, 510),
+    5: (81, 79, 84, 600, 455),
+    6: (65, 74, 77, 560, 428),
+    7: (88, 90, 92, 710, 540),
+    8: (74, 82, 86, 640, 470),
+    9: (69, 76, 79, 580, 415),
+    10: (90, 88, 93, 730, 525),
+    11: (77, 81, 83, 620, 448),
+    12: (60, 70, 72, 500, 399),
+    13: (85, 87, 90, 690, 505),
+    14: (79, 80, 85, 630, 460),
+    15: (70, 75, 78, 550, 435),
+}
+
+GROUP_A_LETTERS = 'ABCDEFGHIJKLMNO'
+
+
+class Command(BaseCommand):
+    help = 'Mengisi database dengan data dummy Program FLEX.'
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            '--reset',
+            action='store_true',
+            help='Hapus data FLEX yang ada sebelum membuat data dummy baru.',
+        )
+
+    def handle(self, *args, **options):
+        with transaction.atomic():
+            if options['reset']:
+                self._reset_data()
+            elif self._has_existing_data():
+                raise CommandError(
+                    'Data FLEX sudah tersedia. Gunakan --reset untuk membuat ulang.',
+                )
+
+            self._seed_data()
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                'Seed selesai: '
+                f'{Fakultas.objects.count()} fakultas, '
+                f'{Prodi.objects.count()} prodi, '
+                f'{JenisTes.objects.count()} jenis tes, '
+                f'{Mahasiswa.objects.count()} mahasiswa, '
+                f'{Skor.objects.count()} skor, '
+                f'{HasilRekomendasi.objects.count()} hasil rekomendasi, '
+                f'{BatchImpor.objects.count()} batch, '
+                f'{LogAudit.objects.count()} log audit.',
+            ),
+        )
+
+    def _has_existing_data(self):
+        return any(
+            model.objects.exists()
+            for model in (
+                Fakultas,
+                Prodi,
+                Mahasiswa,
+                JenisTes,
+                Admin,
+                BatchImpor,
+                Skor,
+                AturanRekomendasi,
+                HasilRekomendasi,
+                LogAudit,
+            )
+        )
+
+    def _reset_data(self):
+        LogAudit.objects.all().delete()
+        HasilRekomendasi.objects.all().delete()
+        Skor.objects.all().delete()
+        BatchImpor.objects.all().delete()
+        AturanRekomendasi.objects.all().delete()
+        Mahasiswa.objects.all().delete()
+        Prodi.objects.all().delete()
+        Fakultas.objects.all().delete()
+        JenisTes.objects.all().delete()
+        Admin.objects.all().delete()
+
+    def _seed_data(self):
+        fakultas_by_code = {}
+        for code, name in FACULTIES:
+            fakultas_by_code[code] = Fakultas.objects.create(
+                kode_fakultas=code,
+                nama=name,
+            )
+
+        prodi_by_code = {}
+        for code, name, fakultas_code in PRODI:
+            prodi_by_code[code] = Prodi.objects.create(
+                kode_prodi=code,
+                nama=name,
+                kode_fakultas=fakultas_by_code[fakultas_code],
+            )
+
+        jenis_tes_by_code = {}
+        jenis_tes_by_semester = {}
+        for code, semester, name, nilai_min, nilai_maks in JENIS_TES:
+            jenis_tes = JenisTes.objects.create(
+                kode_tes=code,
+                semester=semester,
+                nama=name,
+                nilai_min=Decimal(nilai_min),
+                nilai_maks=Decimal(nilai_maks),
+            )
+            jenis_tes_by_code[code] = jenis_tes
+            jenis_tes_by_semester[semester] = jenis_tes
+
+        admin = Admin.objects.create(
+            username='admin_pusba',
+            password_hash=make_password('AdminFlex2026!'),
+            aktif=True,
+        )
+
+        aturan = AturanRekomendasi.objects.create(
+            tujuan=AturanRekomendasi.Tujuan.KELULUSAN_FLEX,
+            parameter=RULE_PARAMETER,
+            berlaku_sejak=timezone.now(),
+            dibuat_oleh=admin,
+            aktif=True,
+        )
+
+        batch_s1 = BatchImpor.objects.create(
+            kode_tes=jenis_tes_by_code['MAPPING'],
+            nama_berkas='impor_mapping_s1.xlsx',
+            id_admin=admin,
+            jumlah_valid=100,
+            jumlah_ditolak=0,
+            status=BatchImpor.Status.AKTIF,
+        )
+        batch_s2 = BatchImpor.objects.create(
+            kode_tes=jenis_tes_by_code['MKU'],
+            nama_berkas='impor_mku_s2.xlsx',
+            id_admin=admin,
+            jumlah_valid=75,
+            jumlah_ditolak=2,
+            status=BatchImpor.Status.AKTIF,
+        )
+        batch_s3 = BatchImpor.objects.create(
+            kode_tes=jenis_tes_by_code['CONVERSATION'],
+            nama_berkas='impor_conversation_s3.xlsx',
+            id_admin=admin,
+            jumlah_valid=75,
+            jumlah_ditolak=1,
+            status=BatchImpor.Status.AKTIF,
+        )
+        batch_by_semester = {
+            1: batch_s1,
+            2: batch_s2,
+            3: batch_s3,
+        }
+
+        prodi_codes = [item[0] for item in PRODI]
+        for nomor in range(1, 101):
+            nim = f'{nomor:011d}'
+            prodi = prodi_by_code[prodi_codes[(nomor - 1) % len(prodi_codes)]]
+
+            if nomor <= 15:
+                angkatan = 2024
+                nama = f'Nama Contoh {GROUP_A_LETTERS[nomor - 1]}'
+                nilai_per_semester = {
+                    semester: Decimal(str(nilai))
+                    for semester, nilai in enumerate(
+                        GROUP_A_SCORES[nomor],
+                        start=1,
+                    )
+                }
+            elif nomor <= 75:
+                angkatan = 2025
+                nama = f'Mahasiswa Aktif {nomor:03d}'
+                index = nomor - 16
+                nilai_per_semester = {
+                    1: Decimal(str(55 + (index * 7) % 36)),
+                    2: Decimal(str(65 + (index * 5) % 26)),
+                    3: Decimal(str(60 + (index * 11) % 31)),
+                }
+            else:
+                angkatan = 2026
+                nama = f'Mahasiswa Baru {nomor:03d}'
+                index = nomor - 76
+                nilai_per_semester = {
+                    1: Decimal(str(50 + (index * 13) % 41)),
+                }
+
+            mahasiswa = Mahasiswa.objects.create(
+                nim=nim,
+                nama=nama,
+                kode_prodi=prodi,
+                angkatan=angkatan,
+            )
+
+            for semester, nilai in nilai_per_semester.items():
+                jenis_tes = jenis_tes_by_semester[semester]
+                batch = batch_by_semester.get(semester)
+                Skor.objects.create(
+                    nim=mahasiswa,
+                    kode_tes=jenis_tes,
+                    nilai=nilai,
+                    id_batch=batch,
+                    sumber=(
+                        Skor.Sumber.IMPOR
+                        if batch is not None
+                        else Skor.Sumber.MANUAL
+                    ),
+                )
+
+            status, kategori = self._evaluate(
+                nilai_per_semester,
+                aturan.parameter,
+            )
+            HasilRekomendasi.objects.create(
+                nim=mahasiswa,
+                tujuan='KELULUSAN_FLEX',
+                status=status,
+                kategori=kategori,
+                rincian={
+                    'semester_wajib': [1, 2, 3, 4, 5],
+                    'semester_terisi': sorted(nilai_per_semester),
+                    'semester_kosong': [
+                        semester
+                        for semester in range(1, 6)
+                        if semester not in nilai_per_semester
+                    ],
+                    'nilai': {
+                        jenis_tes_by_semester[semester].kode_tes: str(nilai)
+                        for semester, nilai in sorted(
+                            nilai_per_semester.items(),
+                        )
+                    },
+                    'ambang_kelulusan': aturan.parameter[
+                        'nilai_min_kelulusan'
+                    ],
+                    'kategori': kategori,
+                    'aturan_versi': aturan.versi,
+                },
+                versi=aturan,
+            )
+
+        LogAudit.objects.create(
+            id_admin=admin,
+            aksi=LogAudit.Aksi.MASUK,
+            detail='Admin admin_pusba berhasil masuk ke sistem.',
+        )
+        LogAudit.objects.create(
+            id_admin=admin,
+            aksi=LogAudit.Aksi.IMPOR,
+            detail=(
+                f'Impor batch #{batch_s1.id_batch} '
+                f'({batch_s1.nama_berkas}) untuk Semester 1.'
+            ),
+        )
+        LogAudit.objects.create(
+            id_admin=admin,
+            aksi=LogAudit.Aksi.IMPOR,
+            detail=(
+                f'Impor batch #{batch_s2.id_batch} '
+                f'({batch_s2.nama_berkas}) untuk Semester 2.'
+            ),
+        )
+        LogAudit.objects.create(
+            id_admin=admin,
+            aksi=LogAudit.Aksi.IMPOR,
+            detail=(
+                f'Impor batch #{batch_s3.id_batch} '
+                f'({batch_s3.nama_berkas}) untuk Semester 3.'
+            ),
+        )
+        LogAudit.objects.create(
+            id_admin=admin,
+            aksi=LogAudit.Aksi.UBAH_ATURAN,
+            detail=f'Aturan rekomendasi versi {aturan.versi} diaktifkan.',
+        )
+        LogAudit.objects.create(
+            id_admin=admin,
+            aksi=LogAudit.Aksi.EKSPOR_PDF,
+            detail='Ekspor rekap PDF dashboard oleh admin_pusba.',
+        )
+        LogAudit.objects.create(
+            id_admin=None,
+            aksi=LogAudit.Aksi.GAGAL_MASUK,
+            detail='Percobaan masuk gagal untuk username tidak dikenal.',
+        )
+
+    def _evaluate(self, nilai_per_semester, parameter):
+        semester_wajib = parameter.get('semester_wajib', [1, 2, 3, 4, 5])
+        missing = [
+            semester
+            for semester in semester_wajib
+            if semester not in nilai_per_semester
+        ]
+        if missing:
+            return HasilRekomendasi.Status.DATA_BELUM_LENGKAP, None
+
+        nilai_akhir = nilai_per_semester[5]
+        nilai_min = Decimal(str(parameter['nilai_min_kelulusan']))
+
+        if nilai_akhir >= Decimal(str(parameter['kategori']['Sangat Bagus']['min'])):
+            kategori = 'Sangat Bagus'
+        elif nilai_akhir >= nilai_min:
+            kategori = 'Bagus'
+        else:
+            kategori = 'Cukup'
+
+        if nilai_akhir >= nilai_min:
+            status = HasilRekomendasi.Status.RECOMMENDED
+        else:
+            status = HasilRekomendasi.Status.NOT_RECOMMENDED
+
+        return status, kategori

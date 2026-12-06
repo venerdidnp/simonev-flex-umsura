@@ -1,3 +1,191 @@
 from django.db import models
 
-# Create your models here.
+
+class Fakultas(models.Model):
+    kode_fakultas = models.CharField(max_length=10, primary_key=True)
+    nama = models.CharField(max_length=100, unique=True)
+
+    class Meta:
+        verbose_name_plural = 'Fakultas'
+
+    def __str__(self):
+        return f'{self.kode_fakultas} - {self.nama}'
+
+
+class Prodi(models.Model):
+    kode_prodi = models.CharField(max_length=10, primary_key=True)
+    nama = models.CharField(max_length=100)
+    kode_fakultas = models.ForeignKey(Fakultas, on_delete=models.CASCADE)
+
+    class Meta:
+        verbose_name_plural = 'Prodi'
+
+    def __str__(self):
+        return f'{self.kode_prodi} - {self.nama}'
+
+
+class Mahasiswa(models.Model):
+    nim = models.CharField(max_length=11, primary_key=True)
+    nama = models.CharField(max_length=100, db_index=True)
+    kode_prodi = models.ForeignKey(Prodi, on_delete=models.CASCADE)
+    angkatan = models.SmallIntegerField()
+
+    class Meta:
+        verbose_name_plural = 'Mahasiswa'
+
+    def __str__(self):
+        return f'{self.nim} - {self.nama}'
+
+
+class JenisTes(models.Model):
+    kode_tes = models.CharField(max_length=25, primary_key=True)
+    semester = models.SmallIntegerField(unique=True)
+    nama = models.CharField(max_length=50)
+    nilai_min = models.DecimalField(max_digits=6, decimal_places=2)
+    nilai_maks = models.DecimalField(max_digits=6, decimal_places=2)
+
+    class Meta:
+        verbose_name_plural = 'Jenis Tes'
+
+    def __str__(self):
+        return f'Semester {self.semester} - {self.nama}'
+
+
+class Admin(models.Model):
+    id_admin = models.AutoField(primary_key=True)
+    username = models.CharField(max_length=50, unique=True)
+    password_hash = models.CharField(max_length=255)
+    gagal_masuk = models.SmallIntegerField(default=0)
+    terkunci_hingga = models.DateTimeField(null=True, blank=True)
+    aktif = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name_plural = 'Admin'
+
+    def __str__(self):
+        return self.username
+
+
+class BatchImpor(models.Model):
+    class Status(models.TextChoices):
+        AKTIF = 'AKTIF', 'Aktif'
+        DIBATALKAN = 'DIBATALKAN', 'Dibatalkan'
+
+    id_batch = models.BigAutoField(primary_key=True)
+    kode_tes = models.ForeignKey(JenisTes, on_delete=models.PROTECT)
+    nama_berkas = models.CharField(max_length=255)
+    waktu = models.DateTimeField(auto_now_add=True)
+    id_admin = models.ForeignKey(Admin, on_delete=models.PROTECT)
+    jumlah_valid = models.IntegerField()
+    jumlah_ditolak = models.IntegerField()
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.AKTIF,
+    )
+
+    class Meta:
+        verbose_name_plural = 'Batch Impor'
+
+    def __str__(self):
+        return f'{self.nama_berkas} ({self.status})'
+
+
+class Skor(models.Model):
+    class Sumber(models.TextChoices):
+        IMPOR = 'IMPOR', 'Impor'
+        MANUAL = 'MANUAL', 'Manual'
+
+    id_skor = models.BigAutoField(primary_key=True)
+    nim = models.ForeignKey(Mahasiswa, on_delete=models.CASCADE)
+    kode_tes = models.ForeignKey(JenisTes, on_delete=models.PROTECT)
+    nilai = models.DecimalField(max_digits=6, decimal_places=2)
+    id_batch = models.ForeignKey(
+        BatchImpor,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    sumber = models.CharField(max_length=10, choices=Sumber.choices)
+    dibuat_pada = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name_plural = 'Skor'
+        constraints = [
+            models.UniqueConstraint(
+                fields=('nim', 'kode_tes'),
+                name='unique_skor_nim_kode_tes',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.nim_id} - {self.kode_tes_id}: {self.nilai}'
+
+
+class AturanRekomendasi(models.Model):
+    class Tujuan(models.TextChoices):
+        KATEGORI = 'KATEGORI', 'Kategori'
+        KELULUSAN_FLEX = 'KELULUSAN_FLEX', 'Kelulusan FLEX'
+
+    versi = models.AutoField(primary_key=True)
+    tujuan = models.CharField(max_length=30, choices=Tujuan.choices)
+    parameter = models.JSONField()
+    berlaku_sejak = models.DateTimeField()
+    dibuat_oleh = models.ForeignKey(Admin, on_delete=models.PROTECT)
+    aktif = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name_plural = 'Aturan Rekomendasi'
+
+    def __str__(self):
+        return f'Versi {self.versi} - {self.tujuan}'
+
+
+class HasilRekomendasi(models.Model):
+    class Status(models.TextChoices):
+        RECOMMENDED = 'RECOMMENDED', 'Recommended'
+        NOT_RECOMMENDED = 'NOT_RECOMMENDED', 'Not Recommended'
+        DATA_BELUM_LENGKAP = 'DATA_BELUM_LENGKAP', 'Data Belum Lengkap'
+
+    id_hasil = models.BigAutoField(primary_key=True)
+    nim = models.ForeignKey(Mahasiswa, on_delete=models.CASCADE)
+    tujuan = models.CharField(max_length=30, default='KELULUSAN_FLEX')
+    status = models.CharField(max_length=25, choices=Status.choices)
+    kategori = models.CharField(max_length=30, null=True, blank=True)
+    rincian = models.JSONField()
+    versi = models.ForeignKey(AturanRekomendasi, on_delete=models.PROTECT)
+    dihitung_pada = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name_plural = 'Hasil Rekomendasi'
+
+    def __str__(self):
+        return f'{self.nim_id} - {self.status}'
+
+
+class LogAudit(models.Model):
+    class Aksi(models.TextChoices):
+        MASUK = 'MASUK', 'Masuk'
+        GAGAL_MASUK = 'GAGAL_MASUK', 'Gagal Masuk'
+        IMPOR = 'IMPOR', 'Impor'
+        BATAL_BATCH = 'BATAL_BATCH', 'Batal Batch'
+        UBAH_SKOR = 'UBAH_SKOR', 'Ubah Skor'
+        UBAH_ATURAN = 'UBAH_ATURAN', 'Ubah Aturan'
+        EKSPOR_PDF = 'EKSPOR_PDF', 'Ekspor PDF'
+
+    id_log = models.BigAutoField(primary_key=True)
+    id_admin = models.ForeignKey(
+        Admin,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    aksi = models.CharField(max_length=20, choices=Aksi.choices)
+    waktu = models.DateTimeField(auto_now_add=True)
+    detail = models.TextField()
+
+    class Meta:
+        verbose_name_plural = 'Log Audit'
+
+    def __str__(self):
+        return f'{self.aksi} - {self.waktu:%Y-%m-%d %H:%M}'

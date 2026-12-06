@@ -5,6 +5,7 @@ import DashboardPage from './pages/DashboardPage'
 import InputScorePage from './pages/InputScorePage'
 import LogAuditPage from './pages/LogAuditPage'
 import LoginPage from './pages/LoginPage'
+import RulesPage from './pages/RulesPage'
 import SearchPage from './pages/SearchPage'
 
 function App() {
@@ -20,6 +21,7 @@ function App() {
           element={<CandidatesPage />}
         />
         <Route path="/log-audit" element={<LogAuditPage />} />
+        <Route path="/aturan" element={<RulesPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

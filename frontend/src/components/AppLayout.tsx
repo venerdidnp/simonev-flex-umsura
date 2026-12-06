@@ -37,7 +37,7 @@ const navItems: {
     to: '/kandidat-rekomendasi',
   },
   { key: 'audit', icon: 'history', label: 'Log Audit', to: '/log-audit' },
-  { key: 'rules', icon: 'tune', label: 'Aturan' },
+  { key: 'rules', icon: 'tune', label: 'Aturan', to: '/aturan' },
 ]
 
 type AppLayoutProps = {

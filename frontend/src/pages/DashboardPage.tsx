@@ -5,6 +5,7 @@ import chevronRightIcon from '../assets/icons/chevron-right.svg'
 import dashboardIcon from '../assets/icons/dashboard.svg'
 import printIcon from '../assets/icons/print.svg'
 import AppLayout from '../components/AppLayout'
+import ChatAssistant from '../components/ChatAssistant'
 import {
   api,
   getErrorMessage,
@@ -625,6 +626,7 @@ function DashboardPage() {
           )}
         </section>
       </div>
+      <ChatAssistant />
     </AppLayout>
   )
 }

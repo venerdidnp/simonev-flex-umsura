@@ -1,3 +1,4 @@
+from collections import Counter
 from decimal import Decimal
 
 from django.db.models import Avg, Count, Q
@@ -363,6 +364,33 @@ def _groups_for_scope(tingkat, scope_object, students_queryset):
     return groups
 
 
+def _category_distribution(students_queryset):
+    counts = Counter()
+    seen_nims = set()
+    hasil_queryset = (
+        HasilRekomendasi.objects.filter(
+            nim_id__in=students_queryset.values('nim'),
+            tujuan='KELULUSAN_FLEX',
+        )
+        .order_by('nim_id', '-dihitung_pada')
+        .values('nim_id', 'kategori')
+    )
+    for hasil in hasil_queryset:
+        if hasil['nim_id'] in seen_nims:
+            continue
+        seen_nims.add(hasil['nim_id'])
+        counts[hasil['kategori'] or 'Belum Lengkap'] += 1
+
+    labels = ['Sangat Bagus', 'Bagus', 'Cukup', 'Belum Lengkap']
+    return [
+        {
+            'kategori': label,
+            'jumlah': counts.get(label, 0),
+        }
+        for label in labels
+    ]
+
+
 def get_dashboard(filters):
     tingkat = (filters.get('tingkat') or 'universitas').lower()
     kode = (filters.get('kode') or '').strip() or None
@@ -403,6 +431,7 @@ def get_dashboard(filters):
                 students_queryset,
                 selected_jenis,
             ),
+            'kategori': _category_distribution(students_queryset),
         },
         'kelompok': [
             _group_stats(kode_group, nama, group_queryset, selected_jenis)

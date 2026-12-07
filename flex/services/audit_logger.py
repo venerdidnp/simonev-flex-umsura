@@ -65,7 +65,7 @@ def _filter_date_range(queryset, dari, sampai):
     return queryset
 
 
-def list_audit(filters):
+def audit_queryset(filters):
     queryset = LogAudit.objects.select_related('id_admin').order_by('-waktu')
 
     aksi = (filters.get('aksi') or '').strip()
@@ -79,11 +79,15 @@ def list_audit(filters):
             | Q(id_admin__username__icontains=keyword),
         )
 
-    queryset = _filter_date_range(
+    return _filter_date_range(
         queryset,
         (filters.get('dari') or '').strip(),
         (filters.get('sampai') or '').strip(),
     )
+
+
+def list_audit(filters):
+    queryset = audit_queryset(filters)
 
     try:
         page = max(1, int(filters.get('page') or 1))

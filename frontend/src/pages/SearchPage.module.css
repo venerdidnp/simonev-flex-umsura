@@ -193,6 +193,18 @@
   height: 13px;
 }
 
+.rec.nr {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.state {
+  padding: 18px 0;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--muted);
+}
+
 .sb {
   background: var(--mint);
   border: 1px solid var(--line);
@@ -224,6 +236,11 @@
 
 .dl:hover {
   background: var(--mint);
+}
+
+.dl:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 
 .dl img {

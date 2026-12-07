@@ -132,15 +132,24 @@
   justify-content: center;
   gap: 4px;
   padding: 8px 12px;
+  border: 0;
+  background: transparent;
   border-radius: 20px;
+  font: inherit;
   font-size: 12px;
   line-height: 16px;
   font-weight: 600;
   color: var(--muted);
+  cursor: pointer;
 }
 
 .out:hover {
   background: var(--soft);
+}
+
+.out:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 
 .main {

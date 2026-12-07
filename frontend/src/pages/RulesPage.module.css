@@ -355,6 +355,25 @@
   cursor: not-allowed;
 }
 
+.error {
+  margin: 0;
+  padding: 12px 17px;
+  border: 1px solid #ffcdd2;
+  border-radius: 20px;
+  background: #ffebee;
+  color: #b71c1c;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.state {
+  padding: 12px 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+}
+
 .vers {
   display: flex;
   flex-direction: column;

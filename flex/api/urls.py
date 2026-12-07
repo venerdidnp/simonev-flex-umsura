@@ -43,11 +43,33 @@ urlpatterns = [
         impor.batch_batal,
         name='impor-batch-cancel',
     ),
+    path('batch', impor.batch_list, name='batch-list'),
+    path(
+        'batch/<int:id_batch>/batal',
+        impor.batch_batal,
+        name='batch-cancel',
+    ),
     path('impor/skor', impor.skor_baru, name='impor-skor-create'),
     path(
         'impor/skor/<int:id_skor>',
         impor.skor_ubah,
         name='impor-skor-update',
+    ),
+    path(
+        'impor/<str:token>/konfirmasi',
+        impor.konfirmasi,
+        name='impor-konfirmasi-alt',
+    ),
+    path(
+        'impor/<str:token>',
+        impor.batalkan_pratinjau,
+        name='impor-pratinjau-delete-alt',
+    ),
+    path('skor', impor.skor_baru, name='skor-create'),
+    path(
+        'skor/<int:id_skor>',
+        impor.skor_ubah,
+        name='skor-update',
     ),
     path('mahasiswa', mahasiswa.mahasiswa_list, name='mahasiswa-list'),
     path(
@@ -66,6 +88,7 @@ urlpatterns = [
         dashboard.perbandingan,
         name='dashboard-perbandingan',
     ),
+    path('perbandingan', dashboard.perbandingan, name='perbandingan'),
     path('referensi', dashboard.referensi, name='referensi'),
     path('aturan', aturan.aturan_list, name='aturan-list'),
     path('aturan/<str:tujuan>', aturan.aturan_update, name='aturan-update'),

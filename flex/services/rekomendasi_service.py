@@ -319,10 +319,41 @@ def calculate_recommendations(admin, filters):
                 versi=rule,
             ),
         )
+        student_scores = score_map_by_nim[student.nim]
         hasil_data.append(
             {
                 'nim': student.nim,
                 'nama': student.nama,
+                'angkatan': student.angkatan,
+                'prodi': {
+                    'kode_prodi': student.kode_prodi_id,
+                    'nama': student.kode_prodi.nama,
+                },
+                's1': (
+                    format_decimal(student_scores[1].nilai)
+                    if 1 in student_scores
+                    else None
+                ),
+                's2': (
+                    format_decimal(student_scores[2].nilai)
+                    if 2 in student_scores
+                    else None
+                ),
+                's3': (
+                    format_decimal(student_scores[3].nilai)
+                    if 3 in student_scores
+                    else None
+                ),
+                's4': (
+                    format_decimal(student_scores[4].nilai)
+                    if 4 in student_scores
+                    else None
+                ),
+                's5': (
+                    format_decimal(student_scores[5].nilai)
+                    if 5 in student_scores
+                    else None
+                ),
                 'status': evaluation['status'],
                 'kategori': evaluation['kategori'],
                 'rincian': rincian,

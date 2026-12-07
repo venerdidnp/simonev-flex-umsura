@@ -275,6 +275,18 @@
   height: 16px;
 }
 
+.error {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #ffcdd2;
+  border-radius: 12px;
+  background: #ffebee;
+  color: #b71c1c;
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 600;
+}
+
 .btn {
   margin-top: 4px;
   width: 100%;
@@ -297,6 +309,11 @@
 
 .btn:hover {
   background: #276b2b;
+}
+
+.btn:disabled {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 .btn img {

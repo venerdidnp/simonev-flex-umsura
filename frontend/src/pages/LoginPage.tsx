@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 
+import { useAuth } from '../auth/auth-context'
+import { ApiError, getErrorMessage } from '../services/api'
 import accentIcon from '../assets/icons/accent.svg'
 import arrowRightIcon from '../assets/icons/arrow-right.svg'
 import emailIcon from '../assets/icons/email.svg'
@@ -12,12 +14,47 @@ import shieldCheckIcon from '../assets/icons/shield-check.svg'
 import styles from './LoginPage.module.css'
 
 function LoginPage() {
+  const { admin, login } = useAuth()
   const [isPasswordVisible, setIsPasswordVisible] = useState(false)
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const navigate = useNavigate()
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  useEffect(() => {
+    if (admin) {
+      navigate('/dashboard', { replace: true })
+    }
+  }, [admin, navigate])
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    navigate('/dashboard')
+    setError('')
+
+    if (!username.trim() || !password) {
+      setError('Username dan kata sandi wajib diisi.')
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      await login(username.trim(), password)
+      navigate('/dashboard', { replace: true })
+    } catch (loginError) {
+      if (loginError instanceof ApiError && loginError.status === 423) {
+        setError(loginError.message)
+      } else if (
+        loginError instanceof ApiError &&
+        loginError.status === 401
+      ) {
+        setError('Username atau kata sandi salah.')
+      } else {
+        setError(getErrorMessage(loginError))
+      }
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -81,14 +118,16 @@ function LoginPage() {
             onSubmit={handleSubmit}
           >
             <div className={styles.field}>
-              <label htmlFor="email">Email Staf</label>
+              <label htmlFor="username">Username Admin</label>
               <div className={styles.input}>
                 <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="admin.pusatbahasa@universitas.ac.id"
+                  id="username"
+                  name="username"
+                  type="text"
+                  autoComplete="username"
+                  placeholder="Masukkan username admin"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
                   required
                 />
                 <img
@@ -110,6 +149,8 @@ function LoginPage() {
                   type={isPasswordVisible ? 'text' : 'password'}
                   autoComplete="current-password"
                   placeholder="Masukkan kata sandi staf"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
                   required
                 />
                 <img
@@ -133,8 +174,19 @@ function LoginPage() {
               </div>
             </div>
 
-            <button type="submit" className={styles.btn}>
-              Masuk ke Dashboard
+            {error && (
+              <p className={styles.error} role="alert">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className={styles.btn}
+              disabled={isSubmitting}
+              aria-busy={isSubmitting}
+            >
+              {isSubmitting ? 'Memeriksa akun...' : 'Masuk ke Dashboard'}
               <img src={arrowRightIcon} alt="" aria-hidden="true" />
             </button>
           </form>

@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 
+import { useAuth } from '../auth/auth-context'
 import styles from './AppLayout.module.css'
 
 export type NavKey =
@@ -55,6 +57,27 @@ function AppLayout({
   actions,
   children,
 }: AppLayoutProps) {
+  const { admin, logout } = useAuth()
+  const navigate = useNavigate()
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
+  const initials = (admin?.username ?? 'AP')
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase()
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return
+    setIsLoggingOut(true)
+    try {
+      await logout()
+    } finally {
+      navigate('/', { replace: true })
+    }
+  }
+
   return (
     <div className={styles.layout}>
       <aside className={styles.side}>
@@ -108,16 +131,21 @@ function AppLayout({
         </div>
         <div className={styles.me}>
           <div className={styles.prof}>
-            <div className={styles.av}>AP</div>
+            <div className={styles.av}>{initials || 'AP'}</div>
             <div>
-              <b>Admin Pusat Bahasa</b>
+              <b>{admin?.username ?? 'Admin Pusat Bahasa'}</b>
               <span className={styles.cap}>Staf Internal</span>
             </div>
           </div>
-          <Link to="/" className={styles.out}>
+          <button
+            type="button"
+            className={styles.out}
+            disabled={isLoggingOut}
+            onClick={handleLogout}
+          >
             <span className={styles.ms}>logout</span>
-            Keluar
-          </Link>
+            {isLoggingOut ? 'Keluar...' : 'Keluar'}
+          </button>
         </div>
       </aside>
 

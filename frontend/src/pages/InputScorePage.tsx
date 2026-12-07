@@ -1,119 +1,132 @@
-import { useState } from 'react'
-import type { ChangeEvent, DragEvent } from 'react'
+import { useEffect, useState } from 'react'
+import type { ChangeEvent, DragEvent, FormEvent } from 'react'
 
 import AppLayout from '../components/AppLayout'
 import ScoreIcon from '../components/ScoreIcons'
+import {
+  api,
+  getErrorMessage,
+} from '../services/api'
+import type {
+  ImportBatch,
+  ImportPreview,
+  JenisTes,
+  ReferenceData,
+} from '../services/api'
 import styles from './InputScorePage.module.css'
 
 type TabKey = 'excel' | 'manual' | 'riwayat'
 
-type RowError = {
-  message: string
-  field?: 'identity' | 'score'
+function formatDateTime(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString('id-ID', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
 }
-
-type ScoreRow = {
-  nim: string
-  name: string
-  mapping: string
-  mku: string
-  conversation: string
-  learning: string
-  real: string
-  error: RowError | null
-}
-
-const initialRows: ScoreRow[] = [
-  {
-    nim: '00000000001',
-    name: 'Nama Contoh A',
-    mapping: '540',
-    mku: '86',
-    conversation: '91',
-    learning: '720',
-    real: '815',
-    error: null,
-  },
-  {
-    nim: '00000000002',
-    name: 'Nama Contoh B',
-    mapping: '505',
-    mku: '84',
-    conversation: '89',
-    learning: '695',
-    real: '790',
-    error: null,
-  },
-  {
-    nim: '00000000003',
-    name: 'Nama Contoh C',
-    mapping: '480',
-    mku: '78',
-    conversation: '80',
-    learning: '610',
-    real: '650',
-    error: { message: 'NIM tidak ditemukan', field: 'identity' },
-  },
-  {
-    nim: '00000000004',
-    name: 'Nama Contoh D',
-    mapping: '460',
-    mku: '78',
-    conversation: '82',
-    learning: '635',
-    real: '710',
-    error: null,
-  },
-  {
-    nim: '00000000005',
-    name: 'Nama Contoh E',
-    mapping: '510',
-    mku: '82',
-    conversation: '85',
-    learning: '640',
-    real: '1050',
-    error: { message: 'Nilai di luar rentang (10–990)', field: 'score' },
-  },
-  {
-    nim: '00000000006',
-    name: 'Nama Contoh F',
-    mapping: '495',
-    mku: '80',
-    conversation: '84',
-    learning: '670',
-    real: '745',
-    error: null,
-  },
-]
 
 function InputScorePage() {
   const [activeTab, setActiveTab] = useState<TabKey>('excel')
-  const [rows, setRows] = useState<ScoreRow[]>(initialRows)
+  const [references, setReferences] = useState<ReferenceData | null>(null)
+  const [kodeTes, setKodeTes] = useState('')
   const [fileName, setFileName] = useState<string | null>(null)
+  const [preview, setPreview] = useState<ImportPreview | null>(null)
   const [isDragOver, setIsDragOver] = useState(false)
+  const [isUploading, setIsUploading] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [isCancelling, setIsCancelling] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [batches, setBatches] = useState<ImportBatch[]>([])
+  const [isHistoryLoading, setIsHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState('')
+  const [cancellingBatchId, setCancellingBatchId] = useState<number | null>(
+    null,
+  )
+  const [manualNim, setManualNim] = useState('')
+  const [manualKodeTes, setManualKodeTes] = useState('')
+  const [manualNilai, setManualNilai] = useState('')
+  const [isManualSaving, setIsManualSaving] = useState(false)
 
-  const badCount = rows.filter((row) => row.error).length
-  const validCount = rows.length - badCount
-  const canSave = rows.length > 0 && badCount === 0
+  useEffect(() => {
+    api
+      .getReferences()
+      .then((response) => {
+        setReferences(response)
+        setKodeTes((current) => current || response.jenis_tes[0]?.kode_tes || '')
+        setManualKodeTes(
+          (current) => current || response.jenis_tes[0]?.kode_tes || '',
+        )
+      })
+      .catch((loadError: unknown) => {
+        setError(getErrorMessage(loadError))
+      })
+  }, [])
 
-  const handleFile = (file: File | undefined) => {
+  const loadBatches = async () => {
+    setIsHistoryLoading(true)
+    setHistoryError('')
+
+    try {
+      const response = await api.getBatches()
+      setBatches(response.results)
+    } catch (loadError: unknown) {
+      setHistoryError(getErrorMessage(loadError))
+    } finally {
+      setIsHistoryLoading(false)
+    }
+  }
+
+  const openTab = (tab: TabKey) => {
+    setActiveTab(tab)
+    if (tab === 'riwayat') {
+      void loadBatches()
+    }
+  }
+
+  const selectedJenis =
+    references?.jenis_tes.find((item) => item.kode_tes === kodeTes) ?? null
+  const badCount = preview?.baris.filter((row) => !row.valid).length ?? 0
+  const validCount = preview?.baris.filter((row) => row.valid).length ?? 0
+  const canSave = Boolean(preview && validCount > 0 && !isSaving)
+
+  const handleFile = async (file: File | undefined) => {
     if (!file) return
 
     const isExcel = /\.xlsx$/i.test(file.name)
     const isWithinLimit = file.size <= 5 * 1024 * 1024
 
     if (!isExcel || !isWithinLimit) {
-      window.alert(
-        'File harus berformat .xlsx dengan ukuran maksimal 5 MB.',
-      )
+      setError('File harus berformat .xlsx dengan ukuran maksimal 5 MB.')
+      return
+    }
+
+    if (!kodeTes) {
+      setError('Pilih jenis tes sebelum mengunggah berkas.')
       return
     }
 
     setFileName(file.name)
+    setPreview(null)
+    setError('')
+    setNotice('')
+    setIsUploading(true)
+
+    try {
+      const response = await api.previewImport(file, kodeTes)
+      setPreview(response)
+      setFileName(response.nama_berkas)
+    } catch (uploadError: unknown) {
+      setFileName(null)
+      setError(getErrorMessage(uploadError))
+    } finally {
+      setIsUploading(false)
+    }
   }
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-    handleFile(event.target.files?.[0])
+    void handleFile(event.target.files?.[0])
     event.target.value = ''
   }
 
@@ -135,17 +148,144 @@ function InputScorePage() {
   const handleDrop = (event: DragEvent<HTMLLabelElement>) => {
     event.preventDefault()
     setIsDragOver(false)
-    handleFile(event.dataTransfer.files?.[0])
+    void handleFile(event.dataTransfer.files?.[0])
+  }
+
+  const handleKodeTesChange = (value: string) => {
+    setKodeTes(value)
+    setPreview(null)
+    setFileName(null)
+    setNotice('')
+    setError('')
   }
 
   const handleRemoveInvalid = () => {
-    setRows((current) => current.filter((row) => !row.error))
+    setPreview((current) => {
+      if (!current) return current
+      const validRows = current.baris.filter((row) => row.valid)
+      return {
+        ...current,
+        baris: validRows,
+        ringkasan: {
+          total: validRows.length,
+          valid: validRows.length,
+          ditolak: 0,
+        },
+        valid: validRows.length,
+        ditolak: 0,
+      }
+    })
   }
 
-  const handleSave = () => {
-    if (!canSave) return
-    window.alert('Baris valid siap disimpan.')
+  const handleSave = async () => {
+    if (!preview || !canSave) return
+
+    setIsSaving(true)
+    setError('')
+    setNotice('')
+
+    try {
+      const response = await api.confirmImport(preview.token)
+      setNotice(
+        `${response.ringkasan.valid} baris valid berhasil disimpan ke batch #${response.batch.id_batch}.`,
+      )
+      setPreview(null)
+      setFileName(null)
+      await loadBatches()
+    } catch (saveError: unknown) {
+      setError(getErrorMessage(saveError))
+    } finally {
+      setIsSaving(false)
+    }
   }
+
+  const handleCancelPreview = async () => {
+    if (!preview) return
+
+    setIsCancelling(true)
+    setError('')
+    setNotice('')
+
+    try {
+      await api.cancelPreview(preview.token)
+      setNotice('Pratinjau impor dibatalkan.')
+      setPreview(null)
+      setFileName(null)
+    } catch (cancelError: unknown) {
+      setError(getErrorMessage(cancelError))
+    } finally {
+      setIsCancelling(false)
+    }
+  }
+
+  const handleTemplate = async () => {
+    if (!kodeTes) {
+      setError('Pilih jenis tes sebelum mengunduh template.')
+      return
+    }
+
+    setError('')
+    try {
+      await api.downloadTemplate(kodeTes)
+    } catch (downloadError: unknown) {
+      setError(getErrorMessage(downloadError))
+    }
+  }
+
+  const handleManualSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setError('')
+    setNotice('')
+
+    if (!manualNim.trim() || !manualKodeTes || !manualNilai.trim()) {
+      setError('NIM, jenis tes, dan nilai wajib diisi.')
+      return
+    }
+
+    setIsManualSaving(true)
+    try {
+      const response = await api.createScore({
+        nim: manualNim.trim(),
+        kode_tes: manualKodeTes,
+        nilai: manualNilai.trim(),
+      })
+      setNotice(
+        `Skor ${response.kode_tes} untuk ${response.nim} berhasil disimpan.`,
+      )
+      setManualNim('')
+      setManualNilai('')
+    } catch (saveError: unknown) {
+      setError(getErrorMessage(saveError))
+    } finally {
+      setIsManualSaving(false)
+    }
+  }
+
+  const handleCancelBatch = async (batch: ImportBatch) => {
+    setCancellingBatchId(batch.id_batch)
+    setHistoryError('')
+    setNotice('')
+
+    try {
+      const response = await api.cancelBatch(batch.id_batch)
+      setNotice(
+        `Batch #${batch.id_batch} dibatalkan. ${response.skor_dihapus} skor dihapus.`,
+      )
+      await loadBatches()
+    } catch (cancelError: unknown) {
+      setHistoryError(getErrorMessage(cancelError))
+    } finally {
+      setCancellingBatchId(null)
+    }
+  }
+
+  const testName = (kode: string): string =>
+    references?.jenis_tes.find((item) => item.kode_tes === kode)?.nama ?? kode
+
+  const manualJenis =
+    references?.jenis_tes.find(
+      (item) => item.kode_tes === manualKodeTes,
+    ) ?? null
 
   return (
     <AppLayout
@@ -163,7 +303,7 @@ function InputScorePage() {
           className={`${styles.tab} ${
             activeTab === 'excel' ? styles.on : ''
           }`}
-          onClick={() => setActiveTab('excel')}
+          onClick={() => openTab('excel')}
         >
           <ScoreIcon name="excel" />
           Impor Excel
@@ -177,7 +317,7 @@ function InputScorePage() {
           className={`${styles.tab} ${
             activeTab === 'manual' ? styles.on : ''
           }`}
-          onClick={() => setActiveTab('manual')}
+          onClick={() => openTab('manual')}
         >
           <ScoreIcon name="manual" />
           Input Manual
@@ -191,7 +331,7 @@ function InputScorePage() {
           className={`${styles.tab} ${
             activeTab === 'riwayat' ? styles.on : ''
           }`}
-          onClick={() => setActiveTab('riwayat')}
+          onClick={() => openTab('riwayat')}
         >
           <ScoreIcon name="history" />
           Riwayat Impor
@@ -210,14 +350,37 @@ function InputScorePage() {
               <div>
                 <h2>Unggah File Skor Program FLEX</h2>
                 <p>
-                  Unggah file spreadsheet berisi skor Semester 1–5 mahasiswa
-                  untuk divalidasi sebelum disimpan.
+                  Pilih jenis tes, unduh template, lalu unggah file .xlsx untuk
+                  divalidasi sebelum disimpan.
                 </p>
               </div>
-              <button type="button" className={styles.dl}>
+              <button type="button" className={styles.dl} onClick={handleTemplate}>
                 <ScoreIcon name="template" />
                 Unduh Template (.xlsx)
               </button>
+            </div>
+
+            <div className={styles.config}>
+              <div className={styles.field}>
+                <label htmlFor="import-jenis-tes">Jenis Tes</label>
+                <select
+                  id="import-jenis-tes"
+                  value={kodeTes}
+                  onChange={(event) => handleKodeTesChange(event.target.value)}
+                >
+                  <option value="">Pilih jenis tes</option>
+                  {references?.jenis_tes.map((jenis: JenisTes) => (
+                    <option key={jenis.kode_tes} value={jenis.kode_tes}>
+                      {jenis.nama} (S{jenis.semester})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <span className={styles.cap}>
+                {selectedJenis
+                  ? `Rentang nilai ${selectedJenis.nilai_min}–${selectedJenis.nilai_maks}`
+                  : 'Jenis tes menentukan validasi nilai.'}
+              </span>
             </div>
 
             <label
@@ -233,13 +396,16 @@ function InputScorePage() {
                 type="file"
                 accept=".xlsx"
                 onChange={handleFileChange}
+                disabled={isUploading}
               />
               <span className={styles.dic}>
                 <span className={styles.ms}>cloud_upload</span>
               </span>
               <b>
-                {fileName ??
-                  'Tarik dan letakkan file .xlsx di sini, atau klik untuk memilih file'}
+                {isUploading
+                  ? 'Membaca dan memvalidasi berkas...'
+                  : fileName ??
+                    'Tarik dan letakkan file .xlsx di sini, atau klik untuk memilih file'}
               </b>
               <span className={`${styles.cap} ${styles.dropCap}`}>
                 Format yang didukung: .xlsx • Maksimal ukuran file 5 MB
@@ -247,145 +413,340 @@ function InputScorePage() {
             </label>
           </section>
 
-          {badCount > 0 && (
+          {error && (
             <div className={styles.alert} role="alert">
               <div className={styles.am}>
                 <span className={styles.ms}>error</span>
-                <span>
-                  {badCount} dari {rows.length} baris memiliki kesalahan data.
-                  Perbaiki atau hapus baris bermasalah sebelum menyimpan.
-                </span>
+                <span>{error}</span>
               </div>
-              <button
-                type="button"
-                className={styles.del}
-                onClick={handleRemoveInvalid}
-              >
-                <ScoreIcon name="delete" />
-                Hapus Baris Bermasalah
-              </button>
             </div>
           )}
 
-          <section className={`${styles.card} ${styles.prev}`}>
-            <div className={styles.pvh}>
-              <div className={styles.l}>
-                <h3>Pratinjau Data Impor</h3>
-                <span className={styles.chip}>{rows.length} Baris</span>
-              </div>
-              <div className={styles.r}>
-                <span className={`${styles.cnt} ${styles.ok}`}>
-                  {validCount} Valid
-                </span>
-                <span className={`${styles.cnt} ${styles.bad}`}>
-                  {badCount} Bermasalah
-                </span>
-              </div>
-            </div>
-
-            <div className={styles.tw}>
-              <table className={styles.imp}>
-                <thead>
-                  <tr>
-                    <th>Baris</th>
-                    <th>NIM</th>
-                    <th>Nama</th>
-                    <th className={styles.n}>Mapping (S1)</th>
-                    <th className={styles.n}>MKU (S2)</th>
-                    <th className={styles.n}>Conversation (S3)</th>
-                    <th className={styles.n}>TOEIC Belajar (S4)</th>
-                    <th className={styles.n}>TOEIC Asli (S5)</th>
-                    <th>Status Validasi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row, index) => {
-                    const identityError = row.error?.field === 'identity'
-                    const scoreError = row.error?.field === 'score'
-
-                    return (
-                      <tr
-                        key={row.nim}
-                        className={row.error ? styles.err : undefined}
-                      >
-                        <td>{index + 1}</td>
-                        <td className={identityError ? styles.e : undefined}>
-                          {row.nim}
-                        </td>
-                        <td className={identityError ? styles.e : undefined}>
-                          {row.name}
-                        </td>
-                        <td className={styles.n}>{row.mapping}</td>
-                        <td className={styles.n}>{row.mku}</td>
-                        <td className={styles.n}>{row.conversation}</td>
-                        <td className={styles.n}>{row.learning}</td>
-                        <td
-                          className={`${styles.n} ${styles.s5} ${
-                            scoreError ? styles.e : ''
-                          }`}
-                        >
-                          {row.real}
-                        </td>
-                        <td>
-                          <span
-                            className={`${styles.v} ${
-                              row.error ? styles.x : ''
-                            }`}
-                          >
-                            <span className={styles.ms}>
-                              {row.error ? 'cancel' : 'check_circle'}
-                            </span>
-                            {row.error ? row.error.message : 'Valid'}
-                          </span>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section className={`${styles.card} ${styles.foot}`}>
-            <span className={styles.fl}>
+          {notice && (
+            <div className={styles.notice} role="status">
               <ScoreIcon name="info" />
-              Aktif jika tidak ada kesalahan data
-            </span>
-            <button
-              type="button"
-              className={styles.save}
-              disabled={!canSave}
-              onClick={handleSave}
-            >
-              <ScoreIcon name="save" />
-              Simpan Baris Valid
-            </button>
-          </section>
+              <span>{notice}</span>
+            </div>
+          )}
+
+          {preview && (
+            <>
+              {badCount > 0 && (
+                <div className={styles.alert} role="alert">
+                  <div className={styles.am}>
+                    <span className={styles.ms}>error</span>
+                    <span>
+                      {badCount} dari {preview.baris.length} baris memiliki
+                      kesalahan data. Hanya baris valid yang akan disimpan.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.del}
+                    onClick={handleRemoveInvalid}
+                  >
+                    <ScoreIcon name="delete" />
+                    Hapus Baris Bermasalah
+                  </button>
+                </div>
+              )}
+
+              <section className={`${styles.card} ${styles.prev}`}>
+                <div className={styles.pvh}>
+                  <div className={styles.l}>
+                    <h3>Pratinjau Data Impor</h3>
+                    <span className={styles.chip}>
+                      {preview.baris.length} Baris
+                    </span>
+                    <span className={styles.chip}>
+                      {preview.jenis_tes}
+                    </span>
+                  </div>
+                  <div className={styles.r}>
+                    <span className={`${styles.cnt} ${styles.ok}`}>
+                      {validCount} Valid
+                    </span>
+                    <span className={`${styles.cnt} ${styles.bad}`}>
+                      {badCount} Bermasalah
+                    </span>
+                  </div>
+                </div>
+
+                <div className={styles.tw}>
+                  <table className={styles.imp}>
+                    <thead>
+                      <tr>
+                        <th>Baris</th>
+                        <th>NIM</th>
+                        <th>Nama</th>
+                        <th className={styles.n}>
+                          Nilai {selectedJenis?.nama ?? preview.kode_tes}
+                        </th>
+                        <th>Status</th>
+                        <th>Alasan</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {preview.baris.map((row) => (
+                        <tr
+                          key={`${row.baris}-${row.nim}`}
+                          className={row.valid ? undefined : styles.err}
+                        >
+                          <td>{row.baris}</td>
+                          <td>{row.nim || '—'}</td>
+                          <td>{row.nama || '—'}</td>
+                          <td className={`${styles.n} ${styles.s5}`}>
+                            {row.nilai ?? '—'}
+                          </td>
+                          <td>
+                            <span
+                              className={`${styles.v} ${
+                                row.valid ? '' : styles.x
+                              }`}
+                            >
+                              <span className={styles.ms}>
+                                {row.valid ? 'check_circle' : 'cancel'}
+                              </span>
+                              {row.status}
+                            </span>
+                          </td>
+                          <td className={styles.reason}>
+                            {row.alasan ?? '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className={styles.foot}>
+                  <span className={styles.fl}>
+                    <ScoreIcon name="info" />
+                    Data valid tersimpan setelah dikonfirmasi.
+                  </span>
+                  <div className={styles.footActions}>
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      disabled={isCancelling || isSaving}
+                      onClick={handleCancelPreview}
+                    >
+                      {isCancelling ? 'Membatalkan...' : 'Batalkan Pratinjau'}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.save}
+                      disabled={!canSave}
+                      onClick={handleSave}
+                    >
+                      <ScoreIcon name="save" />
+                      {isSaving ? 'Menyimpan...' : 'Simpan Baris Valid'}
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </>
+          )}
+
+          {!preview && !isUploading && (
+            <section className={`${styles.card} ${styles.prev}`}>
+              <div className={styles.ph}>
+                Belum ada pratinjau. Pilih jenis tes dan unggah berkas .xlsx
+                untuk memulai validasi.
+              </div>
+            </section>
+          )}
         </div>
       )}
 
       {activeTab === 'manual' && (
         <div
-          className={styles.card}
+          className={`${styles.card} ${styles.manual}`}
           role="tabpanel"
           id="panel-manual"
           aria-labelledby="tab-manual"
         >
-          <div className={styles.ph}>
-            Formulir input manual skor akan ditampilkan di sini.
+          <div>
+            <h2>Input Skor Manual</h2>
+            <p>
+              Tambahkan skor satu mahasiswa. Kombinasi NIM dan jenis tes yang
+              sudah ada akan ditolak sebagai skor ganda.
+            </p>
           </div>
+
+          {error && (
+            <div className={styles.alert} role="alert">
+              <div className={styles.am}>
+                <span className={styles.ms}>error</span>
+                <span>{error}</span>
+              </div>
+            </div>
+          )}
+          {notice && (
+            <div className={styles.notice} role="status">
+              <ScoreIcon name="info" />
+              <span>{notice}</span>
+            </div>
+          )}
+
+          <form className={styles.formGrid} onSubmit={handleManualSubmit}>
+            <div className={styles.field}>
+              <label htmlFor="manual-nim">NIM Mahasiswa</label>
+              <input
+                id="manual-nim"
+                type="text"
+                inputMode="numeric"
+                maxLength={11}
+                placeholder="00000000001"
+                value={manualNim}
+                onChange={(event) => setManualNim(event.target.value)}
+              />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="manual-jenis-tes">Jenis Tes</label>
+              <select
+                id="manual-jenis-tes"
+                value={manualKodeTes}
+                onChange={(event) => setManualKodeTes(event.target.value)}
+              >
+                <option value="">Pilih jenis tes</option>
+                {references?.jenis_tes.map((jenis) => (
+                  <option key={jenis.kode_tes} value={jenis.kode_tes}>
+                    {jenis.nama} (S{jenis.semester})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="manual-nilai">Nilai</label>
+              <input
+                id="manual-nilai"
+                type="number"
+                step="any"
+                min={manualJenis?.nilai_min}
+                max={manualJenis?.nilai_maks}
+                placeholder={
+                  manualJenis
+                    ? `${manualJenis.nilai_min}–${manualJenis.nilai_maks}`
+                    : 'Pilih jenis tes'
+                }
+                value={manualNilai}
+                onChange={(event) => setManualNilai(event.target.value)}
+              />
+            </div>
+            <div className={styles.formActions}>
+              <button
+                type="submit"
+                className={styles.save}
+                disabled={isManualSaving}
+              >
+                <ScoreIcon name="save" />
+                {isManualSaving ? 'Menyimpan...' : 'Simpan Skor'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
       {activeTab === 'riwayat' && (
         <div
-          className={styles.card}
+          className={`${styles.card} ${styles.prev}`}
           role="tabpanel"
           id="panel-riwayat"
           aria-labelledby="tab-riwayat"
         >
-          <div className={styles.ph}>
-            Riwayat impor akan ditampilkan di sini.
+          <div className={styles.pvh}>
+            <div className={styles.l}>
+              <h3>Riwayat Impor</h3>
+              <span className={styles.chip}>{batches.length} Batch</span>
+            </div>
+            <button
+              type="button"
+              className={styles.dl}
+              onClick={() => void loadBatches()}
+              disabled={isHistoryLoading}
+            >
+              <ScoreIcon name="history" />
+              {isHistoryLoading ? 'Memuat...' : 'Muat Ulang'}
+            </button>
+          </div>
+
+          {historyError && (
+            <div className={styles.alert} role="alert">
+              <div className={styles.am}>
+                <span className={styles.ms}>error</span>
+                <span>{historyError}</span>
+              </div>
+            </div>
+          )}
+
+          <div className={styles.tw}>
+            <table className={styles.imp}>
+              <thead>
+                <tr>
+                  <th>Batch</th>
+                  <th>Waktu</th>
+                  <th>Berkas</th>
+                  <th>Jenis Tes</th>
+                  <th className={styles.n}>Valid</th>
+                  <th className={styles.n}>Ditolak</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {batches.length === 0 ? (
+                  <tr>
+                    <td colSpan={8}>
+                      <span className={styles.reason}>
+                        {isHistoryLoading
+                          ? 'Memuat riwayat...'
+                          : 'Belum ada riwayat impor.'}
+                      </span>
+                    </td>
+                  </tr>
+                ) : (
+                  batches.map((batch) => (
+                    <tr key={batch.id_batch}>
+                      <td>#{batch.id_batch}</td>
+                      <td>{formatDateTime(batch.waktu)}</td>
+                      <td>{batch.nama_berkas}</td>
+                      <td>{testName(batch.kode_tes)}</td>
+                      <td className={styles.n}>{batch.jumlah_valid}</td>
+                      <td className={styles.n}>{batch.jumlah_ditolak}</td>
+                      <td>
+                        <span
+                          className={`${styles.v} ${
+                            batch.status === 'AKTIF' ? '' : styles.x
+                          }`}
+                        >
+                          {batch.status === 'AKTIF'
+                            ? 'Aktif'
+                            : 'Dibatalkan'}
+                        </span>
+                      </td>
+                      <td>
+                        {batch.status === 'AKTIF' ? (
+                          <button
+                            type="button"
+                            className={styles.del}
+                            disabled={cancellingBatchId === batch.id_batch}
+                            onClick={() => void handleCancelBatch(batch)}
+                          >
+                            <ScoreIcon name="delete" />
+                            {cancellingBatchId === batch.id_batch
+                              ? 'Membatalkan...'
+                              : 'Batalkan'}
+                          </button>
+                        ) : (
+                          <span className={styles.cap}>—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

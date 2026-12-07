@@ -123,6 +123,19 @@
   background: var(--mint);
 }
 
+.exp:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.state {
+  padding: 12px 24px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #b71c1c;
+  background: #fff5f5;
+}
+
 .exp svg {
   width: 14px;
   height: 14px;

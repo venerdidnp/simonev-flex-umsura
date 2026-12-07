@@ -4,7 +4,7 @@ from html import escape
 from django.conf import settings
 
 from flex.models import HasilRekomendasi, LogAudit, Mahasiswa, Prodi
-from flex.services.audit_logger import log_action
+from flex.services.audit_logger import audit_queryset, log_action
 from flex.services.errors import APIError
 from flex.services.skor_service import get_profile
 
@@ -15,7 +15,18 @@ def _now_label():
 
 def _filter_label(filters):
     parts = []
-    for key in ('prodi', 'fakultas', 'angkatan', 'kode_tes', 'tujuan', 'nim'):
+    for key in (
+        'prodi',
+        'fakultas',
+        'angkatan',
+        'kode_tes',
+        'tujuan',
+        'nim',
+        'q',
+        'aksi',
+        'dari',
+        'sampai',
+    ):
         value = filters.get(key)
         if value not in (None, ''):
             parts.append(f'{key}={value}')
@@ -201,6 +212,22 @@ def _build_data(jenis, filters):
             'rows': rows,
         }
 
+    if jenis == 'audit':
+        logs = audit_queryset(filters)
+        rows = [
+            [
+                log.waktu.strftime('%d-%m-%Y %H:%M'),
+                log.id_admin.username if log.id_admin_id else 'Sistem',
+                log.get_aksi_display(),
+                log.detail,
+            ]
+            for log in logs
+        ]
+        return {
+            'title': 'Log Audit Sistem',
+            'rows': rows,
+        }
+
     raise APIError('Jenis rekap PDF tidak valid.', 400)
 
 
@@ -226,6 +253,11 @@ def _html_document(jenis, filters, data, printed_at):
                 'Status',
                 'Kategori',
             ],
+            data['rows'],
+        )
+    elif jenis == 'audit':
+        content = _html_table(
+            ['Waktu', 'Pengguna', 'Aktivitas', 'Detail'],
             data['rows'],
         )
     else:
@@ -310,6 +342,10 @@ def _fallback_lines(jenis, filters, data, printed_at):
         lines.append(
             'NIM | Nama | Prodi | Angkatan | S1 | S2 | S3 | S4 | S5 | Status | Kategori',
         )
+        for row in data['rows']:
+            lines.append(' | '.join('' if value is None else str(value) for value in row))
+    elif jenis == 'audit':
+        lines.append('Waktu | Pengguna | Aktivitas | Detail')
         for row in data['rows']:
             lines.append(' | '.join('' if value is None else str(value) for value in row))
     else:

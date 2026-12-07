@@ -3,6 +3,14 @@ import { useEffect, useRef, useState } from 'react'
 import AppLayout from '../components/AppLayout'
 import RuleIcon from '../components/RuleIcons'
 import ScoreIcon from '../components/ScoreIcons'
+import {
+  api,
+  getErrorMessage,
+} from '../services/api'
+import type {
+  Rule,
+  RuleParameter,
+} from '../services/api'
 import styles from './RulesPage.module.css'
 
 const defaultName = 'Standar Kelulusan Program FLEX 2024/2025'
@@ -40,33 +48,41 @@ const semesters: SemesterRequirement[] = [
   },
 ]
 
-type RuleVersion = {
-  title: string
-  status: string
-  description: string
-  meta: string
+function formatDate(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
 }
 
-const versions: RuleVersion[] = [
-  {
-    title: 'Standar Universitas 2024/2025',
-    status: 'Aktif',
-    description: 'TOEIC Int. (S5) ≥ 440 • Kelengkapan S1–S5',
-    meta: 'Berlaku sejak 01 Sep 2024 • Admin Pusat Bahasa',
-  },
-  {
-    title: 'Seleksi Program Khusus',
-    status: 'Nonaktif',
-    description: 'TOEIC Int. (S5) ≥ 550 • Kelengkapan S1–S5',
-    meta: 'Dibuat 15 Agu 2024 • Admin Pusat Bahasa',
-  },
-  {
-    title: 'Standar Transisi 2023/2024',
-    status: 'Arsip',
-    description: 'TOEIC Int. (S5) ≥ 400 • Kelengkapan S1–S4',
-    meta: 'Diarsipkan 31 Agu 2024 • Admin Pusat Bahasa',
-  },
-]
+function bannerFor(
+  threshold: number,
+  selectedSemesters: boolean[],
+): string {
+  const required = selectedSemesters
+    .map((checked, index) => (checked ? index + 1 : null))
+    .filter((semester): semester is number => semester !== null)
+  const semesterText =
+    required.length === 0
+      ? 'tanpa semester wajib'
+      : required.length === 5
+        ? 'seluruh skor Semester 1–5'
+        : `skor ${required.map((semester) => `Semester ${semester}`).join(', ')}`
+  return `Standar kelulusan TOEIC Int. (S5) ≥ ${threshold} dan kelengkapan ${semesterText} menjadi acuan otomatis pada menu Kandidat Rekomendasi.`
+}
+
+function descriptionFor(rule: Rule): string {
+  const threshold = Number(rule.parameter.nilai_min_kelulusan ?? 0)
+  const required = rule.parameter.semester_wajib ?? [1, 2, 3, 4, 5]
+  const semestersText =
+    required.length > 0
+      ? required.map((semester) => `S${semester}`).join(', ')
+      : 'tanpa semester wajib'
+  return `TOEIC Int. (S5) ≥ ${threshold} • Kelengkapan ${semestersText}`
+}
 
 function RulesPage() {
   const [name, setName] = useState(defaultName)
@@ -76,7 +92,12 @@ function RulesPage() {
     semesters.map(() => true),
   )
   const [bannerText, setBannerText] = useState(defaultBanner)
+  const [versions, setVersions] = useState<Rule[]>([])
+  const [activeRule, setActiveRule] = useState<Rule | null>(null)
   const [selectedVersion, setSelectedVersion] = useState(0)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
+  const [error, setError] = useState('')
   const [toast, setToast] = useState('')
   const toastTimer = useRef<number | null>(null)
 
@@ -102,6 +123,60 @@ function RulesPage() {
     }, 2200)
   }
 
+  const applyActiveRule = (rule: Rule | null, allVersions: Rule[]) => {
+    setActiveRule(rule)
+    setVersions(allVersions)
+
+    if (!rule) {
+      setError('Aturan rekomendasi aktif belum tersedia.')
+      return
+    }
+
+    const parameter = rule.parameter
+    const thresholdValue = Number(parameter.nilai_min_kelulusan ?? 440)
+    const requiredSemesters = parameter.semester_wajib ?? [1, 2, 3, 4, 5]
+    const nextSelectedSemesters = semesters.map((_, index) =>
+      requiredSemesters.includes(index + 1),
+    )
+
+    setName(parameter.nama ?? defaultName)
+    setThreshold(String(thresholdValue))
+    setCategoryThreshold(thresholdValue)
+    setSelectedSemesters(nextSelectedSemesters)
+    setBannerText(bannerFor(thresholdValue, nextSelectedSemesters))
+    setSelectedVersion(
+      Math.max(0, allVersions.findIndex((item) => item.aktif)),
+    )
+    setError('')
+  }
+
+  useEffect(() => {
+    let active = true
+
+    api
+      .getRules()
+      .then((response) => {
+        if (active) {
+          applyActiveRule(response.aktif, response.versi)
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(getErrorMessage(loadError))
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setIsLoading(false)
+        }
+      })
+
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const selectedCount = selectedSemesters.filter(Boolean).length
 
   const handleThresholdChange = (value: string) => {
@@ -118,26 +193,62 @@ function RulesPage() {
     setThreshold(String(defaultThreshold))
     setCategoryThreshold(defaultThreshold)
     setSelectedSemesters(semesters.map(() => true))
+    setBannerText(bannerFor(defaultThreshold, semesters.map(() => true)))
     showToast('Aturan dikembalikan ke default')
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const parsed = Number.parseInt(threshold, 10)
 
     if (Number.isNaN(parsed) || parsed < 10 || parsed > 990) {
-      showToast('Nilai minimal harus antara 10 dan 990')
+      setError('Nilai minimal harus antara 10 dan 990.')
       return
     }
 
-    const lastChecked = selectedSemesters.reduce(
-      (last, checked, index) => (checked ? index + 1 : last),
-      0,
-    )
+    if (selectedCount === 0) {
+      setError('Pilih minimal satu semester wajib.')
+      return
+    }
 
-    setBannerText(
-      `Standar kelulusan TOEIC Int. (S5) ≥ ${parsed} dan kelengkapan seluruh skor Semester 1–${lastChecked} menjadi acuan otomatis pada menu Kandidat Rekomendasi.`,
-    )
-    showToast('Perubahan aturan disimpan')
+    const semesterWajib = selectedSemesters
+      .map((checked, index) => (checked ? index + 1 : null))
+      .filter((semester): semester is number => semester !== null)
+
+    const parameter: RuleParameter = {
+      ...(activeRule?.parameter ?? {}),
+      nama: name.trim() || defaultName,
+      nilai_min_kelulusan: parsed,
+      semester_wajib: semesterWajib,
+      kategori: {
+        'Sangat Bagus': {
+          min: Math.min(parsed + 60, 990),
+          maks: 990,
+        },
+        Bagus: {
+          min: parsed,
+          maks: Math.min(parsed + 59, 990),
+        },
+        Cukup: {
+          min: 0,
+          maks: Math.max(parsed - 1, 0),
+        },
+      },
+    }
+
+    setIsSaving(true)
+    setError('')
+
+    try {
+      await api.saveRule('KELULUSAN_FLEX', parameter)
+      const response = await api.getRules()
+      applyActiveRule(response.aktif, response.versi)
+      setBannerText(bannerFor(parsed, selectedSemesters))
+      showToast('Perubahan aturan disimpan')
+    } catch (saveError: unknown) {
+      setError(getErrorMessage(saveError))
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const toggleSemester = (index: number) => {
@@ -148,6 +259,9 @@ function RulesPage() {
     )
   }
 
+  const veryGoodMin = Math.min(categoryThreshold + 60, 990)
+  const bagusMax = Math.min(categoryThreshold + 59, 990)
+
   return (
     <AppLayout
       activeNav="rules"
@@ -157,14 +271,22 @@ function RulesPage() {
       <div className={styles.banner}>
         <RuleIcon name="badge" />
         <div className={styles.bt}>
-          <b>Aturan Evaluasi Aktif — Periode 2024/2025</b>
-          <span>{bannerText}</span>
+          <b>Aturan Evaluasi Aktif</b>
+          <span>
+            {isLoading ? 'Memuat aturan dari server...' : bannerText}
+          </span>
           <span className={styles.live}>
             <i />
             Aktif Digunakan
           </span>
         </div>
       </div>
+
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
 
       <div className={styles.cols}>
         <section className={`${styles.card} ${styles.cfg}`}>
@@ -243,12 +365,12 @@ function RulesPage() {
             <div className={styles.rg}>
               <div className={`${styles.rc} ${styles.g}`}>
                 <small>Sangat Bagus</small>
-                <strong>≥ {categoryThreshold + 60}</strong>
+                <strong>≥ {veryGoodMin}</strong>
               </div>
               <div className={styles.rc}>
                 <small>Bagus (Lulus)</small>
                 <strong>
-                  {categoryThreshold} – {categoryThreshold + 59}
+                  {categoryThreshold} – {bagusMax}
                 </strong>
               </div>
               <div className={`${styles.rc} ${styles.y}`}>
@@ -270,11 +392,11 @@ function RulesPage() {
             <button
               type="button"
               className={styles.sv}
-              disabled={selectedCount === 0}
-              onClick={handleSave}
+              disabled={selectedCount === 0 || isSaving || isLoading}
+              onClick={() => void handleSave()}
             >
               <ScoreIcon name="save" />
-              Simpan Perubahan Aturan
+              {isSaving ? 'Menyimpan...' : 'Simpan Perubahan Aturan'}
             </button>
           </div>
         </section>
@@ -283,28 +405,44 @@ function RulesPage() {
           <div className={styles.vh}>
             <h2>Daftar Versi Aturan</h2>
             <span className={`${styles.chip} ${styles.vchip}`}>
-              3 Versi
+              {versions.length} Versi
             </span>
           </div>
           <div className={styles.vl}>
-            {versions.map((version, index) => (
-              <button
-                key={version.title}
-                type="button"
-                className={`${styles.ver} ${
-                  selectedVersion === index ? styles.on : ''
-                }`}
-                aria-pressed={selectedVersion === index}
-                onClick={() => setSelectedVersion(index)}
-              >
-                <span className={styles.r}>
-                  <b>{version.title}</b>
-                  <span className={styles.bd}>{version.status}</span>
-                </span>
-                <span className={styles.d}>{version.description}</span>
-                <span className={styles.m}>{version.meta}</span>
-              </button>
-            ))}
+            {versions.length === 0 ? (
+              <p className={styles.state}>
+                {isLoading ? 'Memuat versi...' : 'Belum ada versi aturan.'}
+              </p>
+            ) : (
+              versions.map((version, index) => (
+                <button
+                  key={version.versi}
+                  type="button"
+                  className={`${styles.ver} ${
+                    selectedVersion === index ? styles.on : ''
+                  }`}
+                  aria-pressed={selectedVersion === index}
+                  onClick={() => setSelectedVersion(index)}
+                >
+                  <span className={styles.r}>
+                    <b>
+                      {version.parameter.nama ??
+                        `Aturan ${version.tujuan} v${version.versi}`}
+                    </b>
+                    <span className={styles.bd}>
+                      {version.aktif ? 'Aktif' : 'Nonaktif'}
+                    </span>
+                  </span>
+                  <span className={styles.d}>
+                    {descriptionFor(version)}
+                  </span>
+                  <span className={styles.m}>
+                    Berlaku sejak {formatDate(version.berlaku_sejak)} •{' '}
+                    {version.dibuat_oleh.username}
+                  </span>
+                </button>
+              ))
+            )}
           </div>
         </section>
       </div>

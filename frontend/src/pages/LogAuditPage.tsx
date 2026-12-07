@@ -45,25 +45,25 @@ function formatDateTime(value: string): string {
   })
 }
 
-function periodStart(period: string): string {
-  const days = period === '30 Hari Terakhir'
-    ? 30
-    : period === '90 Hari Terakhir'
-      ? 90
-      : 7
-  const start = new Date()
-  start.setDate(start.getDate() - days)
-  const year = start.getFullYear()
-  const month = String(start.getMonth() + 1).padStart(2, '0')
-  const day = String(start.getDate()).padStart(2, '0')
+function dateValue(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
+}
+
+function daysAgo(days: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() - days)
+  return dateValue(date)
 }
 
 function LogAuditPage() {
   const [references, setReferences] = useState<ReferenceData | null>(null)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
-  const [period, setPeriod] = useState('7 Hari Terakhir')
+  const [dari, setDari] = useState(() => daysAgo(7))
+  const [sampai, setSampai] = useState(() => dateValue(new Date()))
   const [page, setPage] = useState(1)
   const [response, setResponse] = useState<AuditResponse | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -87,7 +87,8 @@ function LogAuditPage() {
         .getAudit({
           q: query.trim() || undefined,
           aksi: category || undefined,
-          dari: periodStart(period),
+          dari: dari || undefined,
+          sampai: sampai || undefined,
           page,
           page_size: 10,
         })
@@ -113,7 +114,7 @@ function LogAuditPage() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [category, page, period, query])
+  }, [category, dari, page, query, sampai])
 
   const handleExport = async () => {
     setIsExporting(true)
@@ -123,7 +124,8 @@ function LogAuditPage() {
       await api.downloadPdf('audit', {
         q: query.trim() || undefined,
         aksi: category || undefined,
-        dari: periodStart(period),
+        dari: dari || undefined,
+        sampai: sampai || undefined,
       })
     } catch (exportError: unknown) {
       setError(getErrorMessage(exportError))
@@ -209,27 +211,31 @@ function LogAuditPage() {
           </div>
 
           <div className={`${styles.fl} ${styles.period}`}>
-            <label htmlFor="audit-period">Periode</label>
-            <div className={styles.selw}>
-              <select
-                id="audit-period"
-                value={period}
-                onChange={(event) => {
-                  setPeriod(event.target.value)
-                  setPage(1)
-                }}
-              >
-                <option value="7 Hari Terakhir">7 Hari Terakhir</option>
-                <option value="30 Hari Terakhir">30 Hari Terakhir</option>
-                <option value="90 Hari Terakhir">90 Hari Terakhir</option>
-              </select>
-              <img
-                className={styles.sel}
-                src={chevronDownIcon}
-                alt=""
-                aria-hidden="true"
-              />
-            </div>
+            <label htmlFor="audit-from">Dari Tanggal</label>
+            <input
+              id="audit-from"
+              type="date"
+              value={dari}
+              max={sampai || undefined}
+              onChange={(event) => {
+                setDari(event.target.value)
+                setPage(1)
+              }}
+            />
+          </div>
+
+          <div className={`${styles.fl} ${styles.period}`}>
+            <label htmlFor="audit-to">Sampai Tanggal</label>
+            <input
+              id="audit-to"
+              type="date"
+              value={sampai}
+              min={dari || undefined}
+              onChange={(event) => {
+                setSampai(event.target.value)
+                setPage(1)
+              }}
+            />
           </div>
 
           <button

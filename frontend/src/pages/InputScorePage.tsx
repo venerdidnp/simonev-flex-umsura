@@ -4,6 +4,7 @@ import type { ChangeEvent, DragEvent, FormEvent } from 'react'
 import AppLayout from '../components/AppLayout'
 import ScoreIcon from '../components/ScoreIcons'
 import {
+  ApiError,
   api,
   getErrorMessage,
 } from '../services/api'
@@ -237,7 +238,10 @@ function InputScorePage() {
     setError('')
     setNotice('')
 
-    if (!manualNim.trim() || !manualKodeTes || !manualNilai.trim()) {
+    const nim = manualNim.trim()
+    const nilai = manualNilai.trim()
+
+    if (!nim || !manualKodeTes || !nilai) {
       setError('NIM, jenis tes, dan nilai wajib diisi.')
       return
     }
@@ -245,9 +249,9 @@ function InputScorePage() {
     setIsManualSaving(true)
     try {
       const response = await api.createScore({
-        nim: manualNim.trim(),
+        nim,
         kode_tes: manualKodeTes,
-        nilai: manualNilai.trim(),
+        nilai,
       })
       setNotice(
         `Skor ${response.kode_tes} untuk ${response.nim} berhasil disimpan.`,
@@ -255,6 +259,30 @@ function InputScorePage() {
       setManualNim('')
       setManualNilai('')
     } catch (saveError: unknown) {
+      if (saveError instanceof ApiError && saveError.status === 409) {
+        try {
+          const profile = await api.getStudent(nim)
+          const existing = profile.semester.find(
+            (score) => score.kode_tes === manualKodeTes,
+          )
+
+          if (existing?.id_skor === null || existing?.id_skor === undefined) {
+            throw saveError
+          }
+
+          const updated = await api.updateScore(existing.id_skor, { nilai })
+          setNotice(
+            `Skor ${updated.kode_tes} untuk ${updated.nim} sudah ada dan berhasil diperbarui.`,
+          )
+          setManualNim('')
+          setManualNilai('')
+          return
+        } catch (updateError: unknown) {
+          setError(getErrorMessage(updateError))
+          return
+        }
+      }
+
       setError(getErrorMessage(saveError))
     } finally {
       setIsManualSaving(false)
@@ -569,8 +597,8 @@ function InputScorePage() {
           <div>
             <h2>Input Skor Manual</h2>
             <p>
-              Tambahkan skor satu mahasiswa. Kombinasi NIM dan jenis tes yang
-              sudah ada akan ditolak sebagai skor ganda.
+              Tambahkan skor satu mahasiswa. Jika kombinasi NIM dan jenis tes
+              sudah ada, nilai skor tersebut akan diperbarui.
             </p>
           </div>
 

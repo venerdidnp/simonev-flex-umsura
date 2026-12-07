@@ -127,6 +127,7 @@ export type StudentScore = {
   kode_tes: string
   nama: string
   nilai: string | null
+  id_skor: number | null
   tersedia: boolean
 }
 
@@ -652,10 +653,13 @@ export const api = {
   },
 
   saveRule(tujuan: string, parameter: RuleParameter) {
-    return request<SaveRuleResponse>('/aturan', {
-      method: 'PUT',
-      body: jsonBody({ tujuan, parameter }),
-    })
+    return request<SaveRuleResponse>(
+      `/aturan/${encodeURIComponent(tujuan)}`,
+      {
+        method: 'PUT',
+        body: jsonBody(parameter),
+      },
+    )
   },
 
   calculate(params: {

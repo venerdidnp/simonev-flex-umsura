@@ -53,6 +53,7 @@ def _serialize_skor_map(skor_map, jenis_tes_list):
             'kode_tes': jenis_tes.kode_tes,
             'nama': jenis_tes.nama,
             'nilai': format_decimal(skor.nilai) if skor else None,
+            'id_skor': skor.id_skor if skor else None,
             'tersedia': skor is not None,
         }
         rows.append(row)

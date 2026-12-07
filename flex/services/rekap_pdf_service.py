@@ -1,5 +1,6 @@
 from datetime import datetime
 from html import escape
+from pathlib import Path
 
 from django.conf import settings
 
@@ -58,6 +59,58 @@ def _filtered_students(filters):
         queryset = queryset.filter(angkatan=angkatan)
 
     return queryset
+
+
+def _asset_uri(filename):
+    for path in (
+        settings.BASE_DIR / 'frontend' / 'public' / filename,
+        settings.BASE_DIR / 'frontend' / 'dist' / filename,
+    ):
+        if path.is_file():
+            return path.as_uri()
+    return ''
+
+
+def _first_existing_path(candidates):
+    for candidate in candidates:
+        path = Path(candidate)
+        if path.is_file():
+            return path
+    return None
+
+
+def _times_font_faces():
+    regular = _first_existing_path(
+        (
+            '/mnt/c/Windows/Fonts/times.ttf',
+            '/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman.ttf',
+            '/usr/share/fonts/truetype/msttcorefonts/Times.ttf',
+        ),
+    )
+    if regular is None:
+        return ''
+
+    bold = _first_existing_path(
+        (
+            '/mnt/c/Windows/Fonts/timesbd.ttf',
+            '/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman_Bold.ttf',
+            '/usr/share/fonts/truetype/msttcorefonts/Times_Bold.ttf',
+        ),
+    )
+    faces = [
+        '@font-face {'
+        ' font-family: "Times New Roman"; font-style: normal; font-weight: 400;'
+        f' src: url("{regular.as_uri()}") format("truetype");'
+        ' }',
+    ]
+    if bold is not None:
+        faces.append(
+            '@font-face {'
+            ' font-family: "Times New Roman"; font-style: normal; font-weight: 700;'
+            f' src: url("{bold.as_uri()}") format("truetype");'
+            ' }',
+        )
+    return '\n'.join(faces)
 
 
 def _html_table(headers, rows):
@@ -235,6 +288,14 @@ def _html_document(jenis, filters, data, printed_at):
     title = escape(data['title'])
     filter_text = escape(_filter_label(filters))
     printed = escape(printed_at)
+    font_faces = _times_font_faces()
+    logo_uri = _asset_uri('logo-umsura-pusba.png')
+    logo = (
+        f'<img class="logo" src="{escape(logo_uri, quote=True)}" '
+        'alt="UMSURA Pusat Bahasa">'
+        if logo_uri
+        else ''
+    )
 
     if jenis == 'profil':
         content = _profile_section(data['profile'])
@@ -280,25 +341,28 @@ def _html_document(jenis, filters, data, printed_at):
     <head>
       <meta charset="utf-8">
       <style>
+        {font_faces}
         @page {{
           size: A4;
-          margin: 18mm 15mm 20mm 15mm;
-          @top-left {{ content: "{title}"; font-size: 8pt; color: #55705d; }}
-          @top-right {{ content: "Filter: {filter_text}"; font-size: 7pt; color: #55705d; }}
-          @bottom-left {{ content: "Dicetak: {printed}"; font-size: 7pt; color: #66766b; }}
-          @bottom-right {{ content: "Halaman " counter(page) " dari " counter(pages); font-size: 7pt; color: #66766b; }}
+          margin: 22mm 15mm 20mm 15mm;
+          @top-left {{ content: element(pdf-logo); }}
+          @top-right {{ content: "Filter: {filter_text}"; font-family: "Times New Roman", "Liberation Serif", Times, serif; font-size: 7pt; color: #000; }}
+          @bottom-left {{ content: "Dicetak: {printed}"; font-family: "Times New Roman", "Liberation Serif", Times, serif; font-size: 7pt; color: #000; }}
+          @bottom-right {{ content: "Halaman " counter(page) " dari " counter(pages); font-family: "Times New Roman", "Liberation Serif", Times, serif; font-size: 7pt; color: #000; }}
         }}
-        body {{ font-family: sans-serif; color: #20392a; font-size: 8.5pt; }}
-        h1 {{ color: #245c3c; font-size: 18pt; margin: 0 0 4mm; }}
-        h3 {{ color: #245c3c; font-size: 11pt; margin: 7mm 0 2mm; }}
-        .meta {{ border-bottom: 1px solid #d8e6dc; padding-bottom: 3mm; margin-bottom: 4mm; }}
+        body {{ font-family: "Times New Roman", "Liberation Serif", Times, serif; color: #000; font-size: 8.5pt; }}
+        .logo {{ position: running(pdf-logo); display: block; width: 58mm; height: auto; }}
+        h1 {{ color: #000; font-size: 18pt; margin: 0 0 4mm; }}
+        h3 {{ color: #000; font-size: 11pt; margin: 7mm 0 2mm; }}
+        .meta {{ border-top: 1px solid #000; border-bottom: 1px solid #000; color: #000; padding: 2mm 0; margin-bottom: 4mm; }}
         table {{ width: 100%; border-collapse: collapse; margin: 3mm 0; }}
-        th {{ background: #eaf4ed; color: #245c3c; font-weight: 700; text-align: left; }}
-        th, td {{ border: 1px solid #d8e6dc; padding: 1.5mm 2mm; vertical-align: top; }}
+        th {{ background: #fff; color: #000; font-weight: 700; text-align: left; }}
+        th, td {{ border: 1px solid #000; padding: 1.5mm 2mm; vertical-align: top; }}
         td:last-child {{ word-break: break-word; }}
       </style>
     </head>
     <body>
+      {logo}
       <h1>{title}</h1>
       <div class="meta">Filter aktif: {filter_text} &nbsp;|&nbsp; Tanggal cetak: {printed}</div>
       {content}
@@ -388,7 +452,7 @@ def _minimal_pdf(title, lines):
             + ' '.join(f'{page_id} 0 R' for page_id in page_ids)
             + f'] /Count {page_count} >>'
         ).encode('latin-1'),
-        b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>',
     ]
 
     for page_index, lines_on_page in enumerate(page_lines):

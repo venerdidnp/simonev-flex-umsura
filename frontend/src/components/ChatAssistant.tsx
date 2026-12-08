@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 
+import { api, getErrorMessage } from '../services/api'
+import type { ChatReference } from '../services/api'
 import styles from './ChatAssistant.module.css'
 
 type Sender = 'user' | 'bot'
@@ -10,6 +12,8 @@ type Message = {
   sender: Sender
   text: string
   loading?: boolean
+  error?: boolean
+  references?: ChatReference[]
 }
 
 const suggestions = ['Rekap Fakultas Teknik', 'Cek aturan aktif']
@@ -18,34 +22,24 @@ const initialMessages: Message[] = [
   {
     id: 1,
     sender: 'bot',
-    text: 'Halo! Saya Asisten AI FLEX. Saat ini tampilan chatbot masih mode demo; integrasi data Groq akan diaktifkan berikutnya.',
+    text: 'Halo! Saya Asisten AI FLEX. Tanyakan ringkasan skor mahasiswa, perbandingan, rekap fakultas/prodi, atau aturan yang sedang aktif.',
   },
 ]
 
-function demoAnswer(question: string): Promise<string> {
-  return new Promise((resolve) => {
-    window.setTimeout(() => {
-      const normalized = question.toLowerCase()
-
-      if (normalized.includes('aturan')) {
-        resolve(
-          'Aturan FLEX yang aktif bisa dilihat di menu Aturan. Integrasi AI ke data belum diaktifkan, jadi sementara gunakan halaman tersebut untuk detail parameter.',
-        )
-        return
-      }
-
-      if (normalized.includes('teknik')) {
-        resolve(
-          'Rekap per fakultas tersedia di Dashboard dan halaman Cari Mahasiswa. Integrasi AI ke data belum diaktifkan, jadi angka resmi tetap mengikuti halaman tersebut.',
-        )
-        return
-      }
-
-      resolve(
-        'Mode demo aktif. Integrasi Asisten AI ke data FLEX belum diaktifkan; untuk sementara gunakan Dashboard, Cari Mahasiswa, dan menu Aturan.',
-      )
-    }, 700)
-  })
+function conversationHistory(messages: Message[]) {
+  return messages
+    .filter(
+      (message) =>
+        message.id !== 1 &&
+        !message.loading &&
+        !message.error &&
+        message.text.trim(),
+    )
+    .slice(-6)
+    .map((message) => ({
+      role: message.sender === 'user' ? ('user' as const) : ('assistant' as const),
+      content: message.text,
+    }))
 }
 
 function ChatAssistant() {
@@ -107,27 +101,35 @@ function ChatAssistant() {
       loading: true,
     }
 
+    const history = conversationHistory(messages)
     setMessages((current) => [...current, userMessage, pendingMessage])
     setInput('')
     setIsSending(true)
 
-    demoAnswer(text)
-      .then((answer) => {
-        setMessages((current) =>
-          current.map((message) =>
-            message.id === pendingMessage.id
-              ? { ...message, text: answer, loading: false }
-              : message,
-          ),
-        )
-      })
-      .catch(() => {
+    api
+      .sendChatMessage(text, history)
+      .then((response) => {
         setMessages((current) =>
           current.map((message) =>
             message.id === pendingMessage.id
               ? {
                   ...message,
-                  text: 'Terjadi kesalahan. Coba lagi.',
+                  text: response.answer,
+                  references: response.references,
+                  loading: false,
+                }
+              : message,
+          ),
+        )
+      })
+      .catch((error) => {
+        setMessages((current) =>
+          current.map((message) =>
+            message.id === pendingMessage.id
+              ? {
+                  ...message,
+                  text: getErrorMessage(error),
+                  error: true,
                   loading: false,
                 }
               : message,
@@ -183,7 +185,7 @@ function ChatAssistant() {
               key={message.id}
               className={`${styles.message} ${
                 message.sender === 'user' ? styles.user : styles.bot
-              }`}
+              } ${message.error ? styles.error : ''}`}
             >
               {message.loading ? (
                 <span className={styles.dots} aria-label="Asisten sedang mengetik">
@@ -192,7 +194,22 @@ function ChatAssistant() {
                   <i />
                 </span>
               ) : (
-                message.text
+                <>
+                  <span>{message.text}</span>
+                  {message.references && message.references.length > 0 && (
+                    <div className={styles.refs}>
+                      {message.references.map((reference) => (
+                        <span
+                          key={reference.nim}
+                          className={styles.ref}
+                          title={reference.nama}
+                        >
+                          {reference.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           ))}
@@ -218,6 +235,7 @@ function ChatAssistant() {
             id="flexbot-input"
             type="text"
             value={input}
+            maxLength={1000}
             onChange={(event) => setInput(event.target.value)}
             placeholder="Tanyakan data Program FLEX..."
             aria-label="Pertanyaan untuk asisten AI"

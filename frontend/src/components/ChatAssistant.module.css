@@ -196,6 +196,34 @@
   padding: 11px 15px;
 }
 
+.bot.error {
+  color: #9f2d24;
+  border-color: #efc4bf;
+  background: #fff8f7;
+}
+
+.refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+  white-space: normal;
+}
+
+.ref {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: var(--chat-mint);
+  color: var(--chat-green-dark);
+  border-radius: 9999px;
+  padding: 3px 8px;
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 600;
+}
+
 .sugs {
   display: flex;
   flex-wrap: wrap;

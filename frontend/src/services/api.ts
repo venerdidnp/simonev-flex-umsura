@@ -107,6 +107,22 @@ export type StudentSearchResponse = {
   results: StudentInfo[]
 }
 
+export type ChatReference = {
+  nim: string
+  nama: string
+  label: string
+}
+
+export type ChatResponse = {
+  answer: string
+  intent: string
+  references: ChatReference[]
+  meta: {
+    model: string
+    fallback: boolean
+  }
+}
+
 export type StudentInfo = {
   nim: string
   nama: string
@@ -571,6 +587,19 @@ export const api = {
     return request<TrendData>(
       `/mahasiswa/${encodeURIComponent(nim)}/tren`,
     )
+  },
+
+  sendChatMessage(
+    message: string,
+    history: {
+      role: 'user' | 'assistant'
+      content: string
+    }[],
+  ) {
+    return request<ChatResponse>('/chat', {
+      method: 'POST',
+      body: jsonBody({ message, history }),
+    })
   },
 
   getAudit(params: {

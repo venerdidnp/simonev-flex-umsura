@@ -4,6 +4,7 @@ from flex.api import (
     aturan,
     audit,
     auth,
+    chat,
     dashboard,
     impor,
     mahasiswa,
@@ -25,6 +26,7 @@ urlpatterns = [
     path('auth/logout', auth.logout, name='auth-logout'),
     path('auth/me', auth.me, name='auth-me'),
     path('audit', audit.audit_list, name='audit-list'),
+    path('chat', chat.chat, name='chat'),
     path('impor/template', impor.template, name='impor-template'),
     path('impor/pratinjau', impor.pratinjau, name='impor-pratinjau'),
     path(

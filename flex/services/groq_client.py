@@ -56,6 +56,7 @@ def chat_completion(messages, tools=None, model=None):
             'Authorization': f'Bearer {api_key}',
             'Content-Type': 'application/json',
             'Accept': 'application/json',
+            'User-Agent': 'FLEX-UMSURA/1.0',
         },
         method='POST',
     )

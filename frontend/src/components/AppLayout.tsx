@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '../auth/auth-context'
+import ChatAssistant from './ChatAssistant'
+import { clearChatSession } from './chatSession'
 import styles from './AppLayout.module.css'
 
 export type NavKey =
@@ -71,6 +73,7 @@ function AppLayout({
   const handleLogout = async () => {
     if (isLoggingOut) return
     setIsLoggingOut(true)
+    clearChatSession()
     try {
       await logout()
     } finally {
@@ -163,6 +166,7 @@ function AppLayout({
         </header>
         {children}
       </div>
+      <ChatAssistant />
     </div>
   )
 }

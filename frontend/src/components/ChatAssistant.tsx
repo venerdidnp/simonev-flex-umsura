@@ -4,6 +4,7 @@ import type { FormEvent } from 'react'
 import { api, getErrorMessage } from '../services/api'
 import type { ChatReference } from '../services/api'
 import styles from './ChatAssistant.module.css'
+import { CHAT_STORAGE_KEY } from './chatSession'
 
 type Sender = 'user' | 'bot'
 
@@ -18,6 +19,8 @@ type Message = {
 
 const suggestions = ['Rekap Fakultas Teknik', 'Cek aturan aktif']
 
+const MAX_STORED_MESSAGES = 24
+
 const initialMessages: Message[] = [
   {
     id: 1,
@@ -25,6 +28,75 @@ const initialMessages: Message[] = [
     text: 'Halo! Saya Asisten AI FLEX. Tanyakan ringkasan skor mahasiswa, perbandingan, rekap fakultas/prodi, atau aturan yang sedang aktif.',
   },
 ]
+
+type ChatState = {
+  messages: Message[]
+  isOpen: boolean
+}
+
+function isStoredMessage(value: unknown): value is Message {
+  if (!value || typeof value !== 'object') return false
+
+  const message = value as Partial<Message>
+  if (
+    typeof message.id !== 'number' ||
+    (message.sender !== 'user' && message.sender !== 'bot') ||
+    typeof message.text !== 'string' ||
+    message.loading
+  ) {
+    return false
+  }
+
+  if (message.references !== undefined) {
+    if (!Array.isArray(message.references)) return false
+
+    for (const reference of message.references) {
+      if (!reference || typeof reference !== 'object') return false
+      const item = reference as Partial<ChatReference>
+      if (
+        typeof item.nim !== 'string' ||
+        typeof item.nama !== 'string' ||
+        typeof item.label !== 'string'
+      ) {
+        return false
+      }
+    }
+  }
+
+  return true
+}
+
+function loadChatState(): ChatState {
+  if (typeof window === 'undefined') {
+    return { messages: initialMessages, isOpen: false }
+  }
+
+  try {
+    const raw = window.sessionStorage.getItem(CHAT_STORAGE_KEY)
+    if (!raw) {
+      return { messages: initialMessages, isOpen: false }
+    }
+
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') {
+      return { messages: initialMessages, isOpen: false }
+    }
+
+    const data = parsed as { messages?: unknown; isOpen?: unknown }
+    const messages = Array.isArray(data.messages)
+      ? data.messages
+          .filter(isStoredMessage)
+          .slice(-MAX_STORED_MESSAGES)
+      : []
+
+    return {
+      messages: messages.length > 0 ? messages : initialMessages,
+      isOpen: data.isOpen === true,
+    }
+  } catch {
+    return { messages: initialMessages, isOpen: false }
+  }
+}
 
 function conversationHistory(messages: Message[]) {
   return messages
@@ -43,14 +115,35 @@ function conversationHistory(messages: Message[]) {
 }
 
 function ChatAssistant() {
-  const [isOpen, setIsOpen] = useState(false)
-  const [messages, setMessages] = useState<Message[]>(initialMessages)
+  const [initialState] = useState(loadChatState)
+  const [isOpen, setIsOpen] = useState(initialState.isOpen)
+  const [messages, setMessages] = useState<Message[]>(initialState.messages)
   const [input, setInput] = useState('')
   const [isSending, setIsSending] = useState(false)
-  const nextId = useRef(2)
+  const nextId = useRef(
+    Math.max(1, ...initialState.messages.map((message) => message.id)) + 1,
+  )
   const triggerRef = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const messagesRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+
+    try {
+      window.sessionStorage.setItem(
+        CHAT_STORAGE_KEY,
+        JSON.stringify({
+          messages: messages
+            .filter((message) => !message.loading)
+            .slice(-MAX_STORED_MESSAGES),
+          isOpen,
+        }),
+      )
+    } catch {
+      return
+    }
+  }, [messages, isOpen])
 
   const closePanel = () => {
     setIsOpen(false)

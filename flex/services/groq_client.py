@@ -21,7 +21,7 @@ def _timeout():
     except (TypeError, ValueError):
         return 25.0
 
--
+
 def chat_completion(messages, tools=None, model=None):
     api_key = os.getenv('GROQ_API_KEY', '').strip()
     if not api_key:
@@ -32,7 +32,7 @@ def chat_completion(messages, tools=None, model=None):
         or os.getenv('GROQ_MODEL', '').strip()
         or 'openai/gpt-oss-120b'
     )
-    fallback_model = os.getenv('GROQ_FALLBACK_MODEL', '').strip()-
+    fallback_model = os.getenv('GROQ_FALLBACK_MODEL', '').strip()
     payload = {
         'model': selected_model,
         'messages': messages,

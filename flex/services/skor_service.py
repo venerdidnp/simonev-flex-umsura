@@ -1,7 +1,9 @@
 from collections import Counter
 from decimal import Decimal
 
+from django.conf import settings
 from django.db.models import Avg, Count, Q
+from django.utils import timezone
 
 from flex.models import (
     Fakultas,
@@ -509,6 +511,12 @@ def get_comparison(filters):
     }
 
 
+def _angkatan_options():
+    tahun_awal = settings.FLEX_ANGKATAN_AWAL
+    tahun_ini = timezone.localdate().year
+    return list(range(tahun_awal, max(tahun_awal, tahun_ini) + 1))
+
+
 def get_references():
     return {
         'fakultas': [
@@ -526,11 +534,7 @@ def get_references():
             }
             for prodi in Prodi.objects.order_by('kode_prodi')
         ],
-        'angkatan': list(
-            Mahasiswa.objects.values_list('angkatan', flat=True)
-            .distinct()
-            .order_by('angkatan'),
-        ),
+        'angkatan': _angkatan_options(),
         'jenis_tes': [
             {
                 'kode_tes': jenis_tes.kode_tes,

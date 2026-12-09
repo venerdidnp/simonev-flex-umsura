@@ -1,9 +1,9 @@
 import re
-from datetime import datetime
 from html import escape
 from pathlib import Path
 
 from django.conf import settings
+from django.utils import timezone
 
 from flex.models import (
     Fakultas,
@@ -18,7 +18,7 @@ from flex.services.skor_service import get_profile
 
 
 def _now_label():
-    return datetime.now().strftime('%d-%m-%Y %H:%M')
+    return timezone.localtime().strftime('%d-%m-%Y %H:%M')
 
 
 def _filter_label(filters):
@@ -72,7 +72,7 @@ def _rekap_filename(filters):
     if angkatan:
         parts.append(f'Angkatan {angkatan}')
 
-    today = datetime.now()
+    today = timezone.localtime()
     parts.append(f'{today.day}-{today.month}-{today.year}')
     return _clean_filename_part(' '.join(parts)) + '.pdf'
 
@@ -566,7 +566,7 @@ def generate_pdf(jenis, filters, admin):
     if jenis == 'rekap':
         filename = _rekap_filename(filters)
     else:
-        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        timestamp = timezone.localtime().strftime('%Y%m%d_%H%M%S')
         filename = f'rekap_{jenis}_{timestamp}.pdf'
     log_action(
         admin,

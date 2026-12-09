@@ -98,16 +98,12 @@ terpasang di WSL terlebih dahulu:
 export PATH="$HOME/.nvm/versions/node/v24.22.2/bin:$PATH"
 ```
 
-## Cara Menjalankan Asisten AI (Groq)
+## Asisten AI (Groq)
 
-Asisten AI tidak dijalankan sebagai server terpisah. Chatbot memakai
-backend Django yang sama, lalu memanggil API Groq. Jadi pastikan backend
-dan frontend sudah berjalan.
+Chatbot di Dashboard memakai Groq dan hanya aktif setelah API key diisi.
 
-1. Pastikan sudah punya akun Groq dan buat API key di
-   `https://console.groq.com/keys`.
-
-2. Isi `.env` di root project:
+1. Buat API key di Groq Console.
+2. Isi `.env`:
 
    ```env
    GROQ_API_KEY=isi-api-key-di-sini
@@ -116,63 +112,12 @@ dan frontend sudah berjalan.
    GROQ_TIMEOUT_SECONDS=25
    ```
 
-   Cukup `GROQ_API_KEY` yang wajib diisi; variabel model dan timeout
-   sudah punya nilai default.
-
-3. Restart backend karena perubahan `.env` tidak dibaca ulang otomatis:
-
-   ```bash
-   # Hentikan runserver dengan Ctrl+C, lalu jalankan lagi
-   python manage.py runserver
-   ```
-
-4. Jalankan frontend di terminal lain jika belum:
-
-   ```bash
-   cd frontend
-   npm run dev
-   ```
-
-5. Buka `http://localhost:5173`, login sebagai admin, lalu klik tombol
-   **Tanya AI FLEX** di kanan bawah. Chat tersedia di semua halaman.
-
-6. Contoh pertanyaan:
-
-   ```text
-   Berapa jumlah mahasiswa Fakultas Teknik?
-   Ringkas skor NIM 00000000001
-   Bandingkan NIM 00000000001 dengan 00000000002
-   Apa aturan kelulusan FLEX yang aktif?
-   ```
-
-Jika perlu menguji koneksi Groq tanpa membuka browser:
-
-```bash
-python manage.py shell
-```
-
-```python
-from flex.services.groq_client import chat_completion
-
-chat_completion([{"role": "user", "content": "Balas hanya: OK"}])
-```
+3. Restart `python manage.py runserver` karena perubahan `.env` tidak
+   dibaca ulang secara otomatis.
 
 Tanpa `GROQ_API_KEY`, aplikasi tetap berjalan tetapi endpoint chatbot
-mengembalikan `503` dengan pesan bahwa asisten belum dikonfigurasi.
-Endpoint chat tersedia di `POST /api/v1/chat` dan memerlukan sesi admin.
-Riwayat chat disimpan sementara di browser (`sessionStorage`); hilang
-saat tab ditutup atau admin logout.
-
-### Jika Chatbot Error
-
-- `503` dan pesan `Asisten AI belum dikonfigurasi`: isi
-  `GROQ_API_KEY` di `.env`, lalu restart backend.
-- `Konfigurasi API key Groq tidak valid`: cek kembali key di Groq
-  Console.
-- `Kuota Asisten AI sedang penuh`: batas Groq tercapai; tunggu beberapa
-  saat lalu coba lagi.
-- `Layanan Asisten AI sedang tidak tersedia`: cek koneksi internet
-  server dan status layanan Groq, lalu coba lagi.
+mengembalikan `503`. Endpoint chat tersedia di `POST /api/v1/chat` dan
+memerlukan sesi admin.~
 
 ## Perintah Pemeriksaan
 

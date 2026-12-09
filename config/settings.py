@@ -175,6 +175,14 @@ FLEX_LOGIN_LOCK_MINUTES = 15
 # Angkatan pertama yang muncul di pilihan filter; berlanjut sampai tahun berjalan.
 FLEX_ANGKATAN_AWAL = 2025
 
+# Blok tanda tangan di halaman terakhir setiap ekspor PDF.
+FLEX_PDF_TTD_KOTA = 'Surabaya'
+FLEX_PDF_TTD_JABATAN = (
+    'Kepala Pusat Bahasa',
+    'Universitas Muhammadiyah Surabaya',
+)
+FLEX_PDF_TTD_NAMA = 'Jepri Ali Saiful, S.Pd., M.Pd., Ph.D.'
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 

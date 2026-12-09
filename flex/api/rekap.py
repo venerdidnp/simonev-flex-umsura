@@ -1,4 +1,5 @@
 from django.http import HttpResponse
+from django.utils.http import content_disposition_header
 
 from flex.api.common import api_view, parse_body
 from flex.services.errors import APIError
@@ -26,7 +27,8 @@ def rekap_pdf(request):
         request.flex_admin,
     )
     response = HttpResponse(pdf_bytes, content_type='application/pdf')
-    response['Content-Disposition'] = (
-        f'attachment; filename="{filename}"'
+    response['Content-Disposition'] = content_disposition_header(
+        True,
+        filename,
     )
     return response

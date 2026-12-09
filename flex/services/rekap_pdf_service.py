@@ -1,10 +1,17 @@
+import re
 from datetime import datetime
 from html import escape
 from pathlib import Path
 
 from django.conf import settings
 
-from flex.models import HasilRekomendasi, LogAudit, Mahasiswa, Prodi
+from flex.models import (
+    Fakultas,
+    HasilRekomendasi,
+    LogAudit,
+    Mahasiswa,
+    Prodi,
+)
 from flex.services.audit_logger import audit_queryset, log_action
 from flex.services.errors import APIError
 from flex.services.skor_service import get_profile
@@ -32,6 +39,42 @@ def _filter_label(filters):
         if value not in (None, ''):
             parts.append(f'{key}={value}')
     return '; '.join(parts) if parts else 'Semua data'
+
+
+def _clean_filename_part(value):
+    text = re.sub(r'[\\/:*?"<>|%\x00-\x1f]', '', str(value or ''))
+    return re.sub(r'\s+', ' ', text).strip()
+
+
+def _rekap_filename(filters):
+    prodi_kode = str(filters.get('prodi') or '').strip()
+    fakultas_kode = str(
+        filters.get('kode_fakultas') or filters.get('fakultas') or '',
+    ).strip()
+
+    if prodi_kode:
+        prodi = Prodi.objects.filter(pk=prodi_kode).first()
+        nama = prodi.nama if prodi else prodi_kode
+        cakupan = f'Prodi {nama}'
+    elif fakultas_kode:
+        fakultas = Fakultas.objects.filter(pk=fakultas_kode).first()
+        nama = fakultas.nama if fakultas else fakultas_kode
+        cakupan = (
+            nama
+            if nama.lower().startswith('fakultas')
+            else f'Fakultas {nama}'
+        )
+    else:
+        cakupan = 'Universitas'
+
+    parts = ['Rekap', cakupan]
+    angkatan = str(filters.get('angkatan') or '').strip()
+    if angkatan:
+        parts.append(f'Angkatan {angkatan}')
+
+    today = datetime.now()
+    parts.append(f'{today.day}-{today.month}-{today.year}')
+    return _clean_filename_part(' '.join(parts)) + '.pdf'
 
 
 def _filtered_students(filters):
@@ -520,8 +563,11 @@ def generate_pdf(jenis, filters, admin):
             _fallback_lines(jenis, filters, data, printed_at),
         )
 
-    timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-    filename = f'rekap_{jenis}_{timestamp}.pdf'
+    if jenis == 'rekap':
+        filename = _rekap_filename(filters)
+    else:
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        filename = f'rekap_{jenis}_{timestamp}.pdf'
     log_action(
         admin,
         LogAudit.Aksi.EKSPOR_PDF,

@@ -31,12 +31,30 @@ FACULTIES = [
 ]
 
 PRODI = [
-    ('IF', 'Teknik Informatika', 'FT'),
-    ('SI', 'Sistem Informasi', 'FT'),
-    ('MN', 'Manajemen', 'FEB'),
-    ('AK', 'Akuntansi', 'FEB'),
-    ('KP', 'Keperawatan', 'FIK'),
-    ('GZ', 'Gizi', 'FIK'),
+    ('PD', 'S1 Pendidikan Dokter', 'FK'),
+    ('PDG', 'S1 Pendidikan Dokter Gigi', 'FKG'),
+    ('PBSI', 'S1 Pendidikan Bahasa dan Sastra Indonesia', 'FPKS'),
+    ('PBI', 'S1 Pendidikan Bahasa Inggris', 'FPKS'),
+    ('PMAT', 'S1 Pendidikan Matematika', 'FPKS'),
+    ('PBIO', 'S1 Pendidikan Biologi', 'FPKS'),
+    ('PGPAUD', 'S1 Pendidikan Guru - Pendidikan Anak Usia Dini', 'FPKS'),
+    ('PGSD', 'S1 Pendidikan Guru Sekolah Dasar', 'FPKS'),
+    ('DKV', 'S1 Desain Komunikasi Visual', 'FPKS'),
+    ('TE', 'S1 Teknik Elektro', 'FT'),
+    ('TM', 'S1 Teknik Mesin', 'FT'),
+    ('TS', 'S1 Teknik Sipil', 'FT'),
+    ('TI', 'S1 Teknik Industri', 'FT'),
+    ('IF', 'S1 Informatika', 'FT'),
+    ('ARS', 'S1 Teknik Arsitektur', 'FT'),
+    ('TP', 'S1 Teknik Perkapalan', 'FT'),
+    ('MN', 'S1 Manajemen', 'FEB'),
+    ('AK', 'S1 Akuntansi', 'FEB'),
+    ('IH', 'S1 Ilmu Hukum', 'FH'),
+    ('PSI', 'S1 Psikologi', 'FPSI'),
+    ('KP', 'S1 Keperawatan', 'FIK'),
+    ('KB', 'S1 Kebidanan', 'FIK'),
+    ('FAR', 'S1 Farmasi', 'FIK'),
+    ('FIS', 'S1 Fisioterapi', 'FIK'),
 ]
 
 JENIS_TES = [
@@ -118,7 +136,6 @@ class Command(BaseCommand):
         return any(
             model.objects.exists()
             for model in (
-                Prodi,
                 Mahasiswa,
                 JenisTes,
                 Admin,
@@ -152,11 +169,14 @@ class Command(BaseCommand):
             )
 
         prodi_by_code = {}
+        # Prodi juga dibuat oleh migration 0003_prodi_umsura.
         for code, name, fakultas_code in PRODI:
-            prodi_by_code[code] = Prodi.objects.create(
+            prodi_by_code[code], _ = Prodi.objects.update_or_create(
                 kode_prodi=code,
-                nama=name,
-                kode_fakultas=fakultas_by_code[fakultas_code],
+                defaults={
+                    'nama': name,
+                    'kode_fakultas': fakultas_by_code[fakultas_code],
+                },
             )
 
         jenis_tes_by_code = {}

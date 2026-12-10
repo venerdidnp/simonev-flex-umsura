@@ -21,14 +21,13 @@ from decimal import Decimal
 
 from django.conf import settings
 
-from flex.models import HasilRekomendasi, JenisTes, Skor
+from flex.models import HasilRekomendasi, Jalur, JenisTes, Skor
 from flex.services.percobaan_service import status_tes_ulang
 from flex.services.rekomendasi_service import (
-    DEFAULT_PARAMETER,
     _category_for,
     _final_threshold,
+    active_rule_parameter,
     evaluate_score_map,
-    get_active_rule,
 )
 from flex.services.utils import format_decimal, semester_label
 
@@ -52,17 +51,17 @@ def _persen(bagian, total):
 class CapaianContext:
     """Skor seluruh mahasiswa dalam lingkup, dibaca sekali."""
 
-    def __init__(self, students_queryset):
-        rule = get_active_rule('KELULUSAN_FLEX')
-        self.rule = rule
-        self.parameter = rule.parameter if rule is not None else DEFAULT_PARAMETER
+    def __init__(self, students_queryset, jalur=Jalur.NON_FAI):
+        self.rule, self.parameter = active_rule_parameter(jalur)
         self.kode_tes = self.parameter.get(
             'kode_tes_kelulusan',
             'TOEIC_INTERNASIONAL',
         )
         self.batas_lulus = _final_threshold(self.parameter)
 
-        jenis_list = list(JenisTes.objects.order_by('semester'))
+        jenis_list = list(
+            JenisTes.objects.filter(jalur=jalur).order_by('semester'),
+        )
         self.jenis_kelulusan = next(
             (jenis for jenis in jenis_list if jenis.kode_tes == self.kode_tes),
             None,

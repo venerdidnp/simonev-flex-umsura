@@ -4,12 +4,15 @@ import chevronDownIcon from '../assets/icons/chevron-down.svg'
 import AppLayout from '../components/AppLayout'
 import RecommendationIcon from '../components/RecommendationIcons'
 import {
+  JALUR_LABEL,
+  TUJUAN_JALUR,
   api,
   getErrorMessage,
 } from '../services/api'
 import type {
   CalculateResponse,
   CandidateResult,
+  Jalur,
   ReferenceData,
   RuleParameter,
 } from '../services/api'
@@ -37,27 +40,40 @@ function statusLabel(candidate: CandidateResult): string {
   return 'DATA BELUM LENGKAP'
 }
 
+/** Pilihan standar simulasi per jalur, selain standar aturan aktif. */
+const STANDARD_OPTIONS: Record<Jalur, number[]> = {
+  NON_FAI: [440, 500],
+  FAI: [400, 450],
+}
+
+const TEST_SHORT: Record<Jalur, string> = {
+  NON_FAI: 'TOEIC',
+  FAI: 'TOAFL',
+}
+
 function ruleDescription(
   candidate: CandidateResult,
   threshold: number,
+  testShort: string,
 ): string {
   if (candidate.status === 'DATA_BELUM_LENGKAP') {
     const missing = candidate.rincian.semester_kosong
     if (missing.length > 0) {
       return `Semester ${missing.join(', ')} belum lengkap`
     }
-    return 'Skor TOEIC Int. belum ada'
+    return `Skor ${testShort} S5 belum ada`
   }
 
   const finalScore = formatScore(candidate.s5)
   if (candidate.status === 'RECOMMENDED') {
-    return `TOEIC ${finalScore} ≥ ${threshold} ✓, Skor Lengkap ✓`
+    return `${testShort} ${finalScore} ≥ ${threshold} ✓, Skor Lengkap ✓`
   }
-  return `TOEIC ${finalScore} < ${threshold} ✗`
+  return `${testShort} ${finalScore} < ${threshold} ✗`
 }
 
 function CandidatesPage() {
   const [references, setReferences] = useState<ReferenceData | null>(null)
+  const [jalur, setJalur] = useState<Jalur>('NON_FAI')
   const [ruleParameter, setRuleParameter] = useState<RuleParameter>({})
   const [standard, setStandard] = useState('440')
   const [prodi, setProdi] = useState('')
@@ -75,11 +91,12 @@ function CandidatesPage() {
       try {
         const [referenceResponse, ruleResponse] = await Promise.all([
           api.getReferences(),
-          api.getRules(),
+          api.getRules(TUJUAN_JALUR.NON_FAI),
         ])
         if (!active) return
 
-        const parameter = ruleResponse.aktif?.parameter ?? {}
+        const parameter =
+          ruleResponse.aktif?.parameter ?? ruleResponse.default ?? {}
         const threshold = Number(
           parameter.nilai_min_kelulusan ?? 440,
         )
@@ -93,6 +110,7 @@ function CandidatesPage() {
         setAngkatan(latestYear ? String(latestYear) : '')
 
         const response = await api.calculate({
+          jalur: 'NON_FAI',
           angkatan: latestYear ? String(latestYear) : undefined,
         })
         if (active) {
@@ -121,8 +139,53 @@ function CandidatesPage() {
 
   const ruleThreshold = Number(ruleParameter.nilai_min_kelulusan ?? 440)
   const thresholdOptions = Array.from(
-    new Set([ruleThreshold, 440, 500]),
+    new Set([ruleThreshold, ...STANDARD_OPTIONS[jalur]]),
   ).sort((first, second) => first - second)
+  const jenisJalur = (references?.jenis_tes ?? []).filter(
+    (item) => item.jalur === jalur,
+  )
+  const testName = (semester: number): string =>
+    jenisJalur.find((item) => item.semester === semester)?.nama ??
+    `Semester ${semester}`
+  const testShort = TEST_SHORT[jalur]
+  const fakultasJalur = new Set(
+    (references?.fakultas ?? [])
+      .filter((item) => item.jalur === jalur)
+      .map((item) => item.kode_fakultas),
+  )
+  const prodiOptions = (references?.prodi ?? []).filter((item) =>
+    fakultasJalur.has(item.kode_fakultas),
+  )
+
+  const handleJalurChange = async (value: Jalur) => {
+    setJalur(value)
+    setProdi('')
+    setIsLoading(true)
+    setError('')
+
+    try {
+      const ruleResponse = await api.getRules(TUJUAN_JALUR[value])
+      const parameter =
+        ruleResponse.aktif?.parameter ?? ruleResponse.default ?? {}
+      const threshold = Number(parameter.nilai_min_kelulusan ?? 0)
+      setRuleParameter(parameter)
+      setStandard(String(threshold))
+      setActiveThreshold(threshold)
+
+      const response = await api.calculate({
+        jalur: value,
+        angkatan: angkatan || undefined,
+      })
+      setResult(response)
+      setActiveThreshold(
+        Number(response.parameter.nilai_min_kelulusan ?? threshold),
+      )
+    } catch (loadError: unknown) {
+      setError(getErrorMessage(loadError))
+    } finally {
+      setIsLoading(false)
+    }
+  }
 
   const handleCalculate = async () => {
     setIsLoading(true)
@@ -138,6 +201,7 @@ function CandidatesPage() {
               nilai_min_kelulusan: selectedThreshold,
             }
       const response = await api.calculate({
+        jalur,
         prodi: prodi || undefined,
         angkatan: angkatan || undefined,
         parameter,
@@ -159,6 +223,7 @@ function CandidatesPage() {
 
     try {
       await api.downloadPdf('kandidat', {
+        jalur,
         prodi: prodi || undefined,
         angkatan: angkatan || undefined,
       })
@@ -180,8 +245,9 @@ function CandidatesPage() {
       <div className={styles.rule}>
         <span className={styles.ms}>rule</span>
         <p>
-          <b>Aturan Evaluasi Aktif:</b> Standar kelulusan TOEIC Int. (S5) ≥{' '}
-          {activeThreshold} dan kelengkapan skor Semester 1–5.
+          <b>Aturan Evaluasi Aktif ({JALUR_LABEL[jalur]}):</b> Standar
+          kelulusan {testName(5)} (S5) ≥ {activeThreshold} dan kelengkapan
+          skor Semester 1–5.
         </p>
       </div>
 
@@ -193,6 +259,32 @@ function CandidatesPage() {
 
       <section className={styles.card}>
         <div className={styles.filt}>
+          <div className={styles.fl}>
+            <label htmlFor="candidate-jalur">Jalur</label>
+            <div className={styles.selw}>
+              <select
+                id="candidate-jalur"
+                value={jalur}
+                onChange={(event) =>
+                  void handleJalurChange(event.target.value as Jalur)
+                }
+                disabled={isLoading}
+              >
+                {(Object.keys(JALUR_LABEL) as Jalur[]).map((item) => (
+                  <option key={item} value={item}>
+                    {JALUR_LABEL[item]}
+                  </option>
+                ))}
+              </select>
+              <img
+                className={styles.sel}
+                src={chevronDownIcon}
+                alt=""
+                aria-hidden="true"
+              />
+            </div>
+          </div>
+
           <div className={`${styles.fl} ${styles.w}`}>
             <label htmlFor="candidate-standard">Standar</label>
             <div className={styles.selw}>
@@ -203,7 +295,7 @@ function CandidatesPage() {
               >
                 {thresholdOptions.map((threshold) => (
                   <option key={threshold} value={threshold}>
-                    TOEIC Int. (S5) ≥ {threshold}
+                    {testShort} (S5) ≥ {threshold}
                     {threshold === ruleThreshold ? ' (Aturan Aktif)' : ''}
                   </option>
                 ))}
@@ -226,7 +318,7 @@ function CandidatesPage() {
                 onChange={(event) => setProdi(event.target.value)}
               >
                 <option value="">Semua Prodi</option>
-                {references?.prodi.map((item) => (
+                {prodiOptions.map((item) => (
                   <option key={item.kode_prodi} value={item.kode_prodi}>
                     {item.nama}
                   </option>
@@ -296,11 +388,11 @@ function CandidatesPage() {
                 <th>NIM</th>
                 <th>Nama</th>
                 <th>Prodi</th>
-                <th className={styles.n}>Map (S1)</th>
-                <th className={styles.n}>MKU (S2)</th>
-                <th className={styles.n}>Conv. (S3)</th>
-                <th className={styles.n}>TOEIC Bel. (S4)</th>
-                <th className={styles.n}>TOEIC Int. (S5)</th>
+                {[1, 2, 3, 4, 5].map((semester) => (
+                  <th key={semester} className={styles.n}>
+                    {testName(semester)} (S{semester})
+                  </th>
+                ))}
                 <th>Kategori</th>
                 <th>Status</th>
                 <th>Aturan Terpenuhi / Tidak</th>
@@ -363,7 +455,7 @@ function CandidatesPage() {
                         </span>
                       </td>
                       <td className={ruleClass}>
-                        {ruleDescription(candidate, activeThreshold)}
+                        {ruleDescription(candidate, activeThreshold, testShort)}
                       </td>
                     </tr>
                   )

@@ -5,11 +5,13 @@ import chevronRightIcon from '../assets/icons/chevron-right.svg'
 import dashboardIcon from '../assets/icons/dashboard.svg'
 import printIcon from '../assets/icons/print.svg'
 import AppLayout from '../components/AppLayout'
+import ScoreTrendChart from '../components/ScoreTrendChart'
 import { api, getErrorMessage } from '../services/api'
 import type {
   CapaianStats,
   DashboardData,
   DashboardGroup,
+  Jalur,
   ReferenceData,
   SemesterStats,
 } from '../services/api'
@@ -103,160 +105,9 @@ function byS5Average(first: DashboardGroup, second: DashboardGroup): number {
   return b - a
 }
 
-type TrendPanel = {
-  key: string
-  min: number
-  max: number
-  points: SemesterStats[]
-}
-
-/** Kelompokkan semester berurutan yang skalanya sama (satu sumbu per panel). */
-function trendPanels(stats: SemesterStats[]): TrendPanel[] {
-  const panels: TrendPanel[] = []
-  for (const item of stats) {
-    const min = Number(item.nilai_min)
-    const max = Number(item.nilai_maks)
-    const last = panels[panels.length - 1]
-    if (last && last.min === min && last.max === max) {
-      last.points.push(item)
-    } else {
-      panels.push({ key: `${item.semester}`, min, max, points: [item] })
-    }
-  }
-  return panels
-}
-
-const CHART = { width: 320, height: 170, left: 40, right: 18, top: 22, bottom: 34 }
-
-function TrendChart({ panel }: { panel: TrendPanel }) {
-  const [hovered, setHovered] = useState<number | null>(null)
-  const plotWidth = CHART.width - CHART.left - CHART.right
-  const plotHeight = CHART.height - CHART.top - CHART.bottom
-  const range = panel.max - panel.min || 1
-  const count = panel.points.length
-  const xFor = (index: number) =>
-    CHART.left + (count === 1 ? plotWidth / 2 : (plotWidth * index) / (count - 1))
-  const yFor = (value: number) =>
-    CHART.top + plotHeight - ((value - panel.min) / range) * plotHeight
-  const ticks = [panel.min, panel.min + range / 2, panel.max]
-
-  const plotted = panel.points
-    .map((point, index) => ({
-      point,
-      index,
-      value: numberValue(point.rata_rata),
-    }))
-    .filter(
-      (item): item is { point: SemesterStats; index: number; value: number } =>
-        item.value !== null,
-    )
-  const path = plotted
-    .map(
-      (item, order) =>
-        `${order === 0 ? 'M' : 'L'}${xFor(item.index).toFixed(1)},${yFor(item.value).toFixed(1)}`,
-    )
-    .join(' ')
-  const active = hovered === null ? null : panel.points[hovered]
-
-  return (
-    <figure className={styles.trendPanel}>
-      <figcaption className={styles.cap}>
-        {panel.points.map((point) => point.label).join(', ')} • Skala{' '}
-        {formatScore(String(panel.min))}–{formatScore(String(panel.max))}
-      </figcaption>
-      <div className={styles.trendPlot}>
-        <svg
-          viewBox={`0 0 ${CHART.width} ${CHART.height}`}
-          role="img"
-          aria-label={`Rata-rata skor ${panel.points
-            .map((point) => `${point.label} ${formatScore(point.rata_rata)}`)
-            .join(', ')}`}
-        >
-          {ticks.map((tick) => (
-            <g key={tick}>
-              <line
-                x1={CHART.left}
-                x2={CHART.width - CHART.right}
-                y1={yFor(tick)}
-                y2={yFor(tick)}
-                className={styles.grid}
-              />
-              <text
-                x={CHART.left - 8}
-                y={yFor(tick)}
-                className={styles.axis}
-                textAnchor="end"
-                dominantBaseline="middle"
-              >
-                {formatScore(String(tick))}
-              </text>
-            </g>
-          ))}
-          {plotted.length > 1 && <path d={path} className={styles.line} />}
-          {panel.points.map((point, index) => {
-            const value = numberValue(point.rata_rata)
-            const x = xFor(index)
-            return (
-              <g key={point.semester}>
-                <text
-                  x={x}
-                  y={CHART.height - 12}
-                  className={styles.axis}
-                  textAnchor="middle"
-                >
-                  {point.label} {point.nama}
-                </text>
-                {value !== null && (
-                  <>
-                    <circle
-                      cx={x}
-                      cy={yFor(value)}
-                      r={hovered === index ? 6 : 4.5}
-                      className={styles.dot}
-                    />
-                    <text
-                      x={x}
-                      y={yFor(value) - 11}
-                      className={styles.val}
-                      textAnchor="middle"
-                    >
-                      {formatScore(point.rata_rata)}
-                    </text>
-                  </>
-                )}
-                <rect
-                  x={x - plotWidth / Math.max(count, 2) / 2}
-                  y={CHART.top}
-                  width={plotWidth / Math.max(count, 2)}
-                  height={plotHeight}
-                  className={styles.hit}
-                  onMouseEnter={() => setHovered(index)}
-                  onMouseLeave={() => setHovered(null)}
-                />
-              </g>
-            )
-          })}
-        </svg>
-        {active && hovered !== null && (
-          <div
-            className={styles.tip}
-            style={{ left: `${(xFor(hovered) / CHART.width) * 100}%` }}
-            role="status"
-          >
-            <b>
-              {active.label} • {active.nama}
-            </b>
-            <span>Rata-rata {formatScore(active.rata_rata)}</span>
-            <span>n = {active.n} mahasiswa</span>
-          </div>
-        )}
-      </div>
-    </figure>
-  )
-}
-
 function DashboardPage() {
   const [trail, setTrail] = useState<Scope[]>([initialScope])
+  const [jalur, setJalur] = useState<Jalur>('NON_FAI')
   const [angkatan, setAngkatan] = useState('')
   const [references, setReferences] = useState<ReferenceData | null>(null)
   const [data, setData] = useState<DashboardData | null>(null)
@@ -290,7 +141,7 @@ function DashboardPage() {
         tingkat: current.level,
         kode: current.kode ?? undefined,
         angkatan: angkatan || undefined,
-        jalur: 'non_fai',
+        jalur,
       })
       .then((response) => {
         if (active) setData(response)
@@ -308,7 +159,7 @@ function DashboardPage() {
     return () => {
       active = false
     }
-  }, [angkatan, current.kode, current.level])
+  }, [angkatan, current.kode, current.level, jalur])
 
   const beginLoading = () => {
     setIsLoading(true)
@@ -332,6 +183,14 @@ function DashboardPage() {
     ])
   }
 
+  const handleJalurChange = (value: Jalur) => {
+    if (value === jalur) return
+    beginLoading()
+    setData(null)
+    setJalur(value)
+    setTrail([initialScope])
+  }
+
   const handleAngkatanChange = (value: string) => {
     beginLoading()
     setAngkatan(value)
@@ -341,7 +200,7 @@ function DashboardPage() {
     setIsExporting(true)
     setExportError('')
 
-    const filters: Record<string, string | number> = {}
+    const filters: Record<string, string | number> = { jalur }
     if (current.level === 'fakultas' && current.kode) {
       filters.kode_fakultas = current.kode
     }
@@ -404,7 +263,8 @@ function DashboardPage() {
   const gainLabel = peningkatan
     ? `${peningkatan.ke_label} − ${peningkatan.dari_label}`
     : 'S5'
-  const panels = trendPanels(summary?.per_semester ?? [])
+  const isFai = jalur === 'FAI'
+  const jalurText = isFai ? 'FAI (Bahasa Arab)' : 'Non-FAI'
 
   return (
     <AppLayout
@@ -435,14 +295,19 @@ function DashboardPage() {
             </button>
           </div>
           <div className={styles.seg} role="group" aria-label="Jalur fakultas">
-            <button type="button" className={styles.on} aria-pressed="true">
+            <button
+              type="button"
+              className={!isFai ? styles.on : ''}
+              aria-pressed={!isFai}
+              onClick={() => handleJalurChange('NON_FAI')}
+            >
               Non-FAI (TOEIC)
             </button>
             <button
               type="button"
-              disabled
-              aria-pressed="false"
-              title="Segera hadir (tahap berikutnya)"
+              className={isFai ? styles.on : ''}
+              aria-pressed={isFai}
+              onClick={() => handleJalurChange('FAI')}
             >
               FAI (TOAFL)
             </button>
@@ -486,8 +351,8 @@ function DashboardPage() {
               Monitoring &amp; Evaluasi Program FLEX
             </h1>
             <p>
-              Pusat Bahasa Universitas • Non-FAI: Mapping (S1) dan {namaTes}{' '}
-              (S5)
+              Pusat Bahasa Universitas • {jalurText}: {mappingStats?.nama ?? 'Mapping'}{' '}
+              (S1) dan {namaTes} (S5)
             </p>
           </div>
           <nav className={styles.crumbs} aria-label="Jalur drill-down">
@@ -839,41 +704,19 @@ function DashboardPage() {
               Grafik Tren Rata-rata Skor (Semester 1–5)
             </h2>
             <p className={styles.muted}>
-              Progresi rata-rata {current.nama} • satu grafik per skala nilai
+              Progresi rata-rata {current.nama} • {jalurText} • satu grafik
+              per skala nilai
             </p>
           </div>
           <span className={styles.chip}>{current.nama}</span>
         </div>
-        {panels.length === 0 ? (
-          <p className={styles.state}>Belum ada data skor.</p>
-        ) : (
-          <div className={styles.trendGrid}>
-            {panels.map((panel) => (
-              <TrendChart key={panel.key} panel={panel} />
-            ))}
-          </div>
-        )}
-        <table className={styles.srOnly}>
-          <caption>Rata-rata skor per semester</caption>
-          <thead>
-            <tr>
-              <th>Semester</th>
-              <th>Tes</th>
-              <th>Rata-rata</th>
-              <th>n</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(summary?.per_semester ?? []).map((item) => (
-              <tr key={item.semester}>
-                <td>{item.label}</td>
-                <td>{item.nama}</td>
-                <td>{formatScore(item.rata_rata)}</td>
-                <td>{item.n}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ScoreTrendChart
+          valueLabel="Rata-rata"
+          points={(summary?.per_semester ?? []).map((item) => ({
+            ...item,
+            nilai: item.rata_rata,
+          }))}
+        />
       </section>
 
       <section className={`${styles.card} ${styles.cands}`}>

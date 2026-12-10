@@ -4,49 +4,49 @@ import AppLayout from '../components/AppLayout'
 import RuleIcon from '../components/RuleIcons'
 import ScoreIcon from '../components/ScoreIcons'
 import {
+  JALUR_LABEL,
+  TUJUAN_JALUR,
   api,
   getErrorMessage,
 } from '../services/api'
 import type {
+  Jalur,
+  JenisTes,
   Rule,
   RuleParameter,
 } from '../services/api'
 import styles from './RulesPage.module.css'
 
-const defaultName = 'Standar Kelulusan Program FLEX 2024/2025'
-const defaultThreshold = 440
-const defaultBanner =
-  'Standar kelulusan TOEIC Int. (S5) ≥ 440 dan kelengkapan seluruh skor Semester 1–5 menjadi acuan otomatis pada menu Kandidat Rekomendasi.'
+const DEFAULT_NAME: Record<Jalur, string> = {
+  NON_FAI: 'Standar Kelulusan Program FLEX 2024/2025',
+  FAI: 'Standar Kelulusan Program FLEX FAI',
+}
 
 type SemesterRequirement = {
+  semester: number
   title: string
   description: string
   wide?: boolean
 }
 
-const semesters: SemesterRequirement[] = [
-  {
-    title: 'Mapping (Semester 1)',
-    description: 'Skor dasar 0–100',
-  },
-  {
-    title: 'MKU (Semester 2)',
-    description: 'Skor mata kuliah 0–100',
-  },
-  {
-    title: 'Conversation (Semester 3)',
-    description: 'Skor praktik 0–100',
-  },
-  {
-    title: 'TOEIC Belajar (Semester 4)',
-    description: 'Skor simulasi 10–990',
-  },
-  {
-    title: 'TOEIC Internasional (Semester 5)',
-    description: 'Skor resmi kelulusan universitas (10–990)',
-    wide: true,
-  },
-]
+function formatNumber(value: string | number): string {
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed)) return String(value)
+  return parsed.toLocaleString('id-ID', { maximumFractionDigits: 1 })
+}
+
+function semestersFor(jenisTes: JenisTes[]): SemesterRequirement[] {
+  return [...jenisTes]
+    .sort((first, second) => first.semester - second.semester)
+    .map((jenis, index, list) => ({
+      semester: jenis.semester,
+      title: `${jenis.nama} (Semester ${jenis.semester})`,
+      description: `${
+        jenis.bisa_diulang ? 'Tes kelulusan • ' : ''
+      }Skala ${formatNumber(jenis.nilai_min)}–${formatNumber(jenis.nilai_maks)}`,
+      wide: index === list.length - 1 && list.length % 2 === 1,
+    }))
+}
 
 function formatDate(value: string): string {
   const date = new Date(value)
@@ -59,39 +59,39 @@ function formatDate(value: string): string {
 }
 
 function bannerFor(
+  testName: string,
   threshold: number,
-  selectedSemesters: boolean[],
+  required: number[],
+  total: number,
 ): string {
-  const required = selectedSemesters
-    .map((checked, index) => (checked ? index + 1 : null))
-    .filter((semester): semester is number => semester !== null)
   const semesterText =
     required.length === 0
       ? 'tanpa semester wajib'
-      : required.length === 5
-        ? 'seluruh skor Semester 1–5'
+      : required.length === total
+        ? `seluruh skor Semester 1–${total}`
         : `skor ${required.map((semester) => `Semester ${semester}`).join(', ')}`
-  return `Standar kelulusan TOEIC Int. (S5) ≥ ${threshold} dan kelengkapan ${semesterText} menjadi acuan otomatis pada menu Kandidat Rekomendasi.`
+  return `Standar kelulusan ${testName} (S5) ≥ ${threshold} dan kelengkapan ${semesterText} menjadi acuan otomatis pada menu Kandidat Rekomendasi.`
 }
 
-function descriptionFor(rule: Rule): string {
+function descriptionFor(rule: Rule, testName: string): string {
   const threshold = Number(rule.parameter.nilai_min_kelulusan ?? 0)
   const required = rule.parameter.semester_wajib ?? [1, 2, 3, 4, 5]
   const semestersText =
     required.length > 0
       ? required.map((semester) => `S${semester}`).join(', ')
       : 'tanpa semester wajib'
-  return `TOEIC Int. (S5) ≥ ${threshold} • Kelengkapan ${semestersText}`
+  return `${testName} (S5) ≥ ${threshold} • Kelengkapan ${semestersText}`
 }
 
 function RulesPage() {
-  const [name, setName] = useState(defaultName)
-  const [threshold, setThreshold] = useState(String(defaultThreshold))
-  const [categoryThreshold, setCategoryThreshold] = useState(defaultThreshold)
-  const [selectedSemesters, setSelectedSemesters] = useState(
-    semesters.map(() => true),
-  )
-  const [bannerText, setBannerText] = useState(defaultBanner)
+  const [jalur, setJalur] = useState<Jalur>('NON_FAI')
+  const [jenisTes, setJenisTes] = useState<JenisTes[]>([])
+  const [name, setName] = useState(DEFAULT_NAME.NON_FAI)
+  const [threshold, setThreshold] = useState('')
+  const [veryGood, setVeryGood] = useState('')
+  const [selectedSemesters, setSelectedSemesters] = useState<number[]>([])
+  const [baseParameter, setBaseParameter] = useState<RuleParameter>({})
+  const [defaultParameter, setDefaultParameter] = useState<RuleParameter>({})
   const [versions, setVersions] = useState<Rule[]>([])
   const [activeRule, setActiveRule] = useState<Rule | null>(null)
   const [selectedVersion, setSelectedVersion] = useState(0)
@@ -123,42 +123,53 @@ function RulesPage() {
     }, 2200)
   }
 
-  const applyActiveRule = (rule: Rule | null, allVersions: Rule[]) => {
-    setActiveRule(rule)
-    setVersions(allVersions)
+  const jenisJalur = jenisTes.filter((item) => item.jalur === jalur)
+  const semesters = semestersFor(jenisJalur)
+  const finalTest = jenisJalur.find((item) => item.bisa_diulang)
+  const testName = finalTest?.nama ?? 'Tes kelulusan'
+  const scaleMin = Number(finalTest?.nilai_min ?? 0)
+  const scaleMax = Number(finalTest?.nilai_maks ?? 990)
 
-    if (!rule) {
-      setError('Aturan rekomendasi aktif belum tersedia.')
-      return
-    }
-
-    const parameter = rule.parameter
-    const thresholdValue = Number(parameter.nilai_min_kelulusan ?? 440)
-    const requiredSemesters = parameter.semester_wajib ?? [1, 2, 3, 4, 5]
-    const nextSelectedSemesters = semesters.map((_, index) =>
-      requiredSemesters.includes(index + 1),
+  const applyParameter = (parameter: RuleParameter, nextJalur: Jalur) => {
+    const thresholdValue = Number(parameter.nilai_min_kelulusan ?? 0)
+    const veryGoodValue = Number(
+      parameter.kategori?.['Sangat Bagus']?.min ?? thresholdValue + 60,
     )
-
-    setName(parameter.nama ?? defaultName)
+    setBaseParameter(parameter)
+    setName(parameter.nama ?? DEFAULT_NAME[nextJalur])
     setThreshold(String(thresholdValue))
-    setCategoryThreshold(thresholdValue)
-    setSelectedSemesters(nextSelectedSemesters)
-    setBannerText(bannerFor(thresholdValue, nextSelectedSemesters))
+    setVeryGood(String(veryGoodValue))
+    setSelectedSemesters(parameter.semester_wajib ?? [1, 2, 3, 4, 5])
+  }
+
+  const loadRules = async (nextJalur: Jalur) => {
+    const response = await api.getRules(TUJUAN_JALUR[nextJalur])
+    setActiveRule(response.aktif)
+    setVersions(response.versi)
+    setDefaultParameter(response.default ?? {})
+    applyParameter(response.aktif?.parameter ?? response.default ?? {}, nextJalur)
     setSelectedVersion(
-      Math.max(0, allVersions.findIndex((item) => item.aktif)),
+      Math.max(0, response.versi.findIndex((item) => item.aktif)),
     )
-    setError('')
   }
 
   useEffect(() => {
     let active = true
 
-    api
-      .getRules()
-      .then((response) => {
-        if (active) {
-          applyActiveRule(response.aktif, response.versi)
-        }
+    Promise.all([api.getReferences(), api.getRules(TUJUAN_JALUR.NON_FAI)])
+      .then(([references, response]) => {
+        if (!active) return
+        setJenisTes(references.jenis_tes)
+        setActiveRule(response.aktif)
+        setVersions(response.versi)
+        setDefaultParameter(response.default ?? {})
+        applyParameter(
+          response.aktif?.parameter ?? response.default ?? {},
+          'NON_FAI',
+        )
+        setSelectedVersion(
+          Math.max(0, response.versi.findIndex((item) => item.aktif)),
+        )
       })
       .catch((loadError: unknown) => {
         if (active) {
@@ -174,34 +185,49 @@ function RulesPage() {
     return () => {
       active = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const selectedCount = selectedSemesters.filter(Boolean).length
-
-  const handleThresholdChange = (value: string) => {
-    setThreshold(value)
-
-    const parsed = Number.parseInt(value, 10)
-    if (!Number.isNaN(parsed)) {
-      setCategoryThreshold(parsed)
+  const handleJalurChange = async (nextJalur: Jalur) => {
+    if (nextJalur === jalur) return
+    setJalur(nextJalur)
+    setIsLoading(true)
+    setError('')
+    try {
+      await loadRules(nextJalur)
+    } catch (loadError: unknown) {
+      setError(getErrorMessage(loadError))
+    } finally {
+      setIsLoading(false)
     }
   }
 
+  const selectedCount = selectedSemesters.length
+  const thresholdNumber = Number.parseInt(threshold, 10)
+  const veryGoodNumber = Number.parseInt(veryGood, 10)
+
   const handleReset = () => {
-    setName(defaultName)
-    setThreshold(String(defaultThreshold))
-    setCategoryThreshold(defaultThreshold)
-    setSelectedSemesters(semesters.map(() => true))
-    setBannerText(bannerFor(defaultThreshold, semesters.map(() => true)))
-    showToast('Aturan dikembalikan ke default')
+    applyParameter(defaultParameter, jalur)
+    showToast('Aturan dikembalikan ke default (belum disimpan)')
   }
 
   const handleSave = async () => {
-    const parsed = Number.parseInt(threshold, 10)
+    if (
+      Number.isNaN(thresholdNumber) ||
+      thresholdNumber < scaleMin ||
+      thresholdNumber > scaleMax
+    ) {
+      setError(`Nilai minimal harus antara ${scaleMin} dan ${scaleMax}.`)
+      return
+    }
 
-    if (Number.isNaN(parsed) || parsed < 10 || parsed > 990) {
-      setError('Nilai minimal harus antara 10 dan 990.')
+    if (
+      Number.isNaN(veryGoodNumber) ||
+      veryGoodNumber <= thresholdNumber ||
+      veryGoodNumber > scaleMax
+    ) {
+      setError(
+        `Batas Sangat Bagus harus di atas ${thresholdNumber} dan paling tinggi ${scaleMax}.`,
+      )
       return
     }
 
@@ -210,28 +236,15 @@ function RulesPage() {
       return
     }
 
-    const semesterWajib = selectedSemesters
-      .map((checked, index) => (checked ? index + 1 : null))
-      .filter((semester): semester is number => semester !== null)
-
     const parameter: RuleParameter = {
-      ...(activeRule?.parameter ?? {}),
-      nama: name.trim() || defaultName,
-      nilai_min_kelulusan: parsed,
-      semester_wajib: semesterWajib,
+      ...baseParameter,
+      nama: name.trim() || DEFAULT_NAME[jalur],
+      nilai_min_kelulusan: thresholdNumber,
+      semester_wajib: [...selectedSemesters].sort((a, b) => a - b),
       kategori: {
-        'Sangat Bagus': {
-          min: Math.min(parsed + 60, 990),
-          maks: 990,
-        },
-        Bagus: {
-          min: parsed,
-          maks: Math.min(parsed + 59, 990),
-        },
-        Cukup: {
-          min: 0,
-          maks: Math.max(parsed - 1, 0),
-        },
+        'Sangat Bagus': { min: veryGoodNumber, maks: scaleMax },
+        Bagus: { min: thresholdNumber, maks: veryGoodNumber - 1 },
+        Cukup: { min: 0, maks: Math.max(thresholdNumber - 1, 0) },
       },
     }
 
@@ -239,10 +252,8 @@ function RulesPage() {
     setError('')
 
     try {
-      await api.saveRule('KELULUSAN_FLEX', parameter)
-      const response = await api.getRules()
-      applyActiveRule(response.aktif, response.versi)
-      setBannerText(bannerFor(parsed, selectedSemesters))
+      await api.saveRule(TUJUAN_JALUR[jalur], parameter)
+      await loadRules(jalur)
       showToast('Perubahan aturan disimpan')
     } catch (saveError: unknown) {
       setError(getErrorMessage(saveError))
@@ -251,16 +262,22 @@ function RulesPage() {
     }
   }
 
-  const toggleSemester = (index: number) => {
+  const toggleSemester = (semester: number) => {
     setSelectedSemesters((current) =>
-      current.map((checked, itemIndex) =>
-        itemIndex === index ? !checked : checked,
-      ),
+      current.includes(semester)
+        ? current.filter((item) => item !== semester)
+        : [...current, semester],
     )
   }
 
-  const veryGoodMin = Math.min(categoryThreshold + 60, 990)
-  const bagusMax = Math.min(categoryThreshold + 59, 990)
+  const bannerText = activeRule
+    ? bannerFor(
+        testName,
+        Number(activeRule.parameter.nilai_min_kelulusan ?? 0),
+        activeRule.parameter.semester_wajib ?? [1, 2, 3, 4, 5],
+        semesters.length || 5,
+      )
+    : `Jalur ${JALUR_LABEL[jalur]} belum punya aturan aktif. Form di bawah berisi nilai default; simpan untuk mengaktifkannya.`
 
   return (
     <AppLayout
@@ -275,10 +292,12 @@ function RulesPage() {
           <span>
             {isLoading ? 'Memuat aturan dari server...' : bannerText}
           </span>
-          <span className={styles.live}>
-            <i />
-            Aktif Digunakan
-          </span>
+          {activeRule && (
+            <span className={styles.live}>
+              <i />
+              Aktif Digunakan
+            </span>
+          )}
         </div>
       </div>
 
@@ -293,11 +312,26 @@ function RulesPage() {
           <header>
             <h2>Konfigurasi Aturan Kelulusan</h2>
             <p>
-              Tetapkan ambang batas minimal skor TOEIC Internasional dan
-              komponen semester wajib untuk penentuan status rekomendasi
-              mahasiswa.
+              Tetapkan ambang batas minimal skor {testName} dan komponen
+              semester wajib untuk penentuan status rekomendasi mahasiswa
+              jalur {JALUR_LABEL[jalur]}.
             </p>
           </header>
+
+          <div className={styles.jalur} role="group" aria-label="Jalur">
+            {(Object.keys(JALUR_LABEL) as Jalur[]).map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={item === jalur ? styles.on : ''}
+                aria-pressed={item === jalur}
+                disabled={isLoading || isSaving}
+                onClick={() => void handleJalurChange(item)}
+              >
+                {JALUR_LABEL[item]}
+              </button>
+            ))}
+          </div>
 
           <div className={styles.two}>
             <div className={styles.f}>
@@ -311,17 +345,15 @@ function RulesPage() {
             </div>
             <div className={styles.f}>
               <label htmlFor="rule-threshold">
-                Minimal TOEIC Int. (S5)
+                Minimal {testName} (S5)
               </label>
               <input
                 id="rule-threshold"
                 type="number"
-                min={10}
-                max={990}
+                min={scaleMin}
+                max={scaleMax}
                 value={threshold}
-                onChange={(event) =>
-                  handleThresholdChange(event.target.value)
-                }
+                onChange={(event) => setThreshold(event.target.value)}
               />
             </div>
           </div>
@@ -334,17 +366,17 @@ function RulesPage() {
               </span>
             </div>
             <div className={styles.chk}>
-              {semesters.map((semester, index) => (
+              {semesters.map((semester) => (
                 <label
-                  key={semester.title}
+                  key={semester.semester}
                   className={`${styles.ck} ${
                     semester.wide ? styles.wide : ''
                   }`}
                 >
                   <input
                     type="checkbox"
-                    checked={selectedSemesters[index]}
-                    onChange={() => toggleSemester(index)}
+                    checked={selectedSemesters.includes(semester.semester)}
+                    onChange={() => toggleSemester(semester.semester)}
                   />
                   <span className={styles.box}>
                     <RuleIcon name="check" />
@@ -360,22 +392,36 @@ function RulesPage() {
 
           <div>
             <div className={styles.sh}>
-              <b>Rentang Kategori Capaian TOEIC Int. (S5)</b>
+              <b>Rentang Kategori Capaian {testName} (S5)</b>
+            </div>
+            <div className={styles.f}>
+              <label htmlFor="rule-very-good">Sangat Bagus mulai dari</label>
+              <input
+                id="rule-very-good"
+                type="number"
+                min={scaleMin}
+                max={scaleMax}
+                value={veryGood}
+                onChange={(event) => setVeryGood(event.target.value)}
+              />
             </div>
             <div className={styles.rg}>
               <div className={`${styles.rc} ${styles.g}`}>
                 <small>Sangat Bagus</small>
-                <strong>≥ {veryGoodMin}</strong>
+                <strong>≥ {Number.isNaN(veryGoodNumber) ? '—' : veryGoodNumber}</strong>
               </div>
               <div className={styles.rc}>
                 <small>Bagus (Lulus)</small>
                 <strong>
-                  {categoryThreshold} – {bagusMax}
+                  {Number.isNaN(thresholdNumber) ? '—' : thresholdNumber} –{' '}
+                  {Number.isNaN(veryGoodNumber) ? '—' : veryGoodNumber - 1}
                 </strong>
               </div>
               <div className={`${styles.rc} ${styles.y}`}>
                 <small>Cukup (Belum Lulus)</small>
-                <strong>&lt; {categoryThreshold}</strong>
+                <strong>
+                  &lt; {Number.isNaN(thresholdNumber) ? '—' : thresholdNumber}
+                </strong>
               </div>
             </div>
           </div>
@@ -434,7 +480,7 @@ function RulesPage() {
                     </span>
                   </span>
                   <span className={styles.d}>
-                    {descriptionFor(version)}
+                    {descriptionFor(version, testName)}
                   </span>
                   <span className={styles.m}>
                     Berlaku sejak {formatDate(version.berlaku_sejak)} •{' '}

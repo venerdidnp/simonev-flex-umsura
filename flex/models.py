@@ -1,9 +1,22 @@
 from django.db import models
 
 
+class Jalur(models.TextChoices):
+    """Jalur Program FLEX. FAI = fakultas studi Islam (Bahasa Arab)."""
+
+    NON_FAI = 'NON_FAI', 'Non-FAI (TOEIC)'
+    FAI = 'FAI', 'FAI (TOAFL)'
+
+
 class Fakultas(models.Model):
     kode_fakultas = models.CharField(max_length=10, primary_key=True)
     nama = models.CharField(max_length=100, unique=True)
+    # Menentukan tes dan aturan kelulusan yang berlaku bagi mahasiswanya.
+    jalur = models.CharField(
+        max_length=10,
+        choices=Jalur.choices,
+        default=Jalur.NON_FAI,
+    )
     # Digit ke-5 dan ke-6 NIM, mis. Fakultas Teknik = '13'.
     kode_nim = models.CharField(
         max_length=2,
@@ -55,13 +68,25 @@ class Mahasiswa(models.Model):
 
 class JenisTes(models.Model):
     kode_tes = models.CharField(max_length=25, primary_key=True)
-    semester = models.SmallIntegerField(unique=True)
+    # Satu tes per semester untuk tiap jalur.
+    semester = models.SmallIntegerField()
+    jalur = models.CharField(
+        max_length=10,
+        choices=Jalur.choices,
+        default=Jalur.NON_FAI,
+    )
     nama = models.CharField(max_length=50)
     nilai_min = models.DecimalField(max_digits=6, decimal_places=2)
     nilai_maks = models.DecimalField(max_digits=6, decimal_places=2)
 
     class Meta:
         verbose_name_plural = 'Jenis Tes'
+        constraints = [
+            models.UniqueConstraint(
+                fields=('jalur', 'semester'),
+                name='unique_jenis_tes_jalur_semester',
+            ),
+        ]
 
     def __str__(self):
         return f'Semester {self.semester} - {self.nama}'
@@ -151,6 +176,7 @@ class AturanRekomendasi(models.Model):
     class Tujuan(models.TextChoices):
         KATEGORI = 'KATEGORI', 'Kategori'
         KELULUSAN_FLEX = 'KELULUSAN_FLEX', 'Kelulusan FLEX'
+        KELULUSAN_FLEX_FAI = 'KELULUSAN_FLEX_FAI', 'Kelulusan FLEX FAI'
 
     versi = models.AutoField(primary_key=True)
     tujuan = models.CharField(max_length=30, choices=Tujuan.choices)

@@ -5,12 +5,14 @@ import AppLayout from '../components/AppLayout'
 import ScoreIcon from '../components/ScoreIcons'
 import {
   ApiError,
+  JALUR_LABEL,
   api,
   getErrorMessage,
 } from '../services/api'
 import type {
   ImportBatch,
   ImportPreview,
+  Jalur,
   JenisTes,
   ReferenceData,
 } from '../services/api'
@@ -25,6 +27,28 @@ function formatDateTime(value: string): string {
     dateStyle: 'medium',
     timeStyle: 'short',
   })
+}
+
+/** Pilihan jenis tes, dikelompokkan per jalur (Non-FAI / FAI). */
+function JenisTesOptions({ jenisTes }: { jenisTes: JenisTes[] | undefined }) {
+  const jalurList: Jalur[] = ['NON_FAI', 'FAI']
+  return (
+    <>
+      {jalurList.map((jalur) => {
+        const items = (jenisTes ?? []).filter((jenis) => jenis.jalur === jalur)
+        if (items.length === 0) return null
+        return (
+          <optgroup key={jalur} label={JALUR_LABEL[jalur]}>
+            {items.map((jenis) => (
+              <option key={jenis.kode_tes} value={jenis.kode_tes}>
+                {jenis.nama} (S{jenis.semester})
+              </option>
+            ))}
+          </optgroup>
+        )
+      })}
+    </>
+  )
 }
 
 function attemptLabel(percobaan: number | undefined): string {
@@ -135,7 +159,6 @@ function InputScorePage() {
 
   const selectedJenis =
     references?.jenis_tes.find((item) => item.kode_tes === kodeTes) ?? null
-  const batasLulus = references?.tes_ulang.batas_lulus ?? ''
   const importPercobaan = selectedJenis?.bisa_diulang ? percobaan : 1
   const badCount = preview?.baris.filter((row) => !row.valid).length ?? 0
   const validCount = preview?.baris.filter((row) => row.valid).length ?? 0
@@ -461,23 +484,19 @@ function InputScorePage() {
                   onChange={(event) => handleKodeTesChange(event.target.value)}
                 >
                   <option value="">Pilih jenis tes</option>
-                  {references?.jenis_tes.map((jenis: JenisTes) => (
-                    <option key={jenis.kode_tes} value={jenis.kode_tes}>
-                      {jenis.nama} (S{jenis.semester})
-                    </option>
-                  ))}
+                  <JenisTesOptions jenisTes={references?.jenis_tes} />
                 </select>
               </div>
               <span className={styles.cap}>
                 {selectedJenis
-                  ? `Rentang nilai ${selectedJenis.nilai_min}–${selectedJenis.nilai_maks}`
+                  ? `Rentang nilai ${selectedJenis.nilai_min}–${selectedJenis.nilai_maks} • khusus mahasiswa ${JALUR_LABEL[selectedJenis.jalur]}`
                   : 'Jenis tes menentukan validasi nilai.'}
               </span>
               {selectedJenis?.bisa_diulang && (
                 <AttemptPicker
                   name="import-percobaan"
                   value={percobaan}
-                  batasLulus={batasLulus}
+                  batasLulus={selectedJenis.batas_lulus ?? ''}
                   onChange={(value) => {
                     setPercobaan(value)
                     setPreview(null)
@@ -726,11 +745,7 @@ function InputScorePage() {
                 }}
               >
                 <option value="">Pilih jenis tes</option>
-                {references?.jenis_tes.map((jenis) => (
-                  <option key={jenis.kode_tes} value={jenis.kode_tes}>
-                    {jenis.nama} (S{jenis.semester})
-                  </option>
-                ))}
+                <JenisTesOptions jenisTes={references?.jenis_tes} />
               </select>
             </div>
             <div className={styles.field}>
@@ -754,7 +769,7 @@ function InputScorePage() {
               <AttemptPicker
                 name="manual-percobaan"
                 value={manualPercobaan}
-                batasLulus={batasLulus}
+                batasLulus={manualJenis.batas_lulus ?? ''}
                 onChange={setManualPercobaan}
               />
             )}

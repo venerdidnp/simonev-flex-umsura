@@ -178,9 +178,6 @@ FLEX_ANGKATAN_AWAL = 2025
 # Target persentase kelulusan tes kelulusan (S5) per angkatan.
 FLEX_TARGET_KELULUSAN_PERSEN = 90
 
-# Fakultas jalur FAI (Bahasa Arab / TOAFL). Fakultas lain = Non-FAI (TOEIC).
-FLEX_FAKULTAS_FAI = ('FSIP',)
-
 # Blok tanda tangan di halaman terakhir setiap ekspor PDF.
 FLEX_PDF_TTD_KOTA = 'Surabaya'
 FLEX_PDF_TTD_JABATAN = (

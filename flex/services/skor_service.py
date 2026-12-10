@@ -8,6 +8,7 @@ from django.utils import timezone
 from flex.models import (
     Fakultas,
     HasilRekomendasi,
+    Jalur,
     JenisTes,
     LogAudit,
     Mahasiswa,
@@ -26,14 +27,23 @@ from flex.services.percobaan_service import (
     status_tes_ulang,
 )
 from flex.services.rekomendasi_service import (
+    TUJUAN_JALUR,
+    active_rule_parameter,
     evaluate_student,
-    get_active_rule,
+    parse_jalur,
 )
 from flex.services.utils import format_decimal, semester_label
 
 
-def _jenis_tes_queryset():
-    return JenisTes.objects.order_by('semester')
+def _jenis_tes_queryset(jalur=None):
+    queryset = JenisTes.objects.order_by('jalur', 'semester')
+    if jalur is not None:
+        queryset = queryset.filter(jalur=jalur)
+    return queryset
+
+
+def _jalur_info(jalur):
+    return {'kode': jalur, 'label': Jalur(jalur).label}
 
 
 def _serialize_mahasiswa(mahasiswa):
@@ -51,6 +61,7 @@ def _serialize_mahasiswa(mahasiswa):
             'kode_fakultas': fakultas.kode_fakultas,
             'nama': fakultas.nama,
         },
+        'jalur': fakultas.jalur,
     }
 
 
@@ -105,6 +116,7 @@ def _student(mahasiswa):
             'kode_fakultas': mahasiswa.kode_prodi.kode_fakultas.kode_fakultas,
             'nama': mahasiswa.kode_prodi.kode_fakultas.nama,
         },
+        'jalur': mahasiswa.kode_prodi.kode_fakultas.jalur,
     }
 
 
@@ -140,7 +152,8 @@ def get_profile(nim):
     if mahasiswa is None:
         raise APIError('Mahasiswa tidak ditemukan.', 404)
 
-    jenis_tes_list = list(_jenis_tes_queryset())
+    jalur = mahasiswa.kode_prodi.kode_fakultas.jalur
+    jenis_tes_list = list(_jenis_tes_queryset(jalur))
     skor_map = {}
     # Semua percobaan per semester, untuk riwayat tes ulang.
     percobaan_map = {}
@@ -165,7 +178,7 @@ def get_profile(nim):
             for skor in percobaan_map.get(row['semester'], [])
         ]
 
-    kode_tes_kelulusan, batas_lulus = aturan_kelulusan()
+    kode_tes_kelulusan, batas_lulus = aturan_kelulusan(jalur)
     nilai_kelulusan = {
         skor.percobaan: skor.nilai
         for semester_rows in percobaan_map.values()
@@ -200,7 +213,40 @@ def get_profile(nim):
         else None
     )
 
-    rule = get_active_rule('KELULUSAN_FLEX')
+    # Peningkatan dari tes paling awal yang skalanya sama dengan tes
+    # kelulusan (selama Mapping 0-100: S4 -> S5).
+    jenis_akhir = next(
+        (jenis for jenis in jenis_tes_list if jenis.kode_tes == kode_tes_kelulusan),
+        None,
+    )
+    jenis_awal = next(
+        (
+            jenis
+            for jenis in jenis_tes_list
+            if jenis_akhir is not None
+            and jenis.semester < jenis_akhir.semester
+            and jenis.nilai_min == jenis_akhir.nilai_min
+            and jenis.nilai_maks == jenis_akhir.nilai_maks
+        ),
+        None,
+    )
+    peningkatan_info = None
+    if jenis_awal is not None and jenis_akhir is not None:
+        skor_awal = skor_map.get(jenis_awal.semester)
+        skor_akhir = skor_map.get(jenis_akhir.semester)
+        peningkatan_info = {
+            'dari_label': semester_label(jenis_awal.semester),
+            'dari_nama': jenis_awal.nama,
+            'ke_label': semester_label(jenis_akhir.semester),
+            'ke_nama': jenis_akhir.nama,
+            'nilai': (
+                format_decimal(skor_akhir.nilai - skor_awal.nilai)
+                if skor_awal is not None and skor_akhir is not None
+                else None
+            ),
+        }
+
+    rule, _ = active_rule_parameter(jalur)
     evaluation = evaluate_student(
         mahasiswa,
         rule=rule,
@@ -209,6 +255,7 @@ def get_profile(nim):
 
     return {
         'mahasiswa': _student(mahasiswa),
+        'jalur': _jalur_info(jalur),
         'skor': by_code,
         'semester': rows,
         'nilai_semester': {
@@ -223,6 +270,7 @@ def get_profile(nim):
         'rata_rata_s2_s3': rata_rata_s2_s3,
         'rata_rata_kelas_s2_s3': _class_average(mahasiswa),
         'peningkatan_s5_s1': peningkatan,
+        'peningkatan': peningkatan_info,
         'kategori': evaluation['kategori'],
         'status_rekomendasi': evaluation['status'],
         'rincian_rekomendasi': evaluation['rincian'],
@@ -278,9 +326,9 @@ def _aggregate_scores(students_queryset, jenis_tes=None):
     }
 
 
-def _per_semester(students_queryset, selected_jenis=None):
+def _per_semester(students_queryset, selected_jenis=None, jalur=Jalur.NON_FAI):
     results = []
-    for jenis_tes in _jenis_tes_queryset():
+    for jenis_tes in _jenis_tes_queryset(jalur):
         stats = _aggregate_scores(students_queryset, jenis_tes)
         results.append(
             {
@@ -302,7 +350,13 @@ def _per_semester(students_queryset, selected_jenis=None):
     return results
 
 
-def _group_stats(kode, nama, students_queryset, selected_jenis=None):
+def _group_stats(
+    kode,
+    nama,
+    students_queryset,
+    selected_jenis=None,
+    jalur=Jalur.NON_FAI,
+):
     stats = _aggregate_scores(students_queryset, selected_jenis)
     return {
         'kode': kode,
@@ -311,7 +365,11 @@ def _group_stats(kode, nama, students_queryset, selected_jenis=None):
         'jumlah_skor': stats['n'],
         'n': stats['n'],
         'rata_rata': stats['rata_rata'],
-        'per_semester': _per_semester(students_queryset, selected_jenis),
+        'per_semester': _per_semester(
+            students_queryset,
+            selected_jenis,
+            jalur,
+        ),
     }
 
 
@@ -366,10 +424,17 @@ def _scope_queryset(tingkat, kode, angkatan):
     )
 
 
-def _groups_for_scope(tingkat, scope_object, students_queryset):
+def _groups_for_scope(
+    tingkat,
+    scope_object,
+    students_queryset,
+    jalur=Jalur.NON_FAI,
+):
     groups = []
     if tingkat == 'universitas':
-        for fakultas in Fakultas.objects.order_by('kode_fakultas'):
+        for fakultas in Fakultas.objects.filter(jalur=jalur).order_by(
+            'kode_fakultas',
+        ):
             group_queryset = students_queryset.filter(
                 kode_prodi__kode_fakultas=fakultas,
             )
@@ -416,7 +481,7 @@ def _category_distribution(students_queryset):
     hasil_queryset = (
         HasilRekomendasi.objects.filter(
             nim_id__in=students_queryset.values('nim'),
-            tujuan='KELULUSAN_FLEX',
+            tujuan__in=TUJUAN_JALUR.values(),
         )
         .order_by('nim_id', '-dihitung_pada')
         .values('nim_id', 'kategori')
@@ -437,25 +502,9 @@ def _category_distribution(students_queryset):
     ]
 
 
-JALUR = ('non_fai', 'fai')
-
-
-def _fakultas_fai():
-    return tuple(getattr(settings, 'FLEX_FAKULTAS_FAI', ()))
-
-
 def _filter_jalur(queryset, jalur):
     """Non-FAI (TOEIC) atau FAI (TOAFL), berdasarkan fakultas."""
-    if jalur == 'fai':
-        return queryset.filter(kode_prodi__kode_fakultas_id__in=_fakultas_fai())
-    return queryset.exclude(kode_prodi__kode_fakultas_id__in=_fakultas_fai())
-
-
-def _parse_jalur(value):
-    jalur = (value or 'non_fai').strip().lower()
-    if jalur not in JALUR:
-        raise APIError('Jalur harus non_fai atau fai.', 400)
-    return jalur
+    return queryset.filter(kode_prodi__kode_fakultas__jalur=jalur)
 
 
 def _nims(queryset):
@@ -467,7 +516,7 @@ def get_dashboard(filters):
     kode = (filters.get('kode') or '').strip() or None
     angkatan = _parse_angkatan(filters.get('angkatan'))
     selected_jenis = _parse_jenis_tes(filters.get('kode_tes'))
-    jalur = _parse_jalur(filters.get('jalur'))
+    jalur = parse_jalur(filters.get('jalur'))
 
     if tingkat not in {'universitas', 'fakultas', 'prodi'}:
         raise APIError(
@@ -490,16 +539,10 @@ def get_dashboard(filters):
         tingkat,
         scope_object,
         students_queryset,
+        jalur,
     )
-    if tingkat == 'universitas':
-        fai = set(_fakultas_fai())
-        groups = [
-            group
-            for group in groups
-            if (group[0] in fai) == (jalur == 'fai')
-        ]
 
-    capaian = CapaianContext(all_years_queryset)
+    capaian = CapaianContext(all_years_queryset, jalur)
     scope_nims = _nims(students_queryset)
 
     return {
@@ -510,6 +553,7 @@ def get_dashboard(filters):
             'kode_tes': selected_jenis.kode_tes if selected_jenis else None,
             'jalur': jalur,
         },
+        'jalur': _jalur_info(jalur),
         'kelulusan': {
             'kode_tes': capaian.kode_tes,
             'nama_tes': (
@@ -535,6 +579,7 @@ def get_dashboard(filters):
             'per_semester': _per_semester(
                 students_queryset,
                 selected_jenis,
+                jalur,
             ),
             'kategori': _category_distribution(students_queryset),
         },
@@ -545,6 +590,7 @@ def get_dashboard(filters):
                     nama,
                     group_queryset,
                     selected_jenis,
+                    jalur,
                 ),
                 'capaian': capaian.stats(_nims(group_queryset)),
             }
@@ -558,8 +604,9 @@ def get_comparison(filters):
                or 'fakultas').lower()
     angkatan = _parse_angkatan(filters.get('angkatan'))
     selected_jenis = _parse_jenis_tes(filters.get('kode_tes'))
+    jalur = parse_jalur(filters.get('jalur'))
 
-    queryset = Mahasiswa.objects.all()
+    queryset = _filter_jalur(Mahasiswa.objects.all(), jalur)
     if angkatan is not None:
         queryset = queryset.filter(angkatan=angkatan)
 
@@ -570,11 +617,15 @@ def get_comparison(filters):
                 fakultas.nama,
                 queryset.filter(kode_prodi__kode_fakultas=fakultas),
             )
-            for fakultas in Fakultas.objects.order_by('kode_fakultas')
+            for fakultas in Fakultas.objects.filter(jalur=jalur).order_by(
+                'kode_fakultas',
+            )
         ]
     elif dimensi == 'prodi':
         fakultas_code = (filters.get('kode_fakultas') or '').strip()
-        prodi_queryset = Prodi.objects.order_by('kode_prodi')
+        prodi_queryset = Prodi.objects.filter(
+            kode_fakultas__jalur=jalur,
+        ).order_by('kode_prodi')
         if fakultas_code:
             prodi_queryset = prodi_queryset.filter(
                 kode_fakultas_id=fakultas_code,
@@ -615,7 +666,13 @@ def get_comparison(filters):
             'kode_tes': selected_jenis.kode_tes if selected_jenis else None,
         },
         'hasil': [
-            _group_stats(kode_group, nama, group_queryset, selected_jenis)
+            _group_stats(
+                kode_group,
+                nama,
+                group_queryset,
+                selected_jenis,
+                jalur,
+            )
             for kode_group, nama, group_queryset in groups
         ],
     }
@@ -628,12 +685,23 @@ def _angkatan_options():
 
 
 def get_references():
-    kode_tes_kelulusan, batas_lulus = aturan_kelulusan()
+    kelulusan = {}
+    for jalur in Jalur.values:
+        kode_tes, batas = aturan_kelulusan(jalur)
+        kelulusan[jalur] = {
+            'kode_tes': kode_tes,
+            'batas_lulus': format_decimal(batas),
+        }
     return {
+        'jalur': [
+            {'kode': jalur, 'label': label}
+            for jalur, label in Jalur.choices
+        ],
         'fakultas': [
             {
                 'kode_fakultas': fakultas.kode_fakultas,
                 'nama': fakultas.nama,
+                'jalur': fakultas.jalur,
             }
             for fakultas in Fakultas.objects.order_by('kode_fakultas')
         ],
@@ -653,15 +721,22 @@ def get_references():
                 'nama': jenis_tes.nama,
                 'nilai_min': format_decimal(jenis_tes.nilai_min),
                 'nilai_maks': format_decimal(jenis_tes.nilai_maks),
-                'bisa_diulang': jenis_tes.kode_tes == kode_tes_kelulusan,
+                'jalur': jenis_tes.jalur,
+                'bisa_diulang': (
+                    jenis_tes.kode_tes
+                    == kelulusan[jenis_tes.jalur]['kode_tes']
+                ),
+                'batas_lulus': (
+                    kelulusan[jenis_tes.jalur]['batas_lulus']
+                    if jenis_tes.kode_tes
+                    == kelulusan[jenis_tes.jalur]['kode_tes']
+                    else None
+                ),
             }
             for jenis_tes in _jenis_tes_queryset()
         ],
-        'tes_ulang': {
-            'kode_tes': kode_tes_kelulusan,
-            'batas_lulus': format_decimal(batas_lulus),
-            'maks_percobaan': MAKS_PERCOBAAN,
-        },
+        'kelulusan': kelulusan,
+        'maks_percobaan': MAKS_PERCOBAAN,
         'status_rekomendasi': [
             {
                 'nilai': status,

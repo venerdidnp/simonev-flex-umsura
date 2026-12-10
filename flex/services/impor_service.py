@@ -16,6 +16,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 
 from flex.models import (
     BatchImpor,
+    Jalur,
     JenisTes,
     LogAudit,
     Mahasiswa,
@@ -36,22 +37,13 @@ from flex.services.utils import format_decimal, to_decimal
 
 
 TOKEN_PATTERN = re.compile(r'^[A-Za-z0-9_-]{16,200}$')
-VALID_TEST_CODES = {
-    'MAPPING',
-    'MKU',
-    'CONVERSATION',
-    'TOEIC_PEMBELAJARAN',
-    'TOEIC_INTERNASIONAL',
-}
 
 
 def _jenis_tes(kode_tes):
     kode_tes = str(kode_tes or '').strip().upper()
-    if kode_tes not in VALID_TEST_CODES:
-        raise APIError('Jenis tes tidak valid.', 400)
-    jenis_tes = JenisTes.objects.filter(pk=kode_tes).first()
+    jenis_tes = JenisTes.objects.filter(pk=kode_tes).first() if kode_tes else None
     if jenis_tes is None:
-        raise APIError('Jenis tes tidak ditemukan.', 400)
+        raise APIError('Jenis tes tidak valid.', 400)
     return jenis_tes
 
 
@@ -193,6 +185,22 @@ def _new_student(resolver, nim, nama):
     return info, None
 
 
+def _alasan_jalur(jenis_tes, mahasiswa=None, mahasiswa_baru=None):
+    """Tolak tes yang bukan untuk jalur mahasiswa (mis. TOAFL untuk FT)."""
+    if mahasiswa is not None:
+        jalur = mahasiswa.kode_prodi.kode_fakultas.jalur
+    elif mahasiswa_baru is not None:
+        jalur = mahasiswa_baru['prodi'].kode_fakultas.jalur
+    else:
+        return None
+    if jalur == jenis_tes.jalur:
+        return None
+    return (
+        f'{jenis_tes.nama} khusus jalur {Jalur(jenis_tes.jalur).label}, '
+        f'mahasiswa ini jalur {Jalur(jalur).label}'
+    )
+
+
 def _keterangan(valid, mahasiswa_baru, percobaan, existing):
     """Catatan untuk baris valid di pratinjau impor."""
     if not valid:
@@ -286,12 +294,14 @@ def _validate_workbook(file_path, jenis_tes, percobaan=1):
         }
         mahasiswa_map = {
             mahasiswa.nim: mahasiswa
-            for mahasiswa in Mahasiswa.objects.filter(nim__in=valid_nims)
+            for mahasiswa in Mahasiswa.objects.filter(
+                nim__in=valid_nims,
+            ).select_related('kode_prodi__kode_fakultas')
         }
         resolver = NimResolver()
         # {nim: {percobaan: nilai}} untuk jenis tes ini.
         existing_scores = nilai_per_percobaan(valid_nims, jenis_tes)
-        _, batas_lulus = aturan_kelulusan()
+        _, batas_lulus = aturan_kelulusan(jenis_tes.jalur)
 
         rows = []
         valid_rows = []
@@ -317,6 +327,13 @@ def _validate_workbook(file_path, jenis_tes, percobaan=1):
                         raw_nim,
                         raw_nama,
                     )
+
+            if alasan is None:
+                alasan = _alasan_jalur(
+                    jenis_tes,
+                    mahasiswa_map.get(raw_nim),
+                    mahasiswa_baru,
+                )
 
             if alasan is not None:
                 mahasiswa_baru = None
@@ -669,13 +686,19 @@ def cancel_batch(batch_id, admin):
 
 def _validate_manual_score(nim, kode_tes, nilai):
     """Cek NIM, jenis tes, dan rentang nilai. Kembalikan objek-objeknya."""
-    mahasiswa = Mahasiswa.objects.filter(pk=nim).first()
+    mahasiswa = Mahasiswa.objects.filter(pk=nim).select_related(
+        'kode_prodi__kode_fakultas',
+    ).first()
     if mahasiswa is None:
         raise APIError('NIM tidak terdaftar.', 400)
 
     jenis_tes = JenisTes.objects.filter(pk=kode_tes).first()
     if jenis_tes is None:
         raise APIError('Jenis tes tidak valid.', 400)
+
+    alasan = _alasan_jalur(jenis_tes, mahasiswa)
+    if alasan is not None:
+        raise APIError(f'{alasan}.', 400)
 
     nilai = to_decimal(nilai)
     if not (jenis_tes.nilai_min <= nilai <= jenis_tes.nilai_maks):
@@ -720,7 +743,7 @@ def create_manual_score(admin, data):
         mahasiswa.nim,
         {},
     )
-    _, batas_lulus = aturan_kelulusan()
+    _, batas_lulus = aturan_kelulusan(jenis_tes.jalur)
     alasan = alasan_ditolak(percobaan, existing, batas_lulus)
     if alasan is not None:
         # 409 = skor percobaan ini sudah ada (frontend akan memperbaruinya).
@@ -768,7 +791,7 @@ def update_manual_score(admin, id_skor, data):
     )
 
     if skor.percobaan == 1:
-        _, batas_lulus = aturan_kelulusan()
+        _, batas_lulus = aturan_kelulusan(skor.kode_tes.jalur)
         ada_tes_ulang = Skor.objects.filter(
             nim_id=skor.nim_id,
             kode_tes_id=skor.kode_tes_id,

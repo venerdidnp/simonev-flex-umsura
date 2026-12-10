@@ -12,22 +12,18 @@
 from collections import defaultdict
 from decimal import Decimal
 
-from flex.models import Skor
+from flex.models import Jalur, Skor
 from flex.services.errors import APIError
-from flex.services.rekomendasi_service import (
-    DEFAULT_PARAMETER,
-    get_active_rule,
-)
+from flex.services.rekomendasi_service import active_rule_parameter
 from flex.services.utils import format_decimal
 
 
 MAKS_PERCOBAAN = 2
 
 
-def aturan_kelulusan():
-    """(kode_tes_kelulusan, batas_lulus) dari aturan aktif."""
-    rule = get_active_rule('KELULUSAN_FLEX')
-    parameter = rule.parameter if rule is not None else DEFAULT_PARAMETER
+def aturan_kelulusan(jalur=Jalur.NON_FAI):
+    """(kode_tes_kelulusan, batas_lulus) dari aturan aktif jalur."""
+    _, parameter = active_rule_parameter(jalur)
     kode_tes = parameter.get('kode_tes_kelulusan', 'TOEIC_INTERNASIONAL')
     batas = parameter.get(
         'nilai_min_kelulusan',
@@ -53,7 +49,7 @@ def pastikan_boleh_diulang(jenis_tes, percobaan):
     """Tes ke-2 hanya untuk tes kelulusan."""
     if percobaan == 1:
         return
-    kode_tes_kelulusan, _ = aturan_kelulusan()
+    kode_tes_kelulusan, _ = aturan_kelulusan(jenis_tes.jalur)
     if jenis_tes.kode_tes != kode_tes_kelulusan:
         raise APIError(
             f'Tes ulang (tes ke-2) hanya berlaku untuk tes kelulusan, '

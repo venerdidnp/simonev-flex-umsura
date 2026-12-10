@@ -3,7 +3,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.db.models import Q
 
-from flex.models import Fakultas, Prodi
+from flex.models import Fakultas, Jalur, Prodi
 from flex.services.errors import APIError
 from flex.services.groq_client import (
     GroqError,
@@ -11,6 +11,7 @@ from flex.services.groq_client import (
     chat_completion,
 )
 from flex.services.rekomendasi_service import (
+    active_rule_parameter,
     get_active_rule,
     serialize_rule,
 )
@@ -146,8 +147,9 @@ TOOLS = [
         'function': {
             'name': 'aturan_aktif',
             'description': (
-                'Ambil aturan KELULUSAN_FLEX yang sedang aktif beserta '
-                'parameter dan versinya.'
+                'Ambil aturan kelulusan yang sedang aktif beserta '
+                'parameter dan versinya: KELULUSAN_FLEX (Non-FAI, TOEIC) '
+                'dan aturan_fai (FAI/FSIP, TOAFL).'
             ),
             'parameters': {
                 'type': 'object',
@@ -313,6 +315,8 @@ def _tool_statistics(arguments):
     nama = _text(arguments.get('nama')).strip()
     code = None
     scope_name = 'Tingkat Universitas'
+    # Universitas: jalur Non-FAI (mayoritas). Fakultas/prodi: jalur fakultasnya.
+    jalur = Jalur.NON_FAI
 
     if tingkat != 'universitas':
         if not nama:
@@ -341,6 +345,8 @@ def _tool_statistics(arguments):
             else scope.kode_prodi
         )
         scope_name = scope.nama
+        fakultas = scope if tingkat == 'fakultas' else scope.kode_fakultas
+        jalur = fakultas.jalur
 
     try:
         data = get_dashboard(
@@ -348,6 +354,7 @@ def _tool_statistics(arguments):
                 'tingkat': tingkat,
                 'kode': code,
                 'angkatan': angkatan,
+                'jalur': jalur,
             },
         )
     except APIError as error:
@@ -381,11 +388,18 @@ def _tool_rule(_arguments):
     if rule is None:
         return {'error': 'Aturan KELULUSAN_FLEX yang aktif tidak ditemukan.'}
     data = serialize_rule(rule)
+    # Jalur FAI (FSIP, TOAFL) punya aturan sendiri.
+    rule_fai, parameter_fai = active_rule_parameter(Jalur.FAI)
     return {
         'versi': data['versi'],
         'tujuan': data['tujuan'],
         'berlaku_sejak': data['berlaku_sejak'],
         'parameter': data['parameter'],
+        'aturan_fai': {
+            'versi': rule_fai.versi if rule_fai is not None else None,
+            'tujuan': 'KELULUSAN_FLEX_FAI',
+            'parameter': parameter_fai,
+        },
     }
 
 

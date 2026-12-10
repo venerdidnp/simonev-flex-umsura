@@ -525,3 +525,36 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Pilihan jalur (Non-FAI / FAI). */
+.jalur {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+}
+
+.jalur button {
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  padding: 6px 13px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.jalur button.on {
+  background: var(--green);
+  color: #fff;
+}
+
+.jalur button:disabled {
+  cursor: wait;
+}

@@ -10,6 +10,7 @@ from flex.models import (
     AturanRekomendasi,
     HasilRekomendasi,
     JenisTes,
+    Jalur,
     LogAudit,
     Mahasiswa,
     Prodi,
@@ -30,6 +31,74 @@ DEFAULT_PARAMETER = {
         'Cukup': {'min': 0, 'maks': 439},
     },
 }
+
+# Default jalur FAI (TOAFL 310-677). Batas kategori masih sementara,
+# menunggu konfirmasi Kepala Pusat Bahasa.
+DEFAULT_PARAMETER_FAI = {
+    'nama': 'Standar Kelulusan Program FLEX FAI',
+    'kode_tes_kelulusan': 'TOAFL_PUBLIC',
+    'nilai_min_kelulusan': 400,
+    'semester_wajib': [1, 2, 3, 4, 5],
+    'kategori': {
+        'Sangat Bagus': {'min': 500, 'maks': 677},
+        'Bagus': {'min': 400, 'maks': 499},
+        'Cukup': {'min': 0, 'maks': 399},
+    },
+}
+
+TUJUAN_JALUR = {
+    Jalur.NON_FAI: AturanRekomendasi.Tujuan.KELULUSAN_FLEX,
+    Jalur.FAI: AturanRekomendasi.Tujuan.KELULUSAN_FLEX_FAI,
+}
+DEFAULT_PARAMETER_JALUR = {
+    Jalur.NON_FAI: DEFAULT_PARAMETER,
+    Jalur.FAI: DEFAULT_PARAMETER_FAI,
+}
+
+
+def parse_jalur(value, default=Jalur.NON_FAI):
+    """Terima 'NON_FAI'/'non_fai'/'FAI'/'fai'."""
+    if value in (None, ''):
+        return default
+    jalur = str(value).strip().upper()
+    if jalur not in Jalur.values:
+        raise APIError('Jalur harus NON_FAI atau FAI.', 400)
+    return jalur
+
+
+def tujuan_for_jalur(jalur):
+    return TUJUAN_JALUR[parse_jalur(jalur)]
+
+
+def jalur_for_tujuan(tujuan):
+    for jalur, item in TUJUAN_JALUR.items():
+        if item == tujuan:
+            return jalur
+    return Jalur.NON_FAI
+
+
+def default_parameter(jalur):
+    return DEFAULT_PARAMETER_JALUR[parse_jalur(jalur)]
+
+
+def jalur_mahasiswa(mahasiswa):
+    return mahasiswa.kode_prodi.kode_fakultas.jalur
+
+
+def active_rule_parameter(jalur=Jalur.NON_FAI):
+    """(aturan aktif atau None, parameter) untuk jalur."""
+    rule = get_active_rule(tujuan_for_jalur(jalur))
+    parameter = rule.parameter if rule is not None else default_parameter(jalur)
+    return rule, parameter
+
+
+def ensure_active_rule(jalur, admin):
+    """Aturan aktif jalur; dibuat dari default bila belum ada."""
+    rule = get_active_rule(tujuan_for_jalur(jalur))
+    if rule is None:
+        save_rule(tujuan_for_jalur(jalur), dict(default_parameter(jalur)), admin)
+        rule = get_active_rule(tujuan_for_jalur(jalur))
+    return rule
 
 
 def serialize_rule(rule):
@@ -70,6 +139,21 @@ def save_rule(tujuan, parameter, admin):
         raise APIError('Tujuan aturan tidak valid.', 400)
     if not isinstance(parameter, dict) or not parameter:
         raise APIError('Parameter aturan wajib berupa objek JSON.', 400)
+
+    if tujuan in TUJUAN_JALUR.values():
+        jalur = jalur_for_tujuan(tujuan)
+        parameter = {
+            'kode_tes_kelulusan': default_parameter(jalur)['kode_tes_kelulusan'],
+            **parameter,
+        }
+        if not JenisTes.objects.filter(
+            pk=parameter['kode_tes_kelulusan'],
+            jalur=jalur,
+        ).exists():
+            raise APIError(
+                'Tes kelulusan pada aturan tidak sesuai dengan jalurnya.',
+                400,
+            )
 
     with transaction.atomic():
         AturanRekomendasi.objects.filter(
@@ -223,7 +307,7 @@ def get_score_map(mahasiswa):
 
 def evaluate_student(mahasiswa, parameter=None, rule=None, score_map=None):
     if rule is None and parameter is None:
-        rule = get_active_rule('KELULUSAN_FLEX')
+        rule, parameter = active_rule_parameter(jalur_mahasiswa(mahasiswa))
     if parameter is None:
         parameter = rule.parameter if rule is not None else DEFAULT_PARAMETER
     if score_map is None:
@@ -245,11 +329,13 @@ def serialize_hasil(hasil):
     }
 
 
-def _student_queryset(prodi=None, angkatan=None):
+def _student_queryset(prodi=None, angkatan=None, jalur=None):
     queryset = Mahasiswa.objects.select_related(
         'kode_prodi',
         'kode_prodi__kode_fakultas',
     ).order_by('nim')
+    if jalur is not None:
+        queryset = queryset.filter(kode_prodi__kode_fakultas__jalur=jalur)
 
     if prodi:
         if not Prodi.objects.filter(pk=prodi).exists():
@@ -267,9 +353,13 @@ def _student_queryset(prodi=None, angkatan=None):
 
 
 def calculate_recommendations(admin, filters):
-    tujuan = filters.get('tujuan') or 'KELULUSAN_FLEX'
-    valid_tujuan = {choice[0] for choice in AturanRekomendasi.Tujuan.choices}
-    if tujuan not in valid_tujuan:
+    if filters.get('jalur'):
+        jalur = parse_jalur(filters.get('jalur'))
+        tujuan = tujuan_for_jalur(jalur)
+    else:
+        tujuan = filters.get('tujuan') or 'KELULUSAN_FLEX'
+        jalur = jalur_for_tujuan(tujuan)
+    if tujuan not in TUJUAN_JALUR.values():
         raise APIError('Tujuan rekomendasi tidak valid.', 400)
 
     parameter_simulation = filters.get('parameter')
@@ -279,17 +369,14 @@ def calculate_recommendations(admin, filters):
     ):
         raise APIError('Parameter simulasi harus berupa objek JSON.', 400)
 
-    rule = get_active_rule(tujuan)
-    if rule is None and tujuan != 'KELULUSAN_FLEX':
-        rule = get_active_rule('KELULUSAN_FLEX')
-    if rule is None:
-        raise APIError('Aturan rekomendasi aktif belum tersedia.', 400)
+    rule = ensure_active_rule(jalur, admin)
 
     parameter = parameter_simulation or rule.parameter
     students = list(
         _student_queryset(
             prodi=filters.get('prodi'),
             angkatan=filters.get('angkatan'),
+            jalur=jalur,
         ),
     )
     student_ids = [student.nim for student in students]
@@ -423,6 +510,7 @@ def calculate_recommendations(admin, filters):
         'filter': {
             'prodi': filters.get('prodi') or None,
             'angkatan': filters.get('angkatan') or None,
+            'jalur': jalur,
         },
         'ringkasan': summary,
         'hasil': hasil_data,

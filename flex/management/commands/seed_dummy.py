@@ -11,6 +11,7 @@ from flex.models import (
     BatchImpor,
     Fakultas,
     HasilRekomendasi,
+    Jalur,
     JenisTes,
     LogAudit,
     Mahasiswa,
@@ -57,12 +58,52 @@ PRODI = [
     ('FIS', 'S1 Fisioterapi', 'FIK'),
 ]
 
+# Fakultas jalur FAI (TOAFL). Juga diatur oleh migration 0008_isi_jalur_fai.
+FAKULTAS_FAI = ('FSIP',)
+
+# Prodi contoh untuk data dummy FAI saja (prodi FSIP asli belum ditetapkan).
+PRODI_DUMMY_FAI = ('PAI', 'S1 Pendidikan Agama Islam', 'FSIP')
+
 JENIS_TES = [
-    ('MAPPING', 1, 'Mapping', '0', '100'),
-    ('MKU', 2, 'MKU', '0', '100'),
-    ('CONVERSATION', 3, 'Conversation', '0', '100'),
-    ('TOEIC_PEMBELAJARAN', 4, 'TOEIC Pembelajaran', '10', '990'),
-    ('TOEIC_INTERNASIONAL', 5, 'TOEIC Internasional', '10', '990'),
+    ('MAPPING', 1, 'Mapping', '0', '100', Jalur.NON_FAI),
+    ('MKU', 2, 'MKU', '0', '100', Jalur.NON_FAI),
+    ('CONVERSATION', 3, 'Conversation', '0', '100', Jalur.NON_FAI),
+    ('TOEIC_PEMBELAJARAN', 4, 'TOEIC Pembelajaran', '10', '990', Jalur.NON_FAI),
+    ('TOEIC_INTERNASIONAL', 5, 'TOEIC Internasional', '10', '990', Jalur.NON_FAI),
+    # Juga dibuat oleh migration 0008_isi_jalur_fai.
+    ('MAPPING_ARAB', 1, 'Mapping Bahasa Arab', '0', '100', Jalur.FAI),
+    ('MKU_ARAB', 2, 'MKU Bahasa Arab', '0', '100', Jalur.FAI),
+    ('CONVERSATION_ARAB', 3, 'Conversation Bahasa Arab', '0', '100', Jalur.FAI),
+    ('TOAFL_PEMBELAJARAN', 4, 'TOAFL Pembelajaran', '310', '677', Jalur.FAI),
+    ('TOAFL_PUBLIC', 5, 'TOAFL Public Test', '310', '677', Jalur.FAI),
+]
+
+RULE_PARAMETER_FAI = {
+    'nama': 'Standar Kelulusan Program FLEX FAI',
+    'kode_tes_kelulusan': 'TOAFL_PUBLIC',
+    'nilai_min_kelulusan': 400,
+    'semester_wajib': [1, 2, 3, 4, 5],
+    'kategori': {
+        'Sangat Bagus': {'min': 500, 'maks': 677},
+        'Bagus': {'min': 400, 'maks': 499},
+        'Cukup': {'min': 0, 'maks': 399},
+    },
+}
+
+# Mahasiswa dummy FAI: (angkatan, S1, S2, S3, S4, S5).
+FAI_SCORES = [
+    (2024, 70, 78, 80, 420, 455),
+    (2024, 82, 85, 88, 480, 530),
+    (2024, 64, 70, 72, 360, 385),
+    (2024, 75, 80, 83, 430, 410),
+    (2024, 58, 66, 69, 340, 372),
+    (2024, 88, 90, 91, 500, 560),
+    (2025, 72, 79, 81, 440, 470),
+    (2025, 80, 84, 86, 470, 505),
+    (2025, 66, 73, 75, 380, 398),
+    (2025, 77, 82, 84, 450, 445),
+    (2025, 85, 88, 90, 490, 540),
+    (2025, 69, 74, 78, 410, 430),
 ]
 
 RULE_PARAMETER = {
@@ -137,7 +178,6 @@ class Command(BaseCommand):
             model.objects.exists()
             for model in (
                 Mahasiswa,
-                JenisTes,
                 Admin,
                 BatchImpor,
                 Skor,
@@ -165,7 +205,12 @@ class Command(BaseCommand):
         for code, name in FACULTIES:
             fakultas_by_code[code], _ = Fakultas.objects.update_or_create(
                 kode_fakultas=code,
-                defaults={'nama': name},
+                defaults={
+                    'nama': name,
+                    'jalur': (
+                        Jalur.FAI if code in FAKULTAS_FAI else Jalur.NON_FAI
+                    ),
+                },
             )
 
         prodi_by_code = {}
@@ -181,16 +226,23 @@ class Command(BaseCommand):
 
         jenis_tes_by_code = {}
         jenis_tes_by_semester = {}
-        for code, semester, name, nilai_min, nilai_maks in JENIS_TES:
-            jenis_tes = JenisTes.objects.create(
+        jenis_fai_by_semester = {}
+        for code, semester, name, nilai_min, nilai_maks, jalur in JENIS_TES:
+            jenis_tes, _ = JenisTes.objects.update_or_create(
                 kode_tes=code,
-                semester=semester,
-                nama=name,
-                nilai_min=Decimal(nilai_min),
-                nilai_maks=Decimal(nilai_maks),
+                defaults={
+                    'semester': semester,
+                    'jalur': jalur,
+                    'nama': name,
+                    'nilai_min': Decimal(nilai_min),
+                    'nilai_maks': Decimal(nilai_maks),
+                },
             )
             jenis_tes_by_code[code] = jenis_tes
-            jenis_tes_by_semester[semester] = jenis_tes
+            if jalur == Jalur.FAI:
+                jenis_fai_by_semester[semester] = jenis_tes
+            else:
+                jenis_tes_by_semester[semester] = jenis_tes
 
         admin = Admin.objects.create(
             username='admin_pusba',
@@ -199,7 +251,6 @@ class Command(BaseCommand):
         )
 
         aturan = AturanRekomendasi.objects.create(
-            versi=1,
             tujuan=AturanRekomendasi.Tujuan.KELULUSAN_FLEX,
             parameter=RULE_PARAMETER,
             berlaku_sejak=timezone.now(),
@@ -357,6 +408,7 @@ class Command(BaseCommand):
             aksi=LogAudit.Aksi.UBAH_ATURAN,
             detail=f'Aturan rekomendasi versi {aturan.versi} diaktifkan.',
         )
+        self._seed_fai(admin, fakultas_by_code, jenis_fai_by_semester)
         LogAudit.objects.create(
             id_admin=admin,
             aksi=LogAudit.Aksi.EKSPOR_PDF,
@@ -366,6 +418,73 @@ class Command(BaseCommand):
             id_admin=None,
             aksi=LogAudit.Aksi.GAGAL_MASUK,
             detail='Percobaan masuk gagal untuk username tidak dikenal.',
+        )
+
+    def _seed_fai(self, admin, fakultas_by_code, jenis_by_semester):
+        """Mahasiswa dummy jalur FAI (FSIP, TOAFL)."""
+        code, name, fakultas_code = PRODI_DUMMY_FAI
+        prodi, _ = Prodi.objects.update_or_create(
+            kode_prodi=code,
+            defaults={
+                'nama': name,
+                'kode_fakultas': fakultas_by_code[fakultas_code],
+            },
+        )
+        aturan = AturanRekomendasi.objects.create(
+            tujuan=AturanRekomendasi.Tujuan.KELULUSAN_FLEX_FAI,
+            parameter=RULE_PARAMETER_FAI,
+            berlaku_sejak=timezone.now(),
+            dibuat_oleh=admin,
+            aktif=True,
+        )
+        for index, (angkatan, *nilai) in enumerate(FAI_SCORES, start=1):
+            mahasiswa = Mahasiswa.objects.create(
+                nim=f'{100 + index:011d}',
+                nama=f'Mahasiswa FAI {index:03d}',
+                kode_prodi=prodi,
+                angkatan=angkatan,
+            )
+            nilai_per_semester = {
+                semester: Decimal(str(value))
+                for semester, value in enumerate(nilai, start=1)
+            }
+            for semester, value in nilai_per_semester.items():
+                Skor.objects.create(
+                    nim=mahasiswa,
+                    kode_tes=jenis_by_semester[semester],
+                    nilai=value,
+                    sumber=Skor.Sumber.MANUAL,
+                )
+            status, kategori = self._evaluate(
+                nilai_per_semester,
+                aturan.parameter,
+            )
+            HasilRekomendasi.objects.create(
+                nim=mahasiswa,
+                tujuan=AturanRekomendasi.Tujuan.KELULUSAN_FLEX_FAI,
+                status=status,
+                kategori=kategori,
+                rincian={
+                    'semester_wajib': [1, 2, 3, 4, 5],
+                    'semester_terisi': sorted(nilai_per_semester),
+                    'semester_kosong': [],
+                    'nilai': {
+                        jenis_by_semester[semester].kode_tes: str(value)
+                        for semester, value in nilai_per_semester.items()
+                    },
+                    'kode_tes_kelulusan': 'TOAFL_PUBLIC',
+                    'ambang_kelulusan': aturan.parameter[
+                        'nilai_min_kelulusan'
+                    ],
+                    'kategori': kategori,
+                    'aturan_versi': aturan.versi,
+                },
+                versi=aturan,
+            )
+        LogAudit.objects.create(
+            id_admin=admin,
+            aksi=LogAudit.Aksi.UBAH_ATURAN,
+            detail=f'Aturan rekomendasi FAI versi {aturan.versi} diaktifkan.',
         )
 
     def _evaluate(self, nilai_per_semester, parameter):

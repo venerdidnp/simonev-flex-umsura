@@ -23,17 +23,38 @@ export type JenisTes = {
   nama: string
   nilai_min: string
   nilai_maks: string
+  jalur: Jalur
   /** True untuk tes kelulusan (S5) yang boleh diulang satu kali. */
   bisa_diulang?: boolean
+  /** Batas lulus, hanya untuk tes kelulusan. */
+  batas_lulus?: string | null
+}
+
+/** Jalur Program FLEX: Non-FAI (TOEIC) atau FAI/FSIP (TOAFL). */
+export type Jalur = 'NON_FAI' | 'FAI'
+
+export const JALUR_LABEL: Record<Jalur, string> = {
+  NON_FAI: 'Non-FAI (TOEIC)',
+  FAI: 'FAI (TOAFL)',
+}
+
+export const TUJUAN_JALUR: Record<Jalur, string> = {
+  NON_FAI: 'KELULUSAN_FLEX',
+  FAI: 'KELULUSAN_FLEX_FAI',
 }
 
 /** Status tes ulang tes kelulusan untuk satu mahasiswa. */
 export type TesUlangStatus = 'PERLU_TES_ULANG' | 'PENDAMPINGAN' | null
 
 export type ReferenceData = {
+  jalur: {
+    kode: Jalur
+    label: string
+  }[]
   fakultas: {
     kode_fakultas: string
     nama: string
+    jalur: Jalur
   }[]
   prodi: {
     kode_prodi: string
@@ -42,11 +63,14 @@ export type ReferenceData = {
   }[]
   angkatan: number[]
   jenis_tes: JenisTes[]
-  tes_ulang: {
-    kode_tes: string
-    batas_lulus: string
-    maks_percobaan: number
-  }
+  kelulusan: Record<
+    Jalur,
+    {
+      kode_tes: string
+      batas_lulus: string
+    }
+  >
+  maks_percobaan: number
   status_rekomendasi: {
     nilai: string
     label: string
@@ -123,8 +147,6 @@ export type TopCandidate = {
   status: string
 }
 
-export type Jalur = 'non_fai' | 'fai'
-
 export type DashboardData = {
   filter: {
     tingkat: string
@@ -146,6 +168,10 @@ export type DashboardData = {
       ke_label: string
       ke_nama: string
     } | null
+  }
+  jalur: {
+    kode: Jalur
+    label: string
   }
   capaian: CapaianStats
   tahunan: (CapaianStats & { angkatan: number })[]
@@ -212,6 +238,7 @@ export type StudentInfo = {
     kode_fakultas: string
     nama: string
   }
+  jalur?: Jalur
 }
 
 export type StudentScore = {
@@ -257,6 +284,10 @@ export type RecommendationDetail = {
 
 export type ProfileData = {
   mahasiswa: StudentInfo
+  jalur: {
+    kode: Jalur
+    label: string
+  }
   skor: Record<string, StudentScore>
   semester: StudentScore[]
   nilai_semester: Record<string, string | null>
@@ -271,6 +302,14 @@ export type ProfileData = {
     rata_rata: string | null
   }
   peningkatan_s5_s1: string | null
+  /** Peningkatan dari tes awal berskala sama dengan tes kelulusan. */
+  peningkatan: {
+    dari_label: string
+    dari_nama: string
+    ke_label: string
+    ke_nama: string
+    nilai: string | null
+  } | null
   kategori: string | null
   status_rekomendasi: string
   rincian_rekomendasi: RecommendationDetail
@@ -406,6 +445,9 @@ export type Rule = {
 export type RuleResponse = {
   aktif: Rule | null
   versi: Rule[]
+  jalur?: Jalur
+  /** Parameter bawaan bila jalur ini belum punya aturan aktif. */
+  default?: RuleParameter
 }
 
 export type SaveRuleResponse = {
@@ -799,6 +841,7 @@ export const api = {
 
   calculate(params: {
     tujuan?: string
+    jalur?: Jalur
     prodi?: string
     angkatan?: string | number
     parameter?: RuleParameter

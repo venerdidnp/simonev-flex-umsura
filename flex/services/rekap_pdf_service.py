@@ -8,6 +8,7 @@ from django.utils import timezone
 from flex.models import (
     Fakultas,
     HasilRekomendasi,
+    Jalur,
     JenisTes,
     LogAudit,
     Mahasiswa,
@@ -15,6 +16,7 @@ from flex.models import (
 )
 from flex.services.audit_logger import audit_queryset, log_action
 from flex.services.errors import APIError
+from flex.services.rekomendasi_service import parse_jalur
 from flex.services.skor_service import get_profile
 
 
@@ -28,6 +30,7 @@ def _filter_label(filters):
         'prodi',
         'fakultas',
         'angkatan',
+        'jalur',
         'kode_tes',
         'tujuan',
         'nim',
@@ -64,9 +67,15 @@ def _nama_fakultas(nama):
     return nama if nama.lower().startswith('fakultas') else f'Fakultas {nama}'
 
 
+def _jalur_filter(filters):
+    """Jalur dari filter (NON_FAI/FAI), atau None untuk semua jalur."""
+    return parse_jalur(filters.get('jalur'), default=None)
+
+
 def _scope(filters):
     """Cakupan rekap (universitas, fakultas, atau prodi) dari filter."""
     prodi_kode = str(filters.get('prodi') or '').strip()
+    jalur = _jalur_filter(filters)
     fakultas_kode = str(
         filters.get('kode_fakultas') or filters.get('fakultas') or '',
     ).strip()
@@ -105,8 +114,14 @@ def _scope(filters):
             ],
         ]
 
-    rows.append(['Angkatan', angkatan or 'Semua angkatan'])
     judul = nama if nama != 'Universitas' else NAMA_UNIVERSITAS
+    if jalur is not None:
+        rows.append(['Jalur', Jalur(jalur).label])
+        if nama == 'Universitas':
+            label = 'FAI' if jalur == Jalur.FAI else 'Non-FAI'
+            nama = f'Universitas {label}'
+            judul = f'{judul} • {label}'
+    rows.append(['Angkatan', angkatan or 'Semua angkatan'])
     if angkatan:
         judul = f'{judul} • Angkatan {angkatan}'
     return {
@@ -206,6 +221,9 @@ def _filtered_students(filters):
     fakultas = (filters.get('kode_fakultas') or filters.get('fakultas') or '').strip()
     if fakultas:
         queryset = queryset.filter(kode_prodi__kode_fakultas_id=fakultas)
+    jalur = _jalur_filter(filters)
+    if jalur is not None:
+        queryset = queryset.filter(kode_prodi__kode_fakultas__jalur=jalur)
 
     angkatan = filters.get('angkatan')
     if angkatan not in (None, ''):
@@ -319,9 +337,20 @@ def _info_table(rows):
 
 
 def _semester_legend_items():
+    """Satu keterangan per semester; tes FAI diberi tanda (FAI)."""
+    per_semester = {}
+    jenis_list = sorted(
+        JenisTes.objects.all(),
+        key=lambda jenis: (jenis.semester, jenis.jalur != Jalur.NON_FAI),
+    )
+    for jenis in jenis_list:
+        nama = jenis.nama
+        if jenis.jalur != Jalur.NON_FAI:
+            nama = f'{nama} (FAI)'
+        per_semester.setdefault(jenis.semester, []).append(nama)
     return [
-        (f'S{jenis.semester}', jenis.nama)
-        for jenis in JenisTes.objects.order_by('semester')
+        (f'S{semester}', ' / '.join(names))
+        for semester, names in sorted(per_semester.items())
     ]
 
 
@@ -376,7 +405,19 @@ def _profile_info(profile):
         ['Fakultas', _nama_fakultas(mahasiswa['fakultas']['nama'])],
         ['Angkatan', mahasiswa['angkatan']],
         ['Rata-rata S2\u2013S3', profile['rata_rata_s2_s3']],
-        ['Peningkatan S5\u2013S1', profile['peningkatan_s5_s1']],
+        [
+            (
+                f"Peningkatan {profile['peningkatan']['ke_label']}"
+                f"\u2013{profile['peningkatan']['dari_label']}"
+                if profile['peningkatan']
+                else 'Peningkatan'
+            ),
+            (
+                profile['peningkatan']['nilai']
+                if profile['peningkatan']
+                else None
+            ),
+        ],
         ['Kategori', profile['kategori']],
         ['Status Rekomendasi', _status_label(profile['status_rekomendasi'])],
     ]
@@ -395,6 +436,9 @@ def _latest_results(filters):
     fakultas = (filters.get('kode_fakultas') or filters.get('fakultas') or '').strip()
     if fakultas:
         queryset = queryset.filter(nim__kode_prodi__kode_fakultas_id=fakultas)
+    jalur = _jalur_filter(filters)
+    if jalur is not None:
+        queryset = queryset.filter(nim__kode_prodi__kode_fakultas__jalur=jalur)
     angkatan = filters.get('angkatan')
     if angkatan not in (None, ''):
         try:

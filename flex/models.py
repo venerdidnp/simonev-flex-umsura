@@ -317,6 +317,8 @@ class AturanRekomendasi(models.Model):
         KATEGORI = 'KATEGORI', 'Kategori'
         KELULUSAN_FLEX = 'KELULUSAN_FLEX', 'Kelulusan FLEX'
         KELULUSAN_FLEX_FAI = 'KELULUSAN_FLEX_FAI', 'Kelulusan FLEX FAI'
+        TOEFL_DOSEN = 'TOEFL_DOSEN', 'TOEFL Dosen'
+        OFFICE_TENDIK = 'OFFICE_TENDIK', 'Office Communication Tendik'
 
     versi = models.AutoField(primary_key=True)
     tujuan = models.CharField(max_length=30, choices=Tujuan.choices)

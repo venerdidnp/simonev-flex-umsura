@@ -12,7 +12,6 @@ import re
 from decimal import ROUND_HALF_UP, Decimal
 from io import BytesIO
 
-from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from openpyxl import Workbook
@@ -27,6 +26,7 @@ from flex.models import (
     Skor,
     SkorToefl,
 )
+from flex.services.aturan_peserta import TUJUAN_DOSEN, parameter_aktif
 from flex.services.audit_logger import log_action
 from flex.services.errors import APIError
 from flex.services.peserta_umum import (
@@ -78,11 +78,8 @@ KOLOM_IMPOR = {
 
 
 def aturan_dosen():
-    return {
-        'batas_lulus': int(settings.FLEX_DOSEN_BATAS_LULUS),
-        'target_persen': int(settings.FLEX_DOSEN_TARGET_PERSEN),
-        'target_tahun': int(settings.FLEX_DOSEN_TARGET_TAHUN),
-    }
+    """Batas lulus & target dari aturan aktif (halaman Aturan)."""
+    return parameter_aktif(TUJUAN_DOSEN)
 
 
 def referensi_dosen():

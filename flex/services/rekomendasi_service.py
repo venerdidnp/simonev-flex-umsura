@@ -16,6 +16,10 @@ from flex.models import (
     Prodi,
     Skor,
 )
+from flex.services.aturan_peserta import (
+    TUJUAN_PESERTA,
+    validasi_parameter_peserta,
+)
 from flex.services.audit_logger import log_action
 from flex.services.errors import APIError
 from flex.services.utils import format_decimal, to_decimal
@@ -140,7 +144,9 @@ def save_rule(tujuan, parameter, admin):
     if not isinstance(parameter, dict) or not parameter:
         raise APIError('Parameter aturan wajib berupa objek JSON.', 400)
 
-    if tujuan in TUJUAN_JALUR.values():
+    if tujuan in TUJUAN_PESERTA:
+        parameter = validasi_parameter_peserta(tujuan, parameter)
+    elif tujuan in TUJUAN_JALUR.values():
         jalur = jalur_for_tujuan(tujuan)
         parameter = {
             'kode_tes_kelulusan': default_parameter(jalur)['kode_tes_kelulusan'],

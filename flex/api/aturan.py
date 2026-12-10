@@ -1,5 +1,9 @@
 from flex.api.common import api_view, json_response, parse_body
 from flex.models import AturanRekomendasi
+from flex.services.aturan_peserta import (
+    TUJUAN_PESERTA,
+    default_parameter_peserta,
+)
 from flex.services.errors import APIError
 from flex.services.rekomendasi_service import (
     default_parameter,
@@ -46,6 +50,15 @@ def aturan_list(request):
 
     tujuan = _normalize_tujuan(request.GET.get('tujuan'))
     active = get_active_rule(tujuan or 'KELULUSAN_FLEX')
+    if tujuan in TUJUAN_PESERTA:
+        return json_response(
+            {
+                'aktif': serialize_rule(active) if active else None,
+                'versi': list_rules(tujuan),
+                'jalur': None,
+                'default': default_parameter_peserta(tujuan),
+            },
+        )
     jalur = jalur_for_tujuan(tujuan or 'KELULUSAN_FLEX')
     return json_response(
         {

@@ -17,7 +17,12 @@ type Message = {
   references?: ChatReference[]
 }
 
-const suggestions = ['Rekap Fakultas Teknik', 'Cek aturan aktif']
+const suggestions = [
+  'Rekap Fakultas Teknik',
+  'Capaian TOEFL dosen',
+  'Kelulusan Office Comm. tendik',
+  'Cek aturan aktif',
+]
 
 const MAX_STORED_MESSAGES = 24
 
@@ -25,7 +30,7 @@ const initialMessages: Message[] = [
   {
     id: 1,
     sender: 'bot',
-    text: 'Halo! Saya Asisten AI FLEX. Tanyakan ringkasan skor mahasiswa, perbandingan, rekap fakultas/prodi, atau aturan yang sedang aktif.',
+    text: 'Halo! Saya Asisten AI FLEX. Tanyakan ringkasan skor mahasiswa, perbandingan, rekap fakultas/prodi, capaian TOEFL dosen, Office Communication tendik, atau aturan yang sedang aktif.',
   },
 ]
 

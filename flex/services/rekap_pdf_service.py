@@ -14,7 +14,7 @@ from flex.models import (
     Mahasiswa,
     Prodi,
 )
-from flex.services import dosen_service
+from flex.services import dosen_service, tendik_service
 from flex.services.audit_logger import audit_queryset, log_action
 from flex.services.errors import APIError
 from flex.services.rekomendasi_service import parse_jalur
@@ -31,6 +31,7 @@ def _filter_label(filters):
         'prodi',
         'fakultas',
         'kode_fakultas',
+        'unit',
         'angkatan',
         'jalur',
         'kode_tes',
@@ -567,6 +568,9 @@ def _build_data(jenis, filters):
     if jenis == 'dosen':
         return _dosen_data(filters)
 
+    if jenis == 'tendik':
+        return _tendik_data(filters)
+
     if jenis == 'audit':
         logs = list(audit_queryset(filters))
         rows = [
@@ -664,6 +668,65 @@ def _dosen_data(filters):
             headers,
             rows,
             center=range(first_number, first_number + 5),
+        ),
+    }
+
+
+def _tendik_data(filters):
+    id_unit = filters.get('unit') or None
+    data, daftar = tendik_service.rekap_rows(id_unit)
+    aturan = data['aturan']
+    ringkasan = data['ringkasan']
+    per_unit = data['filter']['id_unit'] is not None
+    lingkup = data['filter']['nama'] if per_unit else 'Universitas'
+    status_label = {
+        'LULUS': f"Lulus (\u2265 {aturan['batas_lulus']})",
+        'REMEDIAL': 'Remedial',
+        'BELUM_IKUT': 'Belum ikut',
+    }
+    rows = []
+    for item in daftar:
+        terbaik = item['terbaik'] or {}
+        row = [item['nip'], item['nama']]
+        if not per_unit:
+            row.append(item['unit']['nama'])
+        row += [
+            terbaik.get('tahun', '\u2014'),
+            terbaik.get('nilai') or '\u2014',
+            status_label[item['status']],
+        ]
+        rows.append(row)
+    headers = ['NIP', 'Nama']
+    if not per_unit:
+        headers.append('Unit Kerja')
+    first_number = len(headers)
+    headers += ['Tahun', 'Nilai', 'Status']
+    persen_lulus = ringkasan['persen_lulus']
+    return {
+        'title': f"Rekap {aturan['nama_pelatihan']} Tendik Program FLEX",
+        'subtitle': lingkup,
+        'header': f"Rekap {aturan['nama_pelatihan']} Tendik \u2022 {lingkup}",
+        'info': [
+            ['Lingkup', lingkup],
+            ['Jumlah Tendik', ringkasan['jumlah_tendik']],
+            ['Peserta', ringkasan['peserta']],
+            [
+                f"Lulus (\u2265 {aturan['batas_lulus']})",
+                (
+                    f"{ringkasan['lulus']} dari {ringkasan['peserta']} "
+                    f"peserta ({persen_lulus}%)"
+                    if persen_lulus is not None
+                    else '\u2014'
+                ),
+            ],
+            ['Target', f"{aturan['target_persen']}% peserta lulus"],
+            ['Keterangan', 'Nilai akhir tertinggi tiap tendik (skala 0\u2013100).'],
+        ],
+        'legend': False,
+        'table': _table(
+            headers,
+            rows,
+            center=range(first_number, first_number + 2),
         ),
     }
 
@@ -941,6 +1004,12 @@ def generate_pdf(jenis, filters, admin):
     elif jenis == 'dosen':
         filename = (
             f"Rekap TOEFL Dosen {_clean_filename_part(data['subtitle'])} "
+            f"{timezone.localtime():%d-%m-%Y}.pdf"
+        )
+    elif jenis == 'tendik':
+        filename = (
+            'Rekap Office Communication Tendik '
+            f"{_clean_filename_part(data['subtitle'])} "
             f"{timezone.localtime():%d-%m-%Y}.pdf"
         )
     else:

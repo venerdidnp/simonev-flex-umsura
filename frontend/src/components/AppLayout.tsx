@@ -12,6 +12,7 @@ export type NavKey =
   | 'search'
   | 'input'
   | 'dosen'
+  | 'tendik'
   | 'candidates'
   | 'audit'
   | 'rules'
@@ -40,6 +41,12 @@ const navItems: {
     icon: 'badge',
     label: 'Data TOEFL Dosen',
     to: '/dosen',
+  },
+  {
+    key: 'tendik',
+    icon: 'support_agent',
+    label: 'Data Office Comm. Tendik',
+    to: '/tendik',
   },
   {
     key: 'candidates',

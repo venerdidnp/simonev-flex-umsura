@@ -10,6 +10,7 @@ import LogAuditPage from './pages/LogAuditPage'
 import LoginPage from './pages/LoginPage'
 import RulesPage from './pages/RulesPage'
 import SearchPage from './pages/SearchPage'
+import TendikPage from './pages/TendikPage'
 
 function App() {
   return (
@@ -22,6 +23,7 @@ function App() {
             <Route path="/cari-mahasiswa" element={<SearchPage />} />
             <Route path="/input-skor" element={<InputScorePage />} />
             <Route path="/dosen" element={<DosenPage />} />
+            <Route path="/tendik" element={<TendikPage />} />
             <Route
               path="/kandidat-rekomendasi"
               element={<CandidatesPage />}

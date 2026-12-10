@@ -13,6 +13,7 @@ class Peserta(models.TextChoices):
 
     MAHASISWA = 'MAHASISWA', 'Mahasiswa'
     DOSEN = 'DOSEN', 'Dosen'
+    TENDIK = 'TENDIK', 'Tendik'
 
 
 class Fakultas(models.Model):
@@ -125,7 +126,7 @@ class BatchImpor(models.Model):
         choices=Peserta.choices,
         default=Peserta.MAHASISWA,
     )
-    # Kosong untuk batch TOEFL dosen (tidak memakai JenisTes mahasiswa).
+    # Kosong untuk batch dosen/tendik (tidak memakai JenisTes mahasiswa).
     kode_tes = models.ForeignKey(
         JenisTes,
         on_delete=models.PROTECT,
@@ -241,6 +242,74 @@ class SkorToefl(models.Model):
 
     def __str__(self):
         return f'{self.nidn_id} ({self.tahun}): {self.skor_final}'
+
+
+class UnitKerja(models.Model):
+    """Unit kerja tendik (biro, lembaga, unit layanan).
+
+    Dibuat otomatis dari impor/input manual. kunci = nama dalam huruf kecil
+    dengan spasi dirapikan, agar "Biro  akademik" dan "Biro Akademik" sama.
+    """
+
+    id_unit = models.AutoField(primary_key=True)
+    nama = models.CharField(max_length=100)
+    kunci = models.CharField(max_length=100, unique=True)
+
+    class Meta:
+        verbose_name_plural = 'Unit Kerja'
+
+    def __str__(self):
+        return self.nama
+
+
+class Tendik(models.Model):
+    # NIP pegawai (5-20 digit).
+    nip = models.CharField(max_length=20, primary_key=True)
+    nama = models.CharField(max_length=100, db_index=True)
+    id_unit = models.ForeignKey(UnitKerja, on_delete=models.PROTECT)
+
+    class Meta:
+        verbose_name_plural = 'Tendik'
+
+    def __str__(self):
+        return f'{self.nip} - {self.nama}'
+
+
+class SkorOfficeComm(models.Model):
+    """Nilai akhir pelatihan Office Communication tendik (0-100).
+
+    Satu nilai per tendik per tahun; remedial dicatat sebagai nilai tahun
+    berikutnya. Kelulusan memakai nilai tertinggi.
+    """
+
+    id_skor = models.BigAutoField(primary_key=True)
+    nip = models.ForeignKey(
+        Tendik,
+        on_delete=models.CASCADE,
+        related_name='skor_office',
+    )
+    tahun = models.SmallIntegerField()
+    nilai = models.DecimalField(max_digits=5, decimal_places=2)
+    id_batch = models.ForeignKey(
+        BatchImpor,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    sumber = models.CharField(max_length=10, choices=Skor.Sumber.choices)
+    dibuat_pada = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name_plural = 'Skor Office Communication'
+        constraints = [
+            models.UniqueConstraint(
+                fields=('nip', 'tahun'),
+                name='unique_skor_office_nip_tahun',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.nip_id} ({self.tahun}): {self.nilai}'
 
 
 class AturanRekomendasi(models.Model):

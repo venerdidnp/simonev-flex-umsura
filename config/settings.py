@@ -182,6 +182,10 @@ FLEX_TARGET_KELULUSAN_PERSEN = 90
 FLEX_DOSEN_BATAS_LULUS = 450
 FLEX_DOSEN_TARGET_PERSEN = 50
 FLEX_DOSEN_TARGET_TAHUN = 2029
+# Office Communication tendik: nilai akhir minimal dan target persentase
+# peserta yang lulus.
+FLEX_TENDIK_BATAS_LULUS = 75
+FLEX_TENDIK_TARGET_PERSEN = 90
 
 # Blok tanda tangan di halaman terakhir setiap ekspor PDF.
 FLEX_PDF_TTD_KOTA = 'Surabaya'

@@ -33,6 +33,7 @@ from flex.services.rekomendasi_service import (
     evaluate_student,
     parse_jalur,
 )
+from flex.services.tendik_service import referensi_tendik
 from flex.services.utils import format_decimal, semester_label
 
 
@@ -739,6 +740,7 @@ def get_references():
         'kelulusan': kelulusan,
         'maks_percobaan': MAKS_PERCOBAAN,
         'dosen': referensi_dosen(),
+        'tendik': referensi_tendik(),
         'status_rekomendasi': [
             {
                 'nilai': status,

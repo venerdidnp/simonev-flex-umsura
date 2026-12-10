@@ -11,6 +11,7 @@ from flex.api import (
     mahasiswa,
     rekap,
     rekomendasi,
+    tendik,
 )
 from flex.api.common import json_error
 
@@ -101,6 +102,26 @@ urlpatterns = [
         name='dosen-konfirmasi',
     ),
     path('dosen/<str:nidn>', dosen.dosen_detail, name='dosen-detail'),
+    path('tendik', tendik.tendik_list, name='tendik-list'),
+    path('tendik/dashboard', tendik.dashboard, name='tendik-dashboard'),
+    path('tendik/skor', tendik.skor_baru, name='tendik-skor-create'),
+    path(
+        'tendik/skor/<int:id_skor>',
+        tendik.skor_ubah,
+        name='tendik-skor-update',
+    ),
+    path('tendik/impor/template', tendik.template, name='tendik-template'),
+    path(
+        'tendik/impor/pratinjau',
+        tendik.pratinjau,
+        name='tendik-pratinjau',
+    ),
+    path(
+        'tendik/impor/<str:token>/konfirmasi',
+        tendik.konfirmasi,
+        name='tendik-konfirmasi',
+    ),
+    path('tendik/<str:nip>', tendik.tendik_detail, name='tendik-detail'),
     path('dashboard', dashboard.dashboard, name='dashboard'),
     path(
         'dashboard/perbandingan',

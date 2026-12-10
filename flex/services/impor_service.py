@@ -22,6 +22,7 @@ from flex.models import (
     Mahasiswa,
     Peserta,
     Skor,
+    SkorOfficeComm,
     SkorToefl,
 )
 from flex.services.audit_logger import log_action
@@ -626,9 +627,19 @@ def cancel_preview(token, admin):
     return {'detail': 'Pratinjau impor dibatalkan.'}
 
 
+BATCH_MODEL = {
+    Peserta.MAHASISWA: Skor,
+    Peserta.DOSEN: SkorToefl,
+    Peserta.TENDIK: SkorOfficeComm,
+}
+BATCH_JENIS = {
+    Peserta.DOSEN: 'TOEFL Dosen',
+    Peserta.TENDIK: 'Office Communication Tendik',
+}
+
+
 def _batch_scores(batch):
-    model = SkorToefl if batch.peserta == Peserta.DOSEN else Skor
-    return model.objects.filter(id_batch=batch)
+    return BATCH_MODEL[batch.peserta].objects.filter(id_batch=batch)
 
 
 def serialize_batch(batch):
@@ -637,7 +648,9 @@ def serialize_batch(batch):
         'peserta': batch.peserta,
         'kode_tes': batch.kode_tes_id,
         'jenis_tes': (
-            batch.kode_tes.nama if batch.kode_tes_id else 'TOEFL Dosen'
+            batch.kode_tes.nama
+            if batch.kode_tes_id
+            else BATCH_JENIS.get(batch.peserta, batch.peserta)
         ),
         'nama_berkas': batch.nama_berkas,
         'waktu': batch.waktu.isoformat(),
@@ -679,7 +692,7 @@ def cancel_batch(batch_id, admin):
             raise APIError('Batch impor sudah dibatalkan.', 400)
 
         batch_scores = _batch_scores(batch)
-        if batch.peserta == Peserta.DOSEN:
+        if batch.peserta != Peserta.MAHASISWA:
             deleted_count, _ = batch_scores.delete()
         else:
             affected = list(

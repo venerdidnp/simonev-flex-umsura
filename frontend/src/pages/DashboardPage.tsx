@@ -8,6 +8,8 @@ import AppLayout from '../components/AppLayout'
 import DosenDashboard from '../components/DosenDashboard'
 import type { DosenScope } from '../components/DosenDashboard'
 import ScoreTrendChart from '../components/ScoreTrendChart'
+import TendikDashboard from '../components/TendikDashboard'
+import type { TendikScope } from '../components/TendikDashboard'
 import { api, getErrorMessage } from '../services/api'
 import type {
   CapaianStats,
@@ -111,6 +113,7 @@ function byS5Average(first: DashboardGroup, second: DashboardGroup): number {
 function DashboardPage() {
   const [peserta, setPeserta] = useState<Peserta>('MAHASISWA')
   const [dosenScope, setDosenScope] = useState<DosenScope>(null)
+  const [tendikScope, setTendikScope] = useState<TendikScope>(null)
   const [trail, setTrail] = useState<Scope[]>([initialScope])
   const [jalur, setJalur] = useState<Jalur>('NON_FAI')
   const [angkatan, setAngkatan] = useState('')
@@ -213,12 +216,19 @@ function DashboardPage() {
     setIsExporting(true)
     setExportError('')
 
-    if (peserta === 'DOSEN') {
+    if (peserta !== 'MAHASISWA') {
       try {
-        await api.downloadPdf(
-          'dosen',
-          dosenScope ? { kode_fakultas: dosenScope.kode } : {},
-        )
+        if (peserta === 'DOSEN') {
+          await api.downloadPdf(
+            'dosen',
+            dosenScope ? { kode_fakultas: dosenScope.kode } : {},
+          )
+        } else {
+          await api.downloadPdf(
+            'tendik',
+            tendikScope ? { unit: tendikScope.id } : {},
+          )
+        }
       } catch (exportFailure: unknown) {
         setExportError(getErrorMessage(exportFailure))
       } finally {
@@ -305,6 +315,7 @@ function DashboardPage() {
               [
                 ['MAHASISWA', 'Mahasiswa'],
                 ['DOSEN', 'Dosen'],
+                ['TENDIK', 'Tendik'],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -317,14 +328,6 @@ function DashboardPage() {
                 {label}
               </button>
             ))}
-            <button
-              type="button"
-              disabled
-              aria-pressed="false"
-              title="Segera hadir (tahap berikutnya)"
-            >
-              Tendik
-            </button>
           </div>
           {peserta === 'MAHASISWA' && (
           <>
@@ -380,13 +383,15 @@ function DashboardPage() {
         </>
       }
     >
-      {exportError && peserta === 'DOSEN' && (
+      {exportError && peserta !== 'MAHASISWA' && (
         <p className={styles.state} role="alert">
           {exportError}
         </p>
       )}
       {peserta === 'DOSEN' ? (
         <DosenDashboard scope={dosenScope} onScopeChange={setDosenScope} />
+      ) : peserta === 'TENDIK' ? (
+        <TendikDashboard scope={tendikScope} onScopeChange={setTendikScope} />
       ) : (
       <>
       <section className={`${styles.card} ${styles.hero}`}>

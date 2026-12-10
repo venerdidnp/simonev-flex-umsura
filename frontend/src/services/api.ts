@@ -44,7 +44,7 @@ export const TUJUAN_JALUR: Record<Jalur, string> = {
 }
 
 /** Jenis peserta Program FLEX yang punya data skor sendiri. */
-export type Peserta = 'MAHASISWA' | 'DOSEN'
+export type Peserta = 'MAHASISWA' | 'DOSEN' | 'TENDIK'
 
 export type KomponenToefl = 'listening' | 'structure' | 'reading'
 
@@ -186,6 +186,133 @@ export type ToeflScoreInput = {
   reading: number | string
 }
 
+/** Aturan pelatihan Office Communication tendik. */
+export type TendikReferensi = {
+  batas_lulus: number
+  target_persen: number
+  nama_pelatihan: string
+  nilai_min: string
+  nilai_maks: string
+  tahun_min: number
+  tahun_maks: number
+  unit_kerja: {
+    id_unit: number
+    nama: string
+    jumlah_tendik: number
+  }[]
+}
+
+export type SkorOffice = {
+  id_skor: number
+  nip: string
+  tahun: number
+  nilai: string
+  lulus: boolean
+  sumber: string
+  id_batch: number | null
+}
+
+/** LULUS = nilai tertinggi ≥ batas, REMEDIAL = sudah ikut tapi < batas. */
+export type TendikStatus = 'LULUS' | 'REMEDIAL' | 'BELUM_IKUT'
+
+export type TendikItem = {
+  nip: string
+  nama: string
+  unit: {
+    id_unit: number
+    nama: string
+  }
+  skor: SkorOffice[]
+  terbaik: SkorOffice | null
+  status: TendikStatus
+}
+
+export type TendikListResponse = {
+  count: number
+  page: number
+  page_size: number
+  results: TendikItem[]
+}
+
+export type TendikStats = {
+  jumlah_tendik: number
+  peserta: number
+  persen_partisipasi: string | null
+  lulus: number
+  persen_lulus: string | null
+  target_tercapai: boolean
+  remedial: number
+  belum_ikut: number
+  rata_rata: string | null
+}
+
+export type TendikDashboardData = {
+  filter: {
+    tingkat: 'universitas' | 'unit'
+    id_unit: number | null
+    nama: string
+  }
+  aturan: {
+    batas_lulus: number
+    target_persen: number
+    nama_pelatihan: string
+  }
+  ringkasan: TendikStats
+  tahunan: {
+    tahun: number
+    n_tes: number
+    rata_rata: string | null
+    peserta: number
+    lulus: number
+    persen_lulus: string | null
+    target_tercapai: boolean
+  }[]
+  peningkatan: {
+    dari_tahun: number
+    ke_tahun: number
+    nilai: string
+  } | null
+  kelompok: (TendikStats & { id_unit: number; nama: string })[]
+  tendik: TendikItem[]
+}
+
+export type TendikImportRow = {
+  baris: number
+  nip: string
+  nama: string
+  unit: string
+  tahun: number | null
+  nilai: string | null
+  lulus: boolean
+  valid: boolean
+  status: 'VALID' | 'DITOLAK'
+  alasan: string | null
+  keterangan: string | null
+  tendik_baru: boolean
+}
+
+export type TendikImportPreview = {
+  token: string
+  nama_berkas: string
+  kedaluwarsa_pada: string
+  ringkasan: {
+    total: number
+    valid: number
+    ditolak: number
+    tendik_baru: number
+    unit_baru: number
+  }
+  baris: TendikImportRow[]
+}
+
+export type OfficeScoreInput = {
+  nip: string
+  nama?: string
+  unit?: string
+  tahun: number | string
+  nilai: number | string
+}
+
 /** Status tes ulang tes kelulusan untuk satu mahasiswa. */
 export type TesUlangStatus = 'PERLU_TES_ULANG' | 'PENDAMPINGAN' | null
 
@@ -215,6 +342,7 @@ export type ReferenceData = {
   >
   maks_percobaan: number
   dosen: DosenReferensi
+  tendik: TendikReferensi
   status_rekomendasi: {
     nilai: string
     label: string
@@ -1000,7 +1128,7 @@ export const api = {
   },
 
   downloadPdf(
-    jenis: 'rekap' | 'profil' | 'kandidat' | 'audit' | 'dosen',
+    jenis: 'rekap' | 'profil' | 'kandidat' | 'audit' | 'dosen' | 'tendik',
     filters: Record<string, unknown>,
   ) {
     return downloadFile(
@@ -1069,6 +1197,64 @@ export const api = {
       '/dosen/impor/template',
       {},
       'template_impor_toefl_dosen.xlsx',
+    )
+  },
+
+  getTendikList(params: {
+    q?: string
+    unit?: number | string
+    page?: number
+    page_size?: number
+  }) {
+    return request<TendikListResponse>(withQuery('/tendik', params))
+  },
+
+  getTendik(nip: string) {
+    return request<TendikItem>(`/tendik/${encodeURIComponent(nip)}`)
+  },
+
+  getTendikDashboard(idUnit?: number) {
+    return request<TendikDashboardData>(
+      withQuery('/tendik/dashboard', { unit: idUnit }),
+    )
+  },
+
+  createOfficeScore(data: OfficeScoreInput) {
+    return request<
+      TendikItem & { id_skor: number; tendik_baru: boolean; unit_baru: boolean }
+    >('/tendik/skor', { method: 'POST', body: jsonBody(data) })
+  },
+
+  updateOfficeScore(idSkor: number, data: Omit<OfficeScoreInput, 'nip'>) {
+    return request<TendikItem & { id_skor: number }>(`/tendik/skor/${idSkor}`, {
+      method: 'PUT',
+      body: jsonBody(data),
+    })
+  },
+
+  previewTendikImport(file: File) {
+    const formData = new FormData()
+    formData.append('file', file)
+    return request<TendikImportPreview>('/tendik/impor/pratinjau', {
+      method: 'POST',
+      body: formData,
+    })
+  },
+
+  confirmTendikImport(token: string) {
+    return request<{
+      batch: ImportBatch
+      ringkasan: TendikImportPreview['ringkasan']
+    }>(`/tendik/impor/${encodeURIComponent(token)}/konfirmasi`, {
+      method: 'POST',
+    })
+  },
+
+  downloadTendikTemplate() {
+    return downloadFile(
+      '/tendik/impor/template',
+      {},
+      'template_impor_office_communication.xlsx',
     )
   },
 

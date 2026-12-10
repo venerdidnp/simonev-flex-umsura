@@ -9,17 +9,13 @@ lebih rendah.
 """
 
 import re
-import time
-from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from io import BytesIO
-from pathlib import Path
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q
-from django.utils import timezone
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 
 from flex.models import (
@@ -33,6 +29,19 @@ from flex.models import (
 )
 from flex.services.audit_logger import log_action
 from flex.services.errors import APIError
+from flex.services.peserta_umum import (
+    TAHUN_MIN,
+    bilangan_bulat as _bilangan_bulat,
+    cek_tahun as _cek_tahun,
+    hapus_pratinjau,
+    muat_pratinjau,
+    normalisasi_nomor as _normalisasi_nidn,
+    persen as _persen,
+    rata as _rata,
+    read_rows,
+    simpan_pratinjau,
+    tahun_ini as _tahun_ini,
+)
 from flex.services.utils import format_decimal
 
 
@@ -44,7 +53,6 @@ KOMPONEN = (
 )
 SKOR_FINAL_MIN = 310
 SKOR_FINAL_MAKS = 677
-TAHUN_MIN = 2000
 NIDN_PATTERN = re.compile(r'^\d{8,20}$')
 
 # Nama kolom template impor dan alias yang juga diterima.
@@ -95,54 +103,12 @@ def hitung_skor_final(listening, structure, reading):
     return int(total.quantize(Decimal('1'), rounding=ROUND_HALF_UP))
 
 
-def _tahun_ini():
-    return timezone.localdate().year
-
-
-def _bilangan_bulat(value):
-    """Ubah nilai sel/JSON menjadi int, atau None bila bukan bilangan bulat."""
-    if value is None or isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float):
-        return int(value) if value.is_integer() else None
-    text = str(value).strip()
-    if re.fullmatch(r'-?\d+', text):
-        return int(text)
-    if re.fullmatch(r'-?\d+\.0+', text):
-        return int(text.split('.')[0])
-    return None
-
-
-def _normalisasi_nidn(value):
-    if value is None:
-        return ''
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)
-    # NIP sering ditulis berspasi, mis. "19780101 200501 1 001".
-    return re.sub(r'[\s.-]+', '', str(value))
-
-
 def _alasan_nidn(nidn):
     if not nidn:
         return 'NIDN/NIP wajib diisi'
     if not NIDN_PATTERN.match(nidn):
         return 'NIDN/NIP harus 8-20 digit angka'
     return None
-
-
-def _cek_tahun(value):
-    """Kembalikan (tahun, alasan_ditolak)."""
-    if value is None or str(value).strip() == '':
-        return None, 'Tahun tes wajib diisi'
-    tahun = _bilangan_bulat(value)
-    if tahun is None:
-        return None, 'Tahun tes harus berupa angka'
-    tahun_maks = _tahun_ini()
-    if not TAHUN_MIN <= tahun <= tahun_maks:
-        return None, f'Tahun tes harus antara {TAHUN_MIN} dan {tahun_maks}'
-    return tahun, None
 
 
 def _cek_komponen(values):
@@ -486,84 +452,17 @@ def generate_template():
     return output.getvalue(), 'template_impor_toefl_dosen.xlsx'
 
 
-def _header_columns(header_cells):
-    headers = [
-        re.sub(r'\s+', ' ', str(cell.value).strip().lower())
-        if cell.value is not None
-        else ''
-        for cell in header_cells
-    ]
-    columns = {}
-    for key, aliases in KOLOM_IMPOR.items():
-        for alias in aliases:
-            if alias in headers:
-                columns[key] = headers.index(alias)
-                break
-    wajib = ('nidn', 'tahun', 'listening', 'structure', 'reading')
-    if any(key not in columns for key in wajib):
-        raise APIError(
-            (
-                'Template tidak valid: kolom NIDN/NIP, Tahun, Listening, '
-                'Structure, dan Reading wajib ada.'
-            ),
-            400,
-        )
-    return columns
-
-
-def _read_rows(file_path):
-    try:
-        workbook = load_workbook(
-            file_path,
-            read_only=True,
-            data_only=True,
-            keep_links=False,
-        )
-    except Exception as error:
-        raise APIError('Berkas Excel tidak valid.', 400) from error
-
-    try:
-        worksheet = workbook.active
-        if worksheet is None:
-            raise APIError('Berkas Excel tidak memiliki lembar kerja.', 400)
-        try:
-            header_cells = next(worksheet.iter_rows(min_row=1, max_row=1))
-        except StopIteration as error:
-            raise APIError('Berkas Excel tidak memiliki header.', 400) from error
-        columns = _header_columns(header_cells)
-        width = max(columns.values()) + 1
-
-        raw_rows = []
-        for row_number, row in enumerate(
-            worksheet.iter_rows(min_row=2, values_only=True),
-            start=2,
-        ):
-            values = list(row) + [None] * width
-            item = {key: values[index] for key, index in columns.items()}
-            if all(
-                value is None or str(value).strip() == ''
-                for value in item.values()
-            ):
-                continue
-            raw_rows.append((row_number, item))
-            if len(raw_rows) > settings.FLEX_IMPORT_MAX_ROWS:
-                raise APIError(
-                    (
-                        'Jumlah baris melebihi batas maksimal '
-                        f'{settings.FLEX_IMPORT_MAX_ROWS} baris.'
-                    ),
-                    400,
-                )
-    finally:
-        workbook.close()
-
-    if not raw_rows:
-        raise APIError('File tidak berisi data dosen.', 400)
-    return raw_rows
-
-
 def _validate_workbook(file_path):
-    raw_rows = _read_rows(file_path)
+    raw_rows = read_rows(
+        file_path,
+        KOLOM_IMPOR,
+        ('nidn', 'tahun', 'listening', 'structure', 'reading'),
+        (
+            'Template tidak valid: kolom NIDN/NIP, Tahun, Listening, '
+            'Structure, dan Reading wajib ada.'
+        ),
+        'File tidak berisi data dosen.',
+    )
     batas = aturan_dosen()['batas_lulus']
 
     nidn_list = {_normalisasi_nidn(item['nidn']) for _, item in raw_rows}
@@ -703,60 +602,28 @@ def _ringkasan(parsed):
 
 
 def preview_import(uploaded_file, admin):
-    # Infrastruktur token pratinjau sama dengan impor skor mahasiswa.
-    from flex.services import impor_service
-
-    if uploaded_file is None:
-        raise APIError('Berkas Excel wajib diunggah.', 400)
-    filename = Path(uploaded_file.name or '').name
-    if Path(filename).suffix.lower() != '.xlsx':
-        raise APIError('Berkas harus berformat .xlsx.', 400)
-    if uploaded_file.size is None or uploaded_file.size > settings.FLEX_IMPORT_MAX_BYTES:
-        raise APIError('Ukuran berkas maksimal 5 MB.', 400)
-
-    token = impor_service._token()
-    file_path, metadata_path = impor_service._paths_for_token(token)
-    created_at = time.time()
-    try:
-        impor_service._save_upload(uploaded_file, file_path)
-        parsed = _validate_workbook(file_path)
-        impor_service._write_metadata(
-            metadata_path,
-            {
-                'token': token,
-                'peserta': Peserta.DOSEN,
-                'kode_tes': None,
-                'nama_berkas': filename[:255],
-                'created_at': created_at,
-                'admin_id': admin.pk,
-            },
-        )
-    except Exception:
-        for path in (file_path, metadata_path):
-            try:
-                path.unlink()
-            except FileNotFoundError:
-                pass
-        raise
-
+    info, parsed = simpan_pratinjau(
+        uploaded_file,
+        admin,
+        Peserta.DOSEN,
+        _validate_workbook,
+    )
     return {
-        'token': token,
-        'nama_berkas': filename,
-        'kedaluwarsa_pada': datetime.fromtimestamp(
-            created_at + settings.FLEX_IMPORT_TOKEN_TTL,
-            tz=timezone.get_current_timezone(),
-        ).isoformat(),
+        **info,
         'ringkasan': _ringkasan(parsed),
         'baris': parsed['rows'],
     }
 
 
 def confirm_import(token, admin):
-    from flex.services import impor_service
+    from flex.services.impor_service import serialize_batch
 
-    file_path, _, metadata = impor_service._load_preview(token, admin)
-    if metadata.get('peserta') != Peserta.DOSEN:
-        raise APIError('Pratinjau ini bukan impor TOEFL dosen.', 400)
+    file_path, metadata = muat_pratinjau(
+        token,
+        admin,
+        Peserta.DOSEN,
+        'TOEFL dosen',
+    )
     parsed = _validate_workbook(file_path)
     if not parsed['valid_rows']:
         raise APIError(
@@ -819,9 +686,9 @@ def confirm_import(token, admin):
             409,
         ) from error
 
-    impor_service._delete_preview_files(token)
+    hapus_pratinjau(token)
     return {
-        'batch': impor_service.serialize_batch(batch),
+        'batch': serialize_batch(batch),
         'ringkasan': _ringkasan(parsed),
     }
 
@@ -829,19 +696,6 @@ def confirm_import(token, admin):
 # ---------------------------------------------------------------------------
 # Dashboard
 # ---------------------------------------------------------------------------
-
-
-def _rata(values):
-    values = [value for value in values if value is not None]
-    if not values:
-        return None
-    return format_decimal(Decimal(sum(values)) / len(values))
-
-
-def _persen(part, total):
-    if not total:
-        return None
-    return format_decimal(Decimal(part) * 100 / total)
 
 
 def _stats(nidn_list, scores, batas):

@@ -19,7 +19,10 @@ from flex.models import (
     Mahasiswa,
     Prodi,
     Skor,
+    SkorOfficeComm,
     SkorToefl,
+    Tendik,
+    UnitKerja,
 )
 from flex.services.dosen_service import KOMPONEN, hitung_skor_final
 
@@ -123,6 +126,16 @@ DOSEN_PER_FAKULTAS = {
 }
 TAHUN_TOEFL_DOSEN = (2024, 2025, 2026)
 
+# Tendik dummy per unit kerja (jumlah). Nilai Office Communication 0-100.
+TENDIK_PER_UNIT = {
+    'Biro Akademik': 9,
+    'Biro Keuangan & SDM': 8,
+    'Unit Layanan Kampus': 7,
+    'Biro Kemahasiswaan': 5,
+    'Perpustakaan': 4,
+}
+TAHUN_OFFICE_TENDIK = (2024, 2025, 2026)
+
 RULE_PARAMETER = {
     'kode_tes_kelulusan': 'TOEIC_INTERNASIONAL',
     'nilai_min_kelulusan': 440,
@@ -188,6 +201,8 @@ class Command(BaseCommand):
                 f'{BatchImpor.objects.count()} batch, '
                 f'{Dosen.objects.count()} dosen, '
                 f'{SkorToefl.objects.count()} skor TOEFL dosen, '
+                f'{Tendik.objects.count()} tendik, '
+                f'{SkorOfficeComm.objects.count()} nilai Office Comm., '
                 f'{LogAudit.objects.count()} log audit.',
             ),
         )
@@ -198,6 +213,7 @@ class Command(BaseCommand):
             for model in (
                 Mahasiswa,
                 Dosen,
+                Tendik,
                 Admin,
                 BatchImpor,
                 Skor,
@@ -213,6 +229,9 @@ class Command(BaseCommand):
         Skor.objects.all().delete()
         SkorToefl.objects.all().delete()
         Dosen.objects.all().delete()
+        SkorOfficeComm.objects.all().delete()
+        Tendik.objects.all().delete()
+        UnitKerja.objects.all().delete()
         BatchImpor.objects.all().delete()
         AturanRekomendasi.objects.all().delete()
         Mahasiswa.objects.all().delete()
@@ -432,6 +451,7 @@ class Command(BaseCommand):
         )
         self._seed_fai(admin, fakultas_by_code, jenis_fai_by_semester)
         self._seed_dosen(fakultas_by_code)
+        self._seed_tendik()
         LogAudit.objects.create(
             id_admin=admin,
             aksi=LogAudit.Aksi.EKSPOR_PDF,
@@ -478,6 +498,41 @@ class Command(BaseCommand):
                         sumber=Skor.Sumber.MANUAL,
                         **komponen,
                     )
+
+    def _seed_tendik(self):
+        """Tendik dummy dengan nilai Office Communication beberapa tahun."""
+        rng = random.Random(75)
+        nomor = 0
+        for nama_unit, jumlah in TENDIK_PER_UNIT.items():
+            unit = UnitKerja.objects.create(
+                nama=nama_unit,
+                kunci=nama_unit.lower(),
+            )
+            for _ in range(jumlah):
+                nomor += 1
+                tendik = Tendik.objects.create(
+                    nip=f'990000{nomor:03d}',
+                    nama=f'Tendik Dummy {nomor:02d}',
+                    id_unit=unit,
+                )
+                # 1 dari 8 tendik belum ikut pelatihan.
+                if nomor % 8 == 0:
+                    continue
+                nilai = Decimal(rng.randint(620, 860)) / 10
+                tahun_mulai = rng.choice(TAHUN_OFFICE_TENDIK)
+                for tahun in TAHUN_OFFICE_TENDIK:
+                    if tahun < tahun_mulai:
+                        continue
+                    SkorOfficeComm.objects.create(
+                        nip=tendik,
+                        tahun=tahun,
+                        nilai=min(Decimal(100), nilai),
+                        sumber=Skor.Sumber.MANUAL,
+                    )
+                    # Yang sudah lulus tidak ikut lagi; remedial naik.
+                    if nilai >= 75:
+                        break
+                    nilai += Decimal(rng.randint(30, 90)) / 10
 
     def _seed_fai(self, admin, fakultas_by_code, jenis_by_semester):
         """Mahasiswa dummy jalur FAI (FSIP, TOAFL)."""

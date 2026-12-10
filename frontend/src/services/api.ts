@@ -43,6 +43,14 @@ export const TUJUAN_JALUR: Record<Jalur, string> = {
   FAI: 'KELULUSAN_FLEX_FAI',
 }
 
+/** Peserta non-mahasiswa yang aturannya diatur di halaman Aturan. */
+export type PesertaAturan = 'DOSEN' | 'TENDIK'
+
+export const TUJUAN_PESERTA: Record<PesertaAturan, string> = {
+  DOSEN: 'TOEFL_DOSEN',
+  TENDIK: 'OFFICE_TENDIK',
+}
+
 /** Jenis peserta Program FLEX yang punya data skor sendiri. */
 export type Peserta = 'MAHASISWA' | 'DOSEN' | 'TENDIK'
 
@@ -50,6 +58,9 @@ export type KomponenToefl = 'listening' | 'structure' | 'reading'
 
 /** Aturan dan skala TOEFL ITP dosen. */
 export type DosenReferensi = {
+  /** Dari aturan aktif; versi null = masih nilai default. */
+  nama: string
+  versi: number | null
   batas_lulus: number
   target_persen: number
   target_tahun: number
@@ -188,6 +199,9 @@ export type ToeflScoreInput = {
 
 /** Aturan pelatihan Office Communication tendik. */
 export type TendikReferensi = {
+  /** Dari aturan aktif; versi null = masih nilai default. */
+  nama: string
+  versi: number | null
   batas_lulus: number
   target_persen: number
   nama_pelatihan: string
@@ -703,6 +717,10 @@ export type RuleParameter = {
   semester_wajib?: number[]
   kategori?: Record<string, RuleCategory>
   nama?: string
+  /** Aturan dosen & tendik. */
+  batas_lulus?: number
+  target_persen?: number
+  target_tahun?: number
   [key: string]: unknown
 }
 
@@ -721,7 +739,7 @@ export type Rule = {
 export type RuleResponse = {
   aktif: Rule | null
   versi: Rule[]
-  jalur?: Jalur
+  jalur?: Jalur | null
   /** Parameter bawaan bila jalur ini belum punya aturan aktif. */
   default?: RuleParameter
 }

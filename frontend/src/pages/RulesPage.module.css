@@ -518,10 +518,26 @@
   }
 }
 
+/* Isian aturan dosen (3 kolom) & tendik (2 kolom). */
+.trio,
+.duo {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  /* Label yang turun dua baris tidak menggeser kotak isian. */
+  align-items: end;
+}
+
+.duo {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 @media (max-width: 640px) {
   .two,
   .chk,
-  .rg {
+  .rg,
+  .trio,
+  .duo {
     grid-template-columns: 1fr;
   }
 }

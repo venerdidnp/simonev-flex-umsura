@@ -53,7 +53,6 @@ const navGroups: { title: string | null; items: NavItem[] }[] = [
         label: 'Kandidat Rekomendasi',
         to: '/kandidat-rekomendasi',
       },
-      { key: 'rules', icon: 'tune', label: 'Aturan Kelulusan', to: '/aturan' },
     ],
   },
   {
@@ -76,6 +75,7 @@ const navGroups: { title: string | null; items: NavItem[] }[] = [
   {
     title: 'Sistem',
     items: [
+      { key: 'rules', icon: 'tune', label: 'Aturan Kelulusan', to: '/aturan' },
       { key: 'audit', icon: 'history', label: 'Log Audit', to: '/log-audit' },
     ],
   },

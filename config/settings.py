@@ -177,6 +177,8 @@ FLEX_ANGKATAN_AWAL = 2025
 
 # Target persentase kelulusan tes kelulusan (S5) per angkatan.
 FLEX_TARGET_KELULUSAN_PERSEN = 90
+# Default aturan dosen & tendik, dipakai sampai admin menyimpan aturan di
+# halaman Aturan (setelah itu nilai dari database yang berlaku).
 # TOEFL dosen: skor final minimal dan target persentase dosen yang
 # mencapainya pada tahun target.
 FLEX_DOSEN_BATAS_LULUS = 450

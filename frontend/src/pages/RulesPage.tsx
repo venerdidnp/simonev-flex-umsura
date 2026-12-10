@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import AppLayout from '../components/AppLayout'
+import PesertaRulePanel from '../components/PesertaRulePanel'
 import RuleIcon from '../components/RuleIcons'
 import ScoreIcon from '../components/ScoreIcons'
 import {
@@ -12,10 +14,24 @@ import {
 import type {
   Jalur,
   JenisTes,
+  PesertaAturan,
   Rule,
   RuleParameter,
 } from '../services/api'
 import styles from './RulesPage.module.css'
+
+type PesertaPilihan = 'MAHASISWA' | PesertaAturan
+
+const PESERTA_LABEL: Record<PesertaPilihan, string> = {
+  MAHASISWA: 'Mahasiswa',
+  DOSEN: 'Dosen',
+  TENDIK: 'Tendik',
+}
+
+function parsePeserta(value: string | null): PesertaPilihan {
+  const upper = (value ?? '').toUpperCase()
+  return upper === 'DOSEN' || upper === 'TENDIK' ? upper : 'MAHASISWA'
+}
 
 const DEFAULT_NAME: Record<Jalur, string> = {
   NON_FAI: 'Standar Kelulusan Program FLEX 2024/2025',
@@ -84,6 +100,8 @@ function descriptionFor(rule: Rule, testName: string): string {
 }
 
 function RulesPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const peserta = parsePeserta(searchParams.get('peserta'))
   const [jalur, setJalur] = useState<Jalur>('NON_FAI')
   const [jenisTes, setJenisTes] = useState<JenisTes[]>([])
   const [name, setName] = useState(DEFAULT_NAME.NON_FAI)
@@ -279,11 +297,58 @@ function RulesPage() {
       )
     : `Jalur ${JALUR_LABEL[jalur]} belum punya aturan aktif. Form di bawah berisi nilai default; simpan untuk mengaktifkannya.`
 
+  const pesertaSwitch = (
+    <div className={styles.jalur} role="group" aria-label="Peserta">
+      {(Object.keys(PESERTA_LABEL) as PesertaPilihan[]).map((item) => (
+        <button
+          key={item}
+          type="button"
+          className={item === peserta ? styles.on : ''}
+          aria-pressed={item === peserta}
+          disabled={isSaving}
+          onClick={() => {
+            setError('')
+            setSearchParams(
+              item === 'MAHASISWA' ? {} : { peserta: item.toLowerCase() },
+            )
+          }}
+        >
+          {PESERTA_LABEL[item]}
+        </button>
+      ))}
+    </div>
+  )
+
+  const toastElement = (
+    <div
+      className={`${styles.toast} ${toast ? styles.show : ''}`}
+      role="status"
+      aria-live="polite"
+    >
+      {toast}
+    </div>
+  )
+
+  if (peserta !== 'MAHASISWA') {
+    return (
+      <AppLayout
+        activeNav="rules"
+        label="Aturan Evaluasi"
+        labelIcon={<RuleIcon name="tune" />}
+        actions={pesertaSwitch}
+      >
+        <PesertaRulePanel key={peserta} peserta={peserta} onSaved={showToast} />
+        {toastElement}
+      </AppLayout>
+    )
+  }
+
   return (
     <AppLayout
       activeNav="rules"
       label="Aturan Evaluasi"
       labelIcon={<RuleIcon name="tune" />}
+      actions={pesertaSwitch}
     >
       <div className={styles.banner}>
         <RuleIcon name="badge" />
@@ -493,13 +558,7 @@ function RulesPage() {
         </section>
       </div>
 
-      <div
-        className={`${styles.toast} ${toast ? styles.show : ''}`}
-        role="status"
-        aria-live="polite"
-      >
-        {toast}
-      </div>
+      {toastElement}
     </AppLayout>
   )
 }

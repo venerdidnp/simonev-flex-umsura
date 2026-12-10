@@ -312,6 +312,24 @@
   color: #b71c1c;
 }
 
+.cnt.baru {
+  background: #e3f2fd;
+  color: #0d47a1;
+}
+
+.baruTag {
+  display: inline-block;
+  margin-left: 6px;
+  border-radius: 9999px;
+  padding: 3px 8px;
+  background: #e3f2fd;
+  color: #0d47a1;
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .chip {
   background: var(--soft);
   border: 1px solid var(--line);

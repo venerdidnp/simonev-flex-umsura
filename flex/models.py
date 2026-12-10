@@ -4,6 +4,13 @@ from django.db import models
 class Fakultas(models.Model):
     kode_fakultas = models.CharField(max_length=10, primary_key=True)
     nama = models.CharField(max_length=100, unique=True)
+    # Digit ke-5 dan ke-6 NIM, mis. Fakultas Teknik = '13'.
+    kode_nim = models.CharField(
+        max_length=2,
+        unique=True,
+        null=True,
+        blank=True,
+    )
 
     class Meta:
         verbose_name_plural = 'Fakultas'
@@ -16,9 +23,18 @@ class Prodi(models.Model):
     kode_prodi = models.CharField(max_length=10, primary_key=True)
     nama = models.CharField(max_length=100)
     kode_fakultas = models.ForeignKey(Fakultas, on_delete=models.CASCADE)
+    # Digit ke-7 dan ke-8 NIM, mis. S1 Informatika = '37'.
+    # Unik per fakultas.
+    kode_nim = models.CharField(max_length=2, null=True, blank=True)
 
     class Meta:
         verbose_name_plural = 'Prodi'
+        constraints = [
+            models.UniqueConstraint(
+                fields=('kode_fakultas', 'kode_nim'),
+                name='unique_prodi_kode_nim_per_fakultas',
+            ),
+        ]
 
     def __str__(self):
         return f'{self.kode_prodi} - {self.nama}'

@@ -23,11 +23,11 @@ from flex.models import (
 )
 from flex.services.audit_logger import log_action
 from flex.services.errors import APIError
+from flex.services.nim_service import NIM_PATTERN, NimResolver
 from flex.services.utils import format_decimal, to_decimal
 
 
 TOKEN_PATTERN = re.compile(r'^[A-Za-z0-9_-]{16,200}$')
-NIM_PATTERN = re.compile(r'^\d{11}$')
 VALID_TEST_CODES = {
     'MAPPING',
     'MKU',
@@ -124,6 +124,18 @@ def generate_template(kode_tes):
         f'{format_decimal(jenis_tes.nilai_min)} - '
         f'{format_decimal(jenis_tes.nilai_maks)}'
     )
+    info['A6'] = 'Format NIM'
+    info['B6'] = (
+        '11 digit: angkatan (4) + kode fakultas (2) + kode prodi (2) '
+        '+ nomor urut (3), mis. 20251337023'
+    )
+    info['A7'] = 'Mahasiswa baru'
+    info['B7'] = (
+        'NIM yang belum terdaftar didaftarkan otomatis saat impor '
+        'dikonfirmasi. Kolom Nama wajib diisi.'
+    )
+    info.column_dimensions['A'].width = 16
+    info.column_dimensions['B'].width = 90
 
     output = BytesIO()
     workbook.save(output)
@@ -156,6 +168,21 @@ def _parse_nilai(value):
         return Decimal(str(value).strip())
     except (InvalidOperation, TypeError, ValueError):
         return None
+
+
+def _new_student(resolver, nim, nama):
+    """Cek apakah NIM yang belum terdaftar bisa didaftarkan otomatis.
+
+    Kembalikan (info prodi & angkatan, None) atau (None, alasan ditolak).
+    """
+    info, alasan = resolver.resolve(nim)
+    if alasan is not None:
+        return None, f'NIM belum terdaftar: {alasan}'
+    if not nama:
+        return None, 'Nama wajib diisi untuk mahasiswa baru'
+    if len(nama) > 100:
+        return None, 'Nama mahasiswa maksimal 100 karakter'
+    return info, None
 
 
 def _validate_workbook(file_path, jenis_tes):
@@ -238,6 +265,7 @@ def _validate_workbook(file_path, jenis_tes):
             mahasiswa.nim: mahasiswa
             for mahasiswa in Mahasiswa.objects.filter(nim__in=valid_nims)
         }
+        resolver = NimResolver()
         existing_scores = set(
             Skor.objects.filter(
                 nim_id__in=valid_nims,
@@ -248,16 +276,26 @@ def _validate_workbook(file_path, jenis_tes):
         rows = []
         valid_rows = []
         rejected_count = 0
+        new_student_count = 0
         for row_number, raw_nim, raw_nama, raw_nilai in raw_rows:
             alasan = None
             nilai = _parse_nilai(raw_nilai)
+            # Diisi jika NIM belum terdaftar dan akan didaftarkan otomatis.
+            mahasiswa_baru = None
 
             if not raw_nim:
                 alasan = 'NIM kosong'
             elif not NIM_PATTERN.match(raw_nim):
                 alasan = 'NIM harus 11 digit angka'
             elif raw_nim not in mahasiswa_map:
-                alasan = 'NIM tidak terdaftar'
+                mahasiswa_baru, alasan = _new_student(
+                    resolver,
+                    raw_nim,
+                    raw_nama,
+                )
+
+            if alasan is not None:
+                mahasiswa_baru = None
             elif nilai is None or not (
                 jenis_tes.nilai_min <= nilai <= jenis_tes.nilai_maks
             ):
@@ -279,6 +317,9 @@ def _validate_workbook(file_path, jenis_tes):
             valid = alasan is None
             if not valid:
                 rejected_count += 1
+            baru = valid and mahasiswa_baru is not None
+            if baru:
+                new_student_count += 1
 
             row_payload = {
                 'baris': row_number,
@@ -292,6 +333,16 @@ def _validate_workbook(file_path, jenis_tes):
                 'valid': valid,
                 'status': 'VALID' if valid else 'DITOLAK',
                 'alasan': alasan,
+                'mahasiswa_baru': baru,
+                'keterangan': (
+                    (
+                        'Mahasiswa baru: '
+                        f"{mahasiswa_baru['prodi'].nama}, "
+                        f"angkatan {mahasiswa_baru['angkatan']}"
+                    )
+                    if baru
+                    else None
+                ),
             }
             rows.append(row_payload)
 
@@ -301,6 +352,16 @@ def _validate_workbook(file_path, jenis_tes):
                         'nim': raw_nim,
                         'nama': display_name,
                         'nilai': nilai,
+                        'mahasiswa_baru': (
+                            {
+                                'kode_prodi': (
+                                    mahasiswa_baru['prodi'].kode_prodi
+                                ),
+                                'angkatan': mahasiswa_baru['angkatan'],
+                            }
+                            if baru
+                            else None
+                        ),
                     },
                 )
 
@@ -308,6 +369,7 @@ def _validate_workbook(file_path, jenis_tes):
             'total': len(rows),
             'valid': len(valid_rows),
             'ditolak': rejected_count,
+            'mahasiswa_baru': new_student_count,
             'rows': rows,
             'valid_rows': valid_rows,
         }
@@ -383,9 +445,11 @@ def preview_import(uploaded_file, kode_tes, admin):
             'total': parsed['total'],
             'valid': parsed['valid'],
             'ditolak': parsed['ditolak'],
+            'mahasiswa_baru': parsed['mahasiswa_baru'],
         },
         'valid': parsed['valid'],
         'ditolak': parsed['ditolak'],
+        'mahasiswa_baru': parsed['mahasiswa_baru'],
         'baris': parsed['rows'],
     }
 
@@ -441,6 +505,20 @@ def confirm_import(token, admin):
                 jumlah_ditolak=parsed['ditolak'],
                 status=BatchImpor.Status.AKTIF,
             )
+            # Daftarkan dulu mahasiswa baru (NIM belum terdaftar).
+            Mahasiswa.objects.bulk_create(
+                [
+                    Mahasiswa(
+                        nim=row['nim'],
+                        nama=row['nama'],
+                        kode_prodi_id=row['mahasiswa_baru']['kode_prodi'],
+                        angkatan=row['mahasiswa_baru']['angkatan'],
+                    )
+                    for row in parsed['valid_rows']
+                    if row['mahasiswa_baru'] is not None
+                ],
+                batch_size=500,
+            )
             Skor.objects.bulk_create(
                 [
                     Skor(
@@ -460,12 +538,16 @@ def confirm_import(token, admin):
                 (
                     f'Impor batch #{batch.id_batch} '
                     f'({batch.nama_berkas}) untuk {jenis_tes.nama}: '
-                    f'{parsed["valid"]} valid, {parsed["ditolak"]} ditolak.'
+                    f'{parsed["valid"]} valid, {parsed["ditolak"]} ditolak, '
+                    f'{parsed["mahasiswa_baru"]} mahasiswa baru didaftarkan.'
                 ),
             )
     except IntegrityError as error:
         raise APIError(
-            'Sebagian skor sudah ada. Silakan perbarui pratinjau.',
+            (
+                'Sebagian skor atau mahasiswa sudah ada. '
+                'Silakan perbarui pratinjau.'
+            ),
             409,
         ) from error
 
@@ -476,6 +558,7 @@ def confirm_import(token, admin):
             'total': parsed['total'],
             'valid': parsed['valid'],
             'ditolak': parsed['ditolak'],
+            'mahasiswa_baru': parsed['mahasiswa_baru'],
         },
     }
 

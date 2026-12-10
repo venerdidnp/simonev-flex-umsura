@@ -90,6 +90,9 @@ function InputScorePage() {
     references?.jenis_tes.find((item) => item.kode_tes === kodeTes) ?? null
   const badCount = preview?.baris.filter((row) => !row.valid).length ?? 0
   const validCount = preview?.baris.filter((row) => row.valid).length ?? 0
+  const newStudentCount =
+    preview?.baris.filter((row) => row.valid && row.mahasiswa_baru).length ??
+    0
   const canSave = Boolean(preview && validCount > 0 && !isSaving)
 
   const handleFile = async (file: File | undefined) => {
@@ -168,6 +171,7 @@ function InputScorePage() {
         ...current,
         baris: validRows,
         ringkasan: {
+          ...current.ringkasan,
           total: validRows.length,
           valid: validRows.length,
           ditolak: 0,
@@ -187,8 +191,12 @@ function InputScorePage() {
 
     try {
       const response = await api.confirmImport(preview.token)
+      const newStudents = response.ringkasan.mahasiswa_baru
       setNotice(
-        `${response.ringkasan.valid} baris valid berhasil disimpan ke batch #${response.batch.id_batch}.`,
+        `${response.ringkasan.valid} baris valid berhasil disimpan ke batch #${response.batch.id_batch}.` +
+          (newStudents > 0
+            ? ` ${newStudents} mahasiswa baru didaftarkan otomatis.`
+            : ''),
       )
       setPreview(null)
       setFileName(null)
@@ -497,6 +505,11 @@ function InputScorePage() {
                     <span className={`${styles.cnt} ${styles.bad}`}>
                       {badCount} Bermasalah
                     </span>
+                    {newStudentCount > 0 && (
+                      <span className={`${styles.cnt} ${styles.baru}`}>
+                        {newStudentCount} Mahasiswa Baru
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -511,7 +524,7 @@ function InputScorePage() {
                           Nilai {selectedJenis?.nama ?? preview.kode_tes}
                         </th>
                         <th>Status</th>
-                        <th>Alasan</th>
+                        <th>Keterangan</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -537,9 +550,12 @@ function InputScorePage() {
                               </span>
                               {row.status}
                             </span>
+                            {row.valid && row.mahasiswa_baru && (
+                              <span className={styles.baruTag}>Baru</span>
+                            )}
                           </td>
                           <td className={styles.reason}>
-                            {row.alasan ?? '—'}
+                            {row.alasan ?? row.keterangan ?? '—'}
                           </td>
                         </tr>
                       ))}

@@ -225,6 +225,9 @@ export type ImportRow = {
   valid: boolean
   status: string
   alasan: string | null
+  /** NIM belum terdaftar; mahasiswa didaftarkan otomatis saat konfirmasi. */
+  mahasiswa_baru: boolean
+  keterangan: string | null
 }
 
 export type ImportPreview = {
@@ -237,9 +240,11 @@ export type ImportPreview = {
     total: number
     valid: number
     ditolak: number
+    mahasiswa_baru: number
   }
   valid: number
   ditolak: number
+  mahasiswa_baru: number
   baris: ImportRow[]
 }
 
@@ -630,6 +635,7 @@ export const api = {
         total: number
         valid: number
         ditolak: number
+        mahasiswa_baru: number
       }
     }>(`/impor/${encodeURIComponent(token)}/konfirmasi`, {
       method: 'POST',

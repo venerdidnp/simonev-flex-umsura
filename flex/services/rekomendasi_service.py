@@ -212,7 +212,11 @@ def evaluate_score_map(score_map, parameter, rule=None):
 
 def get_score_map(mahasiswa):
     score_map = {}
-    for skor in Skor.objects.filter(nim=mahasiswa).select_related('kode_tes'):
+    skor_rows = Skor.objects.filter(
+        nim=mahasiswa,
+        dipakai=True,
+    ).select_related('kode_tes')
+    for skor in skor_rows:
         score_map[skor.kode_tes.semester] = skor
     return score_map
 
@@ -294,9 +298,27 @@ def calculate_recommendations(admin, filters):
     if student_ids:
         skor_rows = Skor.objects.filter(
             nim_id__in=student_ids,
+            dipakai=True,
         ).select_related('kode_tes')
         for skor in skor_rows:
             score_map_by_nim[skor.nim_id][skor.kode_tes.semester] = skor
+
+    # Riwayat percobaan tes kelulusan, untuk status tes ulang.
+    # (Impor lokal: percobaan_service bergantung pada modul ini.)
+    from flex.services.percobaan_service import status_tes_ulang
+
+    kode_tes_kelulusan = parameter.get(
+        'kode_tes_kelulusan',
+        'TOEIC_INTERNASIONAL',
+    )
+    batas_lulus = _final_threshold(parameter)
+    percobaan_by_nim = defaultdict(dict)
+    if student_ids:
+        for nim, percobaan, nilai in Skor.objects.filter(
+            nim_id__in=student_ids,
+            kode_tes_id=kode_tes_kelulusan,
+        ).values_list('nim_id', 'percobaan', 'nilai'):
+            percobaan_by_nim[nim][percobaan] = nilai
 
     hasil_rows = []
     hasil_data = []
@@ -309,6 +331,14 @@ def calculate_recommendations(admin, filters):
         rincian = evaluation['rincian']
         if parameter_simulation is not None:
             rincian['simulasi'] = True
+        percobaan_mhs = percobaan_by_nim.get(student.nim, {})
+        rincian['tes_ulang'] = {
+            'percobaan': {
+                str(percobaan): format_decimal(nilai)
+                for percobaan, nilai in sorted(percobaan_mhs.items())
+            },
+            'status': status_tes_ulang(percobaan_mhs, batas_lulus),
+        }
         hasil_rows.append(
             HasilRekomendasi(
                 nim=student,

@@ -36,8 +36,17 @@ def pratinjau(request):
         request.POST.get('kode_tes')
         or request.GET.get('kode_tes')
     )
+    percobaan = (
+        request.POST.get('percobaan')
+        or request.GET.get('percobaan')
+    )
     return json_response(
-        preview_import(uploaded_file, kode_tes, request.flex_admin),
+        preview_import(
+            uploaded_file,
+            kode_tes,
+            request.flex_admin,
+            percobaan=percobaan,
+        ),
     )
 
 

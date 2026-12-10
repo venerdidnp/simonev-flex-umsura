@@ -24,6 +24,14 @@ from flex.models import (
 from flex.services.audit_logger import log_action
 from flex.services.errors import APIError
 from flex.services.nim_service import NIM_PATTERN, NimResolver
+from flex.services.percobaan_service import (
+    alasan_ditolak,
+    aturan_kelulusan,
+    nilai_per_percobaan,
+    parse_percobaan,
+    pastikan_boleh_diulang,
+    refresh_dipakai,
+)
 from flex.services.utils import format_decimal, to_decimal
 
 
@@ -185,7 +193,22 @@ def _new_student(resolver, nim, nama):
     return info, None
 
 
-def _validate_workbook(file_path, jenis_tes):
+def _keterangan(valid, mahasiswa_baru, percobaan, existing):
+    """Catatan untuk baris valid di pratinjau impor."""
+    if not valid:
+        return None
+    if mahasiswa_baru is not None:
+        return (
+            'Mahasiswa baru: '
+            f"{mahasiswa_baru['prodi'].nama}, "
+            f"angkatan {mahasiswa_baru['angkatan']}"
+        )
+    if percobaan > 1 and 1 in existing:
+        return f'Tes ke-2 (tes ke-1: {format_decimal(existing[1])})'
+    return None
+
+
+def _validate_workbook(file_path, jenis_tes, percobaan=1):
     try:
         workbook = load_workbook(
             file_path,
@@ -266,12 +289,9 @@ def _validate_workbook(file_path, jenis_tes):
             for mahasiswa in Mahasiswa.objects.filter(nim__in=valid_nims)
         }
         resolver = NimResolver()
-        existing_scores = set(
-            Skor.objects.filter(
-                nim_id__in=valid_nims,
-                kode_tes=jenis_tes,
-            ).values_list('nim_id', flat=True),
-        )
+        # {nim: {percobaan: nilai}} untuk jenis tes ini.
+        existing_scores = nilai_per_percobaan(valid_nims, jenis_tes)
+        _, batas_lulus = aturan_kelulusan()
 
         rows = []
         valid_rows = []
@@ -288,11 +308,15 @@ def _validate_workbook(file_path, jenis_tes):
             elif not NIM_PATTERN.match(raw_nim):
                 alasan = 'NIM harus 11 digit angka'
             elif raw_nim not in mahasiswa_map:
-                mahasiswa_baru, alasan = _new_student(
-                    resolver,
-                    raw_nim,
-                    raw_nama,
-                )
+                if percobaan > 1:
+                    # Tes ulang butuh tes ke-1, jadi NIM pasti sudah ada.
+                    alasan = alasan_ditolak(percobaan, {}, batas_lulus)
+                else:
+                    mahasiswa_baru, alasan = _new_student(
+                        resolver,
+                        raw_nim,
+                        raw_nama,
+                    )
 
             if alasan is not None:
                 mahasiswa_baru = None
@@ -304,9 +328,11 @@ def _validate_workbook(file_path, jenis_tes):
                 alasan = (
                     'Skor ganda untuk NIM dan jenis tes yang sama'
                 )
-            elif raw_nim in existing_scores:
-                alasan = (
-                    'Skor ganda untuk NIM dan jenis tes yang sama'
+            else:
+                alasan = alasan_ditolak(
+                    percobaan,
+                    existing_scores.get(raw_nim, {}),
+                    batas_lulus,
                 )
 
             display_name = raw_nama
@@ -334,14 +360,11 @@ def _validate_workbook(file_path, jenis_tes):
                 'status': 'VALID' if valid else 'DITOLAK',
                 'alasan': alasan,
                 'mahasiswa_baru': baru,
-                'keterangan': (
-                    (
-                        'Mahasiswa baru: '
-                        f"{mahasiswa_baru['prodi'].nama}, "
-                        f"angkatan {mahasiswa_baru['angkatan']}"
-                    )
-                    if baru
-                    else None
+                'keterangan': _keterangan(
+                    valid,
+                    mahasiswa_baru if baru else None,
+                    percobaan,
+                    existing_scores.get(raw_nim, {}),
                 ),
             }
             rows.append(row_payload)
@@ -397,7 +420,7 @@ def _save_upload(uploaded_file, file_path):
         pass
 
 
-def preview_import(uploaded_file, kode_tes, admin):
+def preview_import(uploaded_file, kode_tes, admin, percobaan=1):
     if uploaded_file is None:
         raise APIError('Berkas Excel wajib diunggah.', 400)
 
@@ -409,16 +432,19 @@ def preview_import(uploaded_file, kode_tes, admin):
         raise APIError('Ukuran berkas maksimal 5 MB.', 400)
 
     jenis_tes = _jenis_tes(kode_tes)
+    percobaan = parse_percobaan(percobaan)
+    pastikan_boleh_diulang(jenis_tes, percobaan)
     token = _token()
     file_path, metadata_path = _paths_for_token(token)
     created_at = time.time()
 
     try:
         _save_upload(uploaded_file, file_path)
-        parsed = _validate_workbook(file_path, jenis_tes)
+        parsed = _validate_workbook(file_path, jenis_tes, percobaan)
         metadata = {
             'token': token,
             'kode_tes': jenis_tes.kode_tes,
+            'percobaan': percobaan,
             'nama_berkas': filename[:255],
             'created_at': created_at,
             'admin_id': admin.pk,
@@ -436,6 +462,7 @@ def preview_import(uploaded_file, kode_tes, admin):
         'token': token,
         'kode_tes': jenis_tes.kode_tes,
         'jenis_tes': jenis_tes.nama,
+        'percobaan': percobaan,
         'nama_berkas': filename,
         'kedaluwarsa_pada': datetime.fromtimestamp(
             created_at + settings.FLEX_IMPORT_TOKEN_TTL,
@@ -479,7 +506,8 @@ def _load_preview(token, admin):
 def confirm_import(token, admin):
     file_path, metadata_path, metadata = _load_preview(token, admin)
     jenis_tes = _jenis_tes(metadata.get('kode_tes'))
-    parsed = _validate_workbook(file_path, jenis_tes)
+    percobaan = parse_percobaan(metadata.get('percobaan'))
+    parsed = _validate_workbook(file_path, jenis_tes, percobaan)
 
     if not parsed['valid_rows']:
         raise APIError(
@@ -503,6 +531,7 @@ def confirm_import(token, admin):
                 id_admin=admin,
                 jumlah_valid=parsed['valid'],
                 jumlah_ditolak=parsed['ditolak'],
+                percobaan=percobaan,
                 status=BatchImpor.Status.AKTIF,
             )
             # Daftarkan dulu mahasiswa baru (NIM belum terdaftar).
@@ -527,17 +556,24 @@ def confirm_import(token, admin):
                         nilai=row['nilai'],
                         id_batch=batch,
                         sumber=Skor.Sumber.IMPOR,
+                        percobaan=percobaan,
+                        dipakai=False,
                     )
                     for row in parsed['valid_rows']
                 ],
                 batch_size=500,
+            )
+            refresh_dipakai(
+                (row['nim'], jenis_tes.kode_tes)
+                for row in parsed['valid_rows']
             )
             log_action(
                 admin,
                 LogAudit.Aksi.IMPOR,
                 (
                     f'Impor batch #{batch.id_batch} '
-                    f'({batch.nama_berkas}) untuk {jenis_tes.nama}: '
+                    f'({batch.nama_berkas}) untuk {jenis_tes.nama}'
+                    f'{" (tes ke-2)" if percobaan > 1 else ""}: '
                     f'{parsed["valid"]} valid, {parsed["ditolak"]} ditolak, '
                     f'{parsed["mahasiswa_baru"]} mahasiswa baru didaftarkan.'
                 ),
@@ -581,6 +617,7 @@ def serialize_batch(batch):
         },
         'jumlah_valid': batch.jumlah_valid,
         'jumlah_ditolak': batch.jumlah_ditolak,
+        'percobaan': batch.percobaan,
         'status': batch.status,
         'jumlah_skor': Skor.objects.filter(id_batch=batch).count(),
     }
@@ -607,7 +644,11 @@ def cancel_batch(batch_id, admin):
         if batch.status != BatchImpor.Status.AKTIF:
             raise APIError('Batch impor sudah dibatalkan.', 400)
 
-        deleted_count, _ = Skor.objects.filter(id_batch=batch).delete()
+        batch_scores = Skor.objects.filter(id_batch=batch)
+        affected = list(batch_scores.values_list('nim_id', 'kode_tes_id'))
+        deleted_count, _ = batch_scores.delete()
+        # Jika tes ke-2 dibatalkan, tes ke-1 kembali dipakai.
+        refresh_dipakai(affected)
         batch.status = BatchImpor.Status.DIBATALKAN
         batch.save(update_fields=['status'])
         log_action(
@@ -626,7 +667,8 @@ def cancel_batch(batch_id, admin):
     }
 
 
-def _validate_manual_score(nim, kode_tes, nilai, exclude_id=None):
+def _validate_manual_score(nim, kode_tes, nilai):
+    """Cek NIM, jenis tes, dan rentang nilai. Kembalikan objek-objeknya."""
     mahasiswa = Mahasiswa.objects.filter(pk=nim).first()
     if mahasiswa is None:
         raise APIError('NIM tidak terdaftar.', 400)
@@ -639,19 +681,11 @@ def _validate_manual_score(nim, kode_tes, nilai, exclude_id=None):
     if not (jenis_tes.nilai_min <= nilai <= jenis_tes.nilai_maks):
         raise APIError('Skor di luar rentang.', 400)
 
-    duplicate = Skor.objects.filter(
-        nim=mahasiswa,
-        kode_tes=jenis_tes,
-    )
-    if exclude_id is not None:
-        duplicate = duplicate.exclude(pk=exclude_id)
-    if duplicate.exists():
-        raise APIError(
-            'Skor ganda untuk NIM dan jenis tes yang sama.',
-            409,
-        )
-
     return mahasiswa, jenis_tes, nilai
+
+
+def _label_percobaan(percobaan):
+    return f' (tes ke-{percobaan})' if percobaan > 1 else ''
 
 
 def serialize_score(skor):
@@ -662,6 +696,8 @@ def serialize_score(skor):
         'kode_tes': skor.kode_tes_id,
         'semester': skor.kode_tes.semester,
         'nilai': format_decimal(skor.nilai),
+        'percobaan': skor.percobaan,
+        'dipakai': skor.dipakai,
         'id_batch': skor.id_batch_id,
         'sumber': skor.sumber,
         'dibuat_pada': skor.dibuat_pada.isoformat(),
@@ -671,27 +707,45 @@ def serialize_score(skor):
 def create_manual_score(admin, data):
     nim = str(data.get('nim') or '').strip()
     kode_tes = str(data.get('kode_tes') or '').strip().upper()
-    nilai = data.get('nilai')
+    percobaan = parse_percobaan(data.get('percobaan'))
 
     mahasiswa, jenis_tes, nilai = _validate_manual_score(
         nim,
         kode_tes,
-        nilai,
+        data.get('nilai'),
     )
-    skor = Skor.objects.create(
-        nim=mahasiswa,
-        kode_tes=jenis_tes,
-        nilai=nilai,
-        sumber=Skor.Sumber.MANUAL,
+    pastikan_boleh_diulang(jenis_tes, percobaan)
+
+    existing = nilai_per_percobaan([mahasiswa.nim], jenis_tes).get(
+        mahasiswa.nim,
+        {},
     )
-    log_action(
-        admin,
-        LogAudit.Aksi.UBAH_SKOR,
-        (
-            f'Menambah skor manual {mahasiswa.nim} '
-            f'{jenis_tes.kode_tes}={format_decimal(nilai)}.'
-        ),
-    )
+    _, batas_lulus = aturan_kelulusan()
+    alasan = alasan_ditolak(percobaan, existing, batas_lulus)
+    if alasan is not None:
+        # 409 = skor percobaan ini sudah ada (frontend akan memperbaruinya).
+        raise APIError(f'{alasan}.', 409 if percobaan in existing else 400)
+
+    with transaction.atomic():
+        skor = Skor.objects.create(
+            nim=mahasiswa,
+            kode_tes=jenis_tes,
+            nilai=nilai,
+            sumber=Skor.Sumber.MANUAL,
+            percobaan=percobaan,
+            dipakai=False,
+        )
+        refresh_dipakai([(mahasiswa.nim, jenis_tes.kode_tes)])
+        skor.refresh_from_db()
+        log_action(
+            admin,
+            LogAudit.Aksi.UBAH_SKOR,
+            (
+                f'Menambah skor manual {mahasiswa.nim} '
+                f'{jenis_tes.kode_tes}{_label_percobaan(percobaan)}'
+                f'={format_decimal(nilai)}.'
+            ),
+        )
     return serialize_score(skor)
 
 
@@ -711,17 +765,37 @@ def update_manual_score(admin, id_skor, data):
         skor.nim_id,
         skor.kode_tes_id,
         data.get('nilai'),
-        exclude_id=skor.pk,
     )
+
+    if skor.percobaan == 1:
+        _, batas_lulus = aturan_kelulusan()
+        ada_tes_ulang = Skor.objects.filter(
+            nim_id=skor.nim_id,
+            kode_tes_id=skor.kode_tes_id,
+            percobaan__gt=1,
+        ).exists()
+        if ada_tes_ulang and nilai >= batas_lulus:
+            raise APIError(
+                (
+                    'Tes ke-1 tidak bisa diubah menjadi lulus karena '
+                    'mahasiswa ini sudah punya nilai tes ke-2.'
+                ),
+                400,
+            )
+
     old_value = format_decimal(skor.nilai)
-    skor.nilai = nilai
-    skor.save(update_fields=['nilai'])
-    log_action(
-        admin,
-        LogAudit.Aksi.UBAH_SKOR,
-        (
-            f'Mengubah skor {skor.nim_id} {skor.kode_tes_id} '
-            f'dari {old_value} menjadi {format_decimal(nilai)}.'
-        ),
-    )
+    with transaction.atomic():
+        skor.nilai = nilai
+        skor.save(update_fields=['nilai'])
+        refresh_dipakai([(skor.nim_id, skor.kode_tes_id)])
+        skor.refresh_from_db()
+        log_action(
+            admin,
+            LogAudit.Aksi.UBAH_SKOR,
+            (
+                f'Mengubah skor {skor.nim_id} {skor.kode_tes_id}'
+                f'{_label_percobaan(skor.percobaan)} '
+                f'dari {old_value} menjadi {format_decimal(nilai)}.'
+            ),
+        )
     return serialize_score(skor)

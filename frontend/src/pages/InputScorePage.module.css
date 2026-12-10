@@ -676,3 +676,56 @@
     align-items: flex-start;
   }
 }
+
+/* Pilihan percobaan tes kelulusan (tes ke-1 / tes ke-2). */
+.attempt {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 220px;
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.attempt legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  color: var(--muted);
+}
+
+.attemptOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.attemptOptions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.attemptOptions label.attemptOn {
+  color: var(--green);
+  border-color: var(--green);
+  background: rgba(46, 125, 50, 0.08);
+}
+
+.attemptOptions input {
+  accent-color: var(--green);
+  margin: 0;
+}

@@ -14,7 +14,17 @@ from flex.models import (
     Prodi,
     Skor,
 )
+from flex.services.capaian_service import (
+    JUMLAH_KANDIDAT,
+    CapaianContext,
+    target_persen,
+)
 from flex.services.errors import APIError
+from flex.services.percobaan_service import (
+    MAKS_PERCOBAAN,
+    aturan_kelulusan,
+    status_tes_ulang,
+)
 from flex.services.rekomendasi_service import (
     evaluate_student,
     get_active_rule,
@@ -100,6 +110,7 @@ def _student(mahasiswa):
 
 def _class_average(mahasiswa):
     aggregate = Skor.objects.filter(
+        dipakai=True,
         nim__kode_prodi_id=mahasiswa.kode_prodi_id,
         nim__angkatan=mahasiswa.angkatan,
         kode_tes__semester__in=[2, 3],
@@ -131,10 +142,36 @@ def get_profile(nim):
 
     jenis_tes_list = list(_jenis_tes_queryset())
     skor_map = {}
-    for skor in Skor.objects.filter(nim=mahasiswa).select_related('kode_tes'):
-        skor_map[skor.kode_tes.semester] = skor
+    # Semua percobaan per semester, untuk riwayat tes ulang.
+    percobaan_map = {}
+    skor_rows = Skor.objects.filter(nim=mahasiswa).select_related(
+        'kode_tes',
+    ).order_by('kode_tes__semester', 'percobaan')
+    for skor in skor_rows:
+        semester = skor.kode_tes.semester
+        percobaan_map.setdefault(semester, []).append(skor)
+        if skor.dipakai:
+            skor_map[semester] = skor
 
     rows, by_code = _serialize_skor_map(skor_map, jenis_tes_list)
+    for row in rows:
+        row['percobaan'] = [
+            {
+                'percobaan': skor.percobaan,
+                'nilai': format_decimal(skor.nilai),
+                'id_skor': skor.id_skor,
+                'dipakai': skor.dipakai,
+            }
+            for skor in percobaan_map.get(row['semester'], [])
+        ]
+
+    kode_tes_kelulusan, batas_lulus = aturan_kelulusan()
+    nilai_kelulusan = {
+        skor.percobaan: skor.nilai
+        for semester_rows in percobaan_map.values()
+        for skor in semester_rows
+        if skor.kode_tes_id == kode_tes_kelulusan
+    }
     semester_values = {
         semester: format_decimal(skor_map[semester].nilai)
         if semester in skor_map
@@ -189,6 +226,11 @@ def get_profile(nim):
         'kategori': evaluation['kategori'],
         'status_rekomendasi': evaluation['status'],
         'rincian_rekomendasi': evaluation['rincian'],
+        'tes_ulang': {
+            'kode_tes': kode_tes_kelulusan,
+            'batas_lulus': format_decimal(batas_lulus),
+            'status': status_tes_ulang(nilai_kelulusan, batas_lulus),
+        },
         'titik_tren': [
             {
                 'semester': row['semester'],
@@ -216,6 +258,7 @@ def get_trend(nim):
 def _aggregate_scores(students_queryset, jenis_tes=None):
     skor_queryset = Skor.objects.filter(
         nim_id__in=students_queryset.values('nim'),
+        dipakai=True,
     )
     if jenis_tes is not None:
         skor_queryset = skor_queryset.filter(kode_tes=jenis_tes)
@@ -394,11 +437,37 @@ def _category_distribution(students_queryset):
     ]
 
 
+JALUR = ('non_fai', 'fai')
+
+
+def _fakultas_fai():
+    return tuple(getattr(settings, 'FLEX_FAKULTAS_FAI', ()))
+
+
+def _filter_jalur(queryset, jalur):
+    """Non-FAI (TOEIC) atau FAI (TOAFL), berdasarkan fakultas."""
+    if jalur == 'fai':
+        return queryset.filter(kode_prodi__kode_fakultas_id__in=_fakultas_fai())
+    return queryset.exclude(kode_prodi__kode_fakultas_id__in=_fakultas_fai())
+
+
+def _parse_jalur(value):
+    jalur = (value or 'non_fai').strip().lower()
+    if jalur not in JALUR:
+        raise APIError('Jalur harus non_fai atau fai.', 400)
+    return jalur
+
+
+def _nims(queryset):
+    return list(queryset.values_list('nim', flat=True))
+
+
 def get_dashboard(filters):
     tingkat = (filters.get('tingkat') or 'universitas').lower()
     kode = (filters.get('kode') or '').strip() or None
     angkatan = _parse_angkatan(filters.get('angkatan'))
     selected_jenis = _parse_jenis_tes(filters.get('kode_tes'))
+    jalur = _parse_jalur(filters.get('jalur'))
 
     if tingkat not in {'universitas', 'fakultas', 'prodi'}:
         raise APIError(
@@ -411,12 +480,27 @@ def get_dashboard(filters):
         kode,
         angkatan,
     )
+    students_queryset = _filter_jalur(students_queryset, jalur)
+    # Lingkup yang sama tanpa filter angkatan, untuk perkembangan tahunan.
+    all_years_queryset, _ = _scope_queryset(tingkat, kode, None)
+    all_years_queryset = _filter_jalur(all_years_queryset, jalur)
+
     summary_stats = _aggregate_scores(students_queryset, selected_jenis)
     groups = _groups_for_scope(
         tingkat,
         scope_object,
         students_queryset,
     )
+    if tingkat == 'universitas':
+        fai = set(_fakultas_fai())
+        groups = [
+            group
+            for group in groups
+            if (group[0] in fai) == (jalur == 'fai')
+        ]
+
+    capaian = CapaianContext(all_years_queryset)
+    scope_nims = _nims(students_queryset)
 
     return {
         'filter': {
@@ -424,7 +508,25 @@ def get_dashboard(filters):
             'kode': kode,
             'angkatan': angkatan,
             'kode_tes': selected_jenis.kode_tes if selected_jenis else None,
+            'jalur': jalur,
         },
+        'kelulusan': {
+            'kode_tes': capaian.kode_tes,
+            'nama_tes': (
+                capaian.jenis_kelulusan.nama
+                if capaian.jenis_kelulusan is not None
+                else capaian.kode_tes
+            ),
+            'batas_lulus': format_decimal(capaian.batas_lulus),
+            'target_persen': target_persen(),
+            'peningkatan': capaian.peningkatan_info(),
+        },
+        'capaian': capaian.stats(scope_nims),
+        'tahunan': capaian.tahunan(_nims(all_years_queryset)),
+        'kandidat_teratas': capaian.kandidat_teratas(
+            scope_nims,
+            JUMLAH_KANDIDAT[tingkat],
+        ),
         'ringkasan': {
             'jumlah_mahasiswa': students_queryset.count(),
             'jumlah_skor': summary_stats['n'],
@@ -437,7 +539,15 @@ def get_dashboard(filters):
             'kategori': _category_distribution(students_queryset),
         },
         'kelompok': [
-            _group_stats(kode_group, nama, group_queryset, selected_jenis)
+            {
+                **_group_stats(
+                    kode_group,
+                    nama,
+                    group_queryset,
+                    selected_jenis,
+                ),
+                'capaian': capaian.stats(_nims(group_queryset)),
+            }
             for kode_group, nama, group_queryset in groups
         ],
     }
@@ -518,6 +628,7 @@ def _angkatan_options():
 
 
 def get_references():
+    kode_tes_kelulusan, batas_lulus = aturan_kelulusan()
     return {
         'fakultas': [
             {
@@ -542,9 +653,15 @@ def get_references():
                 'nama': jenis_tes.nama,
                 'nilai_min': format_decimal(jenis_tes.nilai_min),
                 'nilai_maks': format_decimal(jenis_tes.nilai_maks),
+                'bisa_diulang': jenis_tes.kode_tes == kode_tes_kelulusan,
             }
             for jenis_tes in _jenis_tes_queryset()
         ],
+        'tes_ulang': {
+            'kode_tes': kode_tes_kelulusan,
+            'batas_lulus': format_decimal(batas_lulus),
+            'maks_percobaan': MAKS_PERCOBAAN,
+        },
         'status_rekomendasi': [
             {
                 'nilai': status,

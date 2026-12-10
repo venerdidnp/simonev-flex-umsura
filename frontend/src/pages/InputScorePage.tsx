@@ -27,10 +27,56 @@ function formatDateTime(value: string): string {
   })
 }
 
+function attemptLabel(percobaan: number | undefined): string {
+  return percobaan && percobaan > 1 ? ` (Tes ke-${percobaan})` : ''
+}
+
+/** Pilihan tes ke-1 / tes ke-2 untuk tes kelulusan (S5). */
+function AttemptPicker({
+  name,
+  value,
+  batasLulus,
+  onChange,
+}: {
+  name: string
+  value: number
+  batasLulus: string
+  onChange: (value: number) => void
+}) {
+  return (
+    <fieldset className={styles.attempt}>
+      <legend>Percobaan</legend>
+      <div className={styles.attemptOptions}>
+        {[1, 2].map((item) => (
+          <label
+            key={item}
+            className={value === item ? styles.attemptOn : ''}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={item}
+              checked={value === item}
+              onChange={() => onChange(item)}
+            />
+            {item === 1 ? 'Tes ke-1' : 'Tes ke-2 (ulang)'}
+          </label>
+        ))}
+      </div>
+      <span className={styles.cap}>
+        {value === 2
+          ? `Hanya untuk mahasiswa dengan tes ke-1 di bawah ${batasLulus}. Kesempatan terakhir; nilai tertinggi yang dipakai.`
+          : `Tes ke-1 di bawah ${batasLulus} boleh diulang satu kali.`}
+      </span>
+    </fieldset>
+  )
+}
+
 function InputScorePage() {
   const [activeTab, setActiveTab] = useState<TabKey>('excel')
   const [references, setReferences] = useState<ReferenceData | null>(null)
   const [kodeTes, setKodeTes] = useState('')
+  const [percobaan, setPercobaan] = useState(1)
   const [fileName, setFileName] = useState<string | null>(null)
   const [preview, setPreview] = useState<ImportPreview | null>(null)
   const [isDragOver, setIsDragOver] = useState(false)
@@ -47,6 +93,7 @@ function InputScorePage() {
   )
   const [manualNim, setManualNim] = useState('')
   const [manualKodeTes, setManualKodeTes] = useState('')
+  const [manualPercobaan, setManualPercobaan] = useState(1)
   const [manualNilai, setManualNilai] = useState('')
   const [isManualSaving, setIsManualSaving] = useState(false)
 
@@ -88,6 +135,8 @@ function InputScorePage() {
 
   const selectedJenis =
     references?.jenis_tes.find((item) => item.kode_tes === kodeTes) ?? null
+  const batasLulus = references?.tes_ulang.batas_lulus ?? ''
+  const importPercobaan = selectedJenis?.bisa_diulang ? percobaan : 1
   const badCount = preview?.baris.filter((row) => !row.valid).length ?? 0
   const validCount = preview?.baris.filter((row) => row.valid).length ?? 0
   const newStudentCount =
@@ -118,7 +167,7 @@ function InputScorePage() {
     setIsUploading(true)
 
     try {
-      const response = await api.previewImport(file, kodeTes)
+      const response = await api.previewImport(file, kodeTes, importPercobaan)
       setPreview(response)
       setFileName(response.nama_berkas)
     } catch (uploadError: unknown) {
@@ -157,6 +206,7 @@ function InputScorePage() {
 
   const handleKodeTesChange = (value: string) => {
     setKodeTes(value)
+    setPercobaan(1)
     setPreview(null)
     setFileName(null)
     setNotice('')
@@ -260,9 +310,14 @@ function InputScorePage() {
         nim,
         kode_tes: manualKodeTes,
         nilai,
+        percobaan: manualAttempt,
       })
       setNotice(
-        `Skor ${response.kode_tes} untuk ${response.nim} berhasil disimpan.`,
+        `Skor ${response.kode_tes}${attemptLabel(response.percobaan)} untuk ${response.nim} berhasil disimpan.${
+          response.percobaan > 1 && !response.dipakai
+            ? ' Nilai tes ke-1 lebih tinggi, jadi tetap nilai tes ke-1 yang dipakai.'
+            : ''
+        }`,
       )
       setManualNim('')
       setManualNilai('')
@@ -270,17 +325,17 @@ function InputScorePage() {
       if (saveError instanceof ApiError && saveError.status === 409) {
         try {
           const profile = await api.getStudent(nim)
-          const existing = profile.semester.find(
-            (score) => score.kode_tes === manualKodeTes,
-          )
+          const existing = profile.semester
+            .find((score) => score.kode_tes === manualKodeTes)
+            ?.percobaan?.find((item) => item.percobaan === manualAttempt)
 
-          if (existing?.id_skor === null || existing?.id_skor === undefined) {
+          if (existing === undefined) {
             throw saveError
           }
 
           const updated = await api.updateScore(existing.id_skor, { nilai })
           setNotice(
-            `Skor ${updated.kode_tes} untuk ${updated.nim} sudah ada dan berhasil diperbarui.`,
+            `Skor ${updated.kode_tes}${attemptLabel(updated.percobaan)} untuk ${updated.nim} sudah ada dan berhasil diperbarui.`,
           )
           setManualNim('')
           setManualNilai('')
@@ -322,6 +377,7 @@ function InputScorePage() {
     references?.jenis_tes.find(
       (item) => item.kode_tes === manualKodeTes,
     ) ?? null
+  const manualAttempt = manualJenis?.bisa_diulang ? manualPercobaan : 1
 
   return (
     <AppLayout
@@ -417,6 +473,18 @@ function InputScorePage() {
                   ? `Rentang nilai ${selectedJenis.nilai_min}–${selectedJenis.nilai_maks}`
                   : 'Jenis tes menentukan validasi nilai.'}
               </span>
+              {selectedJenis?.bisa_diulang && (
+                <AttemptPicker
+                  name="import-percobaan"
+                  value={percobaan}
+                  batasLulus={batasLulus}
+                  onChange={(value) => {
+                    setPercobaan(value)
+                    setPreview(null)
+                    setFileName(null)
+                  }}
+                />
+              )}
             </div>
 
             <label
@@ -496,6 +564,7 @@ function InputScorePage() {
                     </span>
                     <span className={styles.chip}>
                       {preview.jenis_tes}
+                      {attemptLabel(preview.percobaan)}
                     </span>
                   </div>
                   <div className={styles.r}>
@@ -651,7 +720,10 @@ function InputScorePage() {
               <select
                 id="manual-jenis-tes"
                 value={manualKodeTes}
-                onChange={(event) => setManualKodeTes(event.target.value)}
+                onChange={(event) => {
+                  setManualKodeTes(event.target.value)
+                  setManualPercobaan(1)
+                }}
               >
                 <option value="">Pilih jenis tes</option>
                 {references?.jenis_tes.map((jenis) => (
@@ -678,6 +750,14 @@ function InputScorePage() {
                 onChange={(event) => setManualNilai(event.target.value)}
               />
             </div>
+            {manualJenis?.bisa_diulang && (
+              <AttemptPicker
+                name="manual-percobaan"
+                value={manualPercobaan}
+                batasLulus={batasLulus}
+                onChange={setManualPercobaan}
+              />
+            )}
             <div className={styles.formActions}>
               <button
                 type="submit"
@@ -755,7 +835,10 @@ function InputScorePage() {
                       <td>#{batch.id_batch}</td>
                       <td>{formatDateTime(batch.waktu)}</td>
                       <td>{batch.nama_berkas}</td>
-                      <td>{testName(batch.kode_tes)}</td>
+                      <td>
+                        {testName(batch.kode_tes)}
+                        {attemptLabel(batch.percobaan)}
+                      </td>
                       <td className={styles.n}>{batch.jumlah_valid}</td>
                       <td className={styles.n}>{batch.jumlah_ditolak}</td>
                       <td>

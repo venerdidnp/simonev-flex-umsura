@@ -25,3 +25,4 @@ class Migration(migrations.Migration):
             constraint=models.UniqueConstraint(fields=('kode_fakultas', 'kode_nim'), name='unique_prodi_kode_nim_per_fakultas'),
         ),
     ]
+

@@ -23,7 +23,12 @@ export type JenisTes = {
   nama: string
   nilai_min: string
   nilai_maks: string
+  /** True untuk tes kelulusan (S5) yang boleh diulang satu kali. */
+  bisa_diulang?: boolean
 }
+
+/** Status tes ulang tes kelulusan untuk satu mahasiswa. */
+export type TesUlangStatus = 'PERLU_TES_ULANG' | 'PENDAMPINGAN' | null
 
 export type ReferenceData = {
   fakultas: {
@@ -37,6 +42,11 @@ export type ReferenceData = {
   }[]
   angkatan: number[]
   jenis_tes: JenisTes[]
+  tes_ulang: {
+    kode_tes: string
+    batas_lulus: string
+    maks_percobaan: number
+  }
   status_rekomendasi: {
     nilai: string
     label: string
@@ -70,12 +80,79 @@ export type GroupStats = {
   per_semester: SemesterStats[]
 }
 
+/** Statistik kelulusan tes kelulusan (S5) untuk sekelompok mahasiswa. */
+export type CapaianStats = {
+  jumlah_mahasiswa: number
+  /** Mahasiswa yang sudah punya nilai S5. */
+  n_tes: number
+  lulus: number
+  persen_lulus: string | null
+  tercapai: boolean
+  rata_rata: string | null
+  perlu_tes_ulang: number
+  pendampingan: number
+  kategori: {
+    kategori: string
+    jumlah: number
+  }[]
+  peningkatan: {
+    n: number
+    rata_rata: string | null
+  }
+}
+
+export type DashboardGroup = GroupStats & {
+  capaian: CapaianStats
+}
+
+export type TopCandidate = {
+  peringkat: number
+  nim: string
+  nama: string
+  angkatan: number
+  prodi: {
+    kode_prodi: string
+    nama: string
+  }
+  fakultas: {
+    kode_fakultas: string
+    nama: string
+  }
+  nilai: string
+  kategori: string | null
+  status: string
+}
+
+export type Jalur = 'non_fai' | 'fai'
+
 export type DashboardData = {
   filter: {
     tingkat: string
     kode: string | null
     angkatan: number | null
     kode_tes: string | null
+    jalur: Jalur
+  }
+  kelulusan: {
+    kode_tes: string
+    nama_tes: string
+    batas_lulus: string
+    target_persen: number
+    peningkatan: {
+      dari_semester: number
+      dari_label: string
+      dari_nama: string
+      ke_semester: number
+      ke_label: string
+      ke_nama: string
+    } | null
+  }
+  capaian: CapaianStats
+  tahunan: (CapaianStats & { angkatan: number })[]
+  kandidat_teratas: {
+    jumlah_maks: number
+    total: number
+    hasil: TopCandidate[]
   }
   ringkasan: {
     jumlah_mahasiswa: number
@@ -88,7 +165,7 @@ export type DashboardData = {
       jumlah: number
     }[]
   }
-  kelompok: GroupStats[]
+  kelompok: DashboardGroup[]
 }
 
 export type ComparisonData = {
@@ -145,6 +222,13 @@ export type StudentScore = {
   nilai: string | null
   id_skor: number | null
   tersedia: boolean
+  /** Semua percobaan (tes ke-1, tes ke-2) untuk semester ini. */
+  percobaan?: {
+    percobaan: number
+    nilai: string
+    id_skor: number
+    dipakai: boolean
+  }[]
 }
 
 export type TrendPoint = {
@@ -165,6 +249,10 @@ export type RecommendationDetail = {
   nilai_akhir: string | null
   aturan_versi?: number
   simulasi?: boolean
+  tes_ulang?: {
+    percobaan: Record<string, string>
+    status: TesUlangStatus
+  }
 }
 
 export type ProfileData = {
@@ -186,6 +274,11 @@ export type ProfileData = {
   kategori: string | null
   status_rekomendasi: string
   rincian_rekomendasi: RecommendationDetail
+  tes_ulang: {
+    kode_tes: string
+    batas_lulus: string
+    status: TesUlangStatus
+  }
   titik_tren: TrendPoint[]
 }
 
@@ -234,6 +327,7 @@ export type ImportPreview = {
   token: string
   kode_tes: string
   jenis_tes: string
+  percobaan: number
   nama_berkas: string
   kedaluwarsa_pada: string
   ringkasan: {
@@ -259,6 +353,7 @@ export type ImportBatch = {
   }
   jumlah_valid: number
   jumlah_ditolak: number
+  percobaan: number
   status: string
   jumlah_skor: number
 }
@@ -275,6 +370,8 @@ export type ManualScore = {
   kode_tes: string
   semester: number
   nilai: string
+  percobaan: number
+  dipakai: boolean
   id_batch: number | null
   sumber: string
   dibuat_pada: string
@@ -564,6 +661,7 @@ export const api = {
     kode?: string
     angkatan?: string | number
     kode_tes?: string
+    jalur?: Jalur
   }) {
     return request<DashboardData>(withQuery('/dashboard', params))
   },
@@ -618,10 +716,11 @@ export const api = {
     return request<AuditResponse>(withQuery('/audit', params))
   },
 
-  previewImport(file: File, kodeTes: string) {
+  previewImport(file: File, kodeTes: string, percobaan = 1) {
     const formData = new FormData()
     formData.append('file', file)
     formData.append('kode_tes', kodeTes)
+    formData.append('percobaan', String(percobaan))
     return request<ImportPreview>('/impor/pratinjau', {
       method: 'POST',
       body: formData,
@@ -664,6 +763,7 @@ export const api = {
     nim: string
     kode_tes: string
     nilai: string | number
+    percobaan?: number
   }) {
     return request<ManualScore>('/skor', {
       method: 'POST',

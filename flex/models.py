@@ -94,6 +94,8 @@ class BatchImpor(models.Model):
     id_admin = models.ForeignKey(Admin, on_delete=models.PROTECT)
     jumlah_valid = models.IntegerField()
     jumlah_ditolak = models.IntegerField()
+    # 1 = tes pertama, 2 = tes ulang (hanya untuk tes kelulusan S5).
+    percobaan = models.PositiveSmallIntegerField(default=1)
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
@@ -124,13 +126,20 @@ class Skor(models.Model):
     )
     sumber = models.CharField(max_length=10, choices=Sumber.choices)
     dibuat_pada = models.DateTimeField(auto_now_add=True)
+    # Tes kelulusan (S5) boleh diulang satu kali jika tes ke-1 di bawah
+    # batas lulus. Nilai tes ke-1 tetap disimpan.
+    percobaan = models.PositiveSmallIntegerField(default=1)
+    # True untuk satu skor per (nim, kode_tes): nilai tertinggi dari semua
+    # percobaan. Semua perhitungan memakai skor dengan dipakai=True.
+    # Dijaga oleh flex.services.percobaan_service.refresh_dipakai().
+    dipakai = models.BooleanField(default=True)
 
     class Meta:
         verbose_name_plural = 'Skor'
         constraints = [
             models.UniqueConstraint(
-                fields=('nim', 'kode_tes'),
-                name='unique_skor_nim_kode_tes',
+                fields=('nim', 'kode_tes', 'percobaan'),
+                name='unique_skor_nim_kode_tes_percobaan',
             ),
         ]
 

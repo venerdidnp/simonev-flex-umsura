@@ -324,6 +324,20 @@ function SearchPage() {
               <span className={styles.sb}>
                 {profile.kategori ?? 'Belum Lengkap'}
               </span>
+              {profile.tes_ulang.status && (
+                <span
+                  className={`${styles.retest} ${
+                    profile.tes_ulang.status === 'PENDAMPINGAN'
+                      ? styles.retestPusba
+                      : ''
+                  }`}
+                  title={`Batas lulus ${profile.tes_ulang.batas_lulus}`}
+                >
+                  {profile.tes_ulang.status === 'PENDAMPINGAN'
+                    ? 'Pendampingan Pusba'
+                    : 'Perlu Tes Ulang'}
+                </span>
+              )}
               <button
                 type="button"
                 className={styles.dl}
@@ -404,6 +418,18 @@ function SearchPage() {
                           {maxForSemester(
                             references?.jenis_tes,
                             score.semester,
+                          )}
+                          {(score.percobaan?.length ?? 0) > 1 && (
+                            <span className={styles.attempts}>
+                              {score.percobaan
+                                ?.map(
+                                  (item) =>
+                                    `Tes ke-${item.percobaan}: ${formatScore(item.nilai)}${
+                                      item.dipakai ? ' (dipakai)' : ''
+                                    }`,
+                                )
+                                .join(' • ')}
+                            </span>
                           )}
                         </td>
                       </tr>

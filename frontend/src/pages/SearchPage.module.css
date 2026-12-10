@@ -467,3 +467,30 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Status tes ulang tes kelulusan. */
+.retest {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #8a5300;
+  background: #fff4e0;
+  border: 1px solid #f3d29a;
+}
+
+.retestPusba {
+  color: #b3261e;
+  background: #fdecea;
+  border-color: #f5c2bd;
+}
+
+.attempts {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}

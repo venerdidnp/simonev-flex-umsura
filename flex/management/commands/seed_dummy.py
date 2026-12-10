@@ -19,8 +19,14 @@ from flex.models import (
 )
 
 FACULTIES = [
+    ('FK', 'Fakultas Kedokteran'),
+    ('FKG', 'Fakultas Kedokteran Gigi'),
+    ('FPKS', 'Fakultas Pendidikan Komunikasi dan Sains'),
+    ('FSIP', 'Fakultas Studi Islam dan Peradaban'),
     ('FT', 'Fakultas Teknik'),
     ('FEB', 'Fakultas Ekonomi dan Bisnis'),
+    ('FH', 'Fakultas Hukum'),
+    ('FPSI', 'Fakultas Psikologi'),
     ('FIK', 'Fakultas Ilmu Kesehatan'),
 ]
 
@@ -112,7 +118,6 @@ class Command(BaseCommand):
         return any(
             model.objects.exists()
             for model in (
-                Fakultas,
                 Prodi,
                 Mahasiswa,
                 JenisTes,
@@ -139,10 +144,11 @@ class Command(BaseCommand):
 
     def _seed_data(self):
         fakultas_by_code = {}
+        # Fakultas juga dibuat oleh migration 0002_fakultas_umsura.
         for code, name in FACULTIES:
-            fakultas_by_code[code] = Fakultas.objects.create(
+            fakultas_by_code[code], _ = Fakultas.objects.update_or_create(
                 kode_fakultas=code,
-                nama=name,
+                defaults={'nama': name},
             )
 
         prodi_by_code = {}

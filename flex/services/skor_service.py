@@ -207,14 +207,6 @@ def get_profile(nim):
         else None
     )
 
-    s1 = skor_map.get(1)
-    s5 = skor_map.get(5)
-    peningkatan = (
-        format_decimal(s5.nilai - s1.nilai)
-        if s1 is not None and s5 is not None
-        else None
-    )
-
     # Peningkatan dari tes paling awal yang skalanya sama dengan tes
     # kelulusan (selama Mapping 0-100: S4 -> S5).
     jenis_akhir = next(
@@ -271,7 +263,6 @@ def get_profile(nim):
         's5': semester_values.get(5),
         'rata_rata_s2_s3': rata_rata_s2_s3,
         'rata_rata_kelas_s2_s3': _class_average(mahasiswa),
-        'peningkatan_s5_s1': peningkatan,
         'peningkatan': peningkatan_info,
         'kategori': evaluation['kategori'],
         'status_rekomendasi': evaluation['status'],
@@ -299,7 +290,7 @@ def get_trend(nim):
         'mahasiswa': profile['mahasiswa'],
         'titik_tren': profile['titik_tren'],
         'rata_rata_s2_s3': profile['rata_rata_s2_s3'],
-        'peningkatan_s5_s1': profile['peningkatan_s5_s1'],
+        'peningkatan': profile['peningkatan'],
         'kategori': profile['kategori'],
         'status_rekomendasi': profile['status_rekomendasi'],
     }

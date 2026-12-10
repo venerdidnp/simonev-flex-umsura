@@ -573,15 +573,8 @@ export type ProfileData = {
     n: number
     rata_rata: string | null
   }
-  peningkatan_s5_s1: string | null
   /** Peningkatan dari tes awal berskala sama dengan tes kelulusan. */
-  peningkatan: {
-    dari_label: string
-    dari_nama: string
-    ke_label: string
-    ke_nama: string
-    nilai: string | null
-  } | null
+  peningkatan: Peningkatan | null
   kategori: string | null
   status_rekomendasi: string
   rincian_rekomendasi: RecommendationDetail
@@ -593,11 +586,19 @@ export type ProfileData = {
   titik_tren: TrendPoint[]
 }
 
+export type Peningkatan = {
+  dari_label: string
+  dari_nama: string
+  ke_label: string
+  ke_nama: string
+  nilai: string | null
+}
+
 export type TrendData = {
   mahasiswa: StudentInfo
   titik_tren: TrendPoint[]
   rata_rata_s2_s3: string | null
-  peningkatan_s5_s1: string | null
+  peningkatan: Peningkatan | null
   kategori: string | null
   status_rekomendasi: string
 }

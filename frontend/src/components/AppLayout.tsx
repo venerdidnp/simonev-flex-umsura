@@ -11,6 +11,7 @@ export type NavKey =
   | 'dashboard'
   | 'search'
   | 'input'
+  | 'dosen'
   | 'candidates'
   | 'audit'
   | 'rules'
@@ -33,6 +34,12 @@ const navItems: {
     icon: 'upload_file',
     label: 'Input & Impor Skor',
     to: '/input-skor',
+  },
+  {
+    key: 'dosen',
+    icon: 'badge',
+    label: 'Data TOEFL Dosen',
+    to: '/dosen',
   },
   {
     key: 'candidates',

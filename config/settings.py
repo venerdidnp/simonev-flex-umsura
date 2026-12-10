@@ -177,6 +177,11 @@ FLEX_ANGKATAN_AWAL = 2025
 
 # Target persentase kelulusan tes kelulusan (S5) per angkatan.
 FLEX_TARGET_KELULUSAN_PERSEN = 90
+# TOEFL dosen: skor final minimal dan target persentase dosen yang
+# mencapainya pada tahun target.
+FLEX_DOSEN_BATAS_LULUS = 450
+FLEX_DOSEN_TARGET_PERSEN = 50
+FLEX_DOSEN_TARGET_TAHUN = 2029
 
 # Blok tanda tangan di halaman terakhir setiap ekspor PDF.
 FLEX_PDF_TTD_KOTA = 'Surabaya'

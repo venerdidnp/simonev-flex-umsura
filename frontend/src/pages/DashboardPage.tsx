@@ -5,6 +5,8 @@ import chevronRightIcon from '../assets/icons/chevron-right.svg'
 import dashboardIcon from '../assets/icons/dashboard.svg'
 import printIcon from '../assets/icons/print.svg'
 import AppLayout from '../components/AppLayout'
+import DosenDashboard from '../components/DosenDashboard'
+import type { DosenScope } from '../components/DosenDashboard'
 import ScoreTrendChart from '../components/ScoreTrendChart'
 import { api, getErrorMessage } from '../services/api'
 import type {
@@ -12,6 +14,7 @@ import type {
   DashboardData,
   DashboardGroup,
   Jalur,
+  Peserta,
   ReferenceData,
   SemesterStats,
 } from '../services/api'
@@ -106,6 +109,8 @@ function byS5Average(first: DashboardGroup, second: DashboardGroup): number {
 }
 
 function DashboardPage() {
+  const [peserta, setPeserta] = useState<Peserta>('MAHASISWA')
+  const [dosenScope, setDosenScope] = useState<DosenScope>(null)
   const [trail, setTrail] = useState<Scope[]>([initialScope])
   const [jalur, setJalur] = useState<Jalur>('NON_FAI')
   const [angkatan, setAngkatan] = useState('')
@@ -134,6 +139,7 @@ function DashboardPage() {
   }, [])
 
   useEffect(() => {
+    if (peserta !== 'MAHASISWA') return
     let active = true
 
     api
@@ -159,7 +165,7 @@ function DashboardPage() {
     return () => {
       active = false
     }
-  }, [angkatan, current.kode, current.level, jalur])
+  }, [angkatan, current.kode, current.level, jalur, peserta])
 
   const beginLoading = () => {
     setIsLoading(true)
@@ -183,6 +189,13 @@ function DashboardPage() {
     ])
   }
 
+  const handlePesertaChange = (value: Peserta) => {
+    if (value === peserta) return
+    setExportError('')
+    if (value === 'MAHASISWA') beginLoading()
+    setPeserta(value)
+  }
+
   const handleJalurChange = (value: Jalur) => {
     if (value === jalur) return
     beginLoading()
@@ -199,6 +212,20 @@ function DashboardPage() {
   const handleExport = async () => {
     setIsExporting(true)
     setExportError('')
+
+    if (peserta === 'DOSEN') {
+      try {
+        await api.downloadPdf(
+          'dosen',
+          dosenScope ? { kode_fakultas: dosenScope.kode } : {},
+        )
+      } catch (exportFailure: unknown) {
+        setExportError(getErrorMessage(exportFailure))
+      } finally {
+        setIsExporting(false)
+      }
+      return
+    }
 
     const filters: Record<string, string | number> = { jalur }
     if (current.level === 'fakultas' && current.kode) {
@@ -274,17 +301,22 @@ function DashboardPage() {
       actions={
         <>
           <div className={styles.seg} role="group" aria-label="Jenis peserta">
-            <button type="button" className={styles.on} aria-pressed="true">
-              Mahasiswa
-            </button>
-            <button
-              type="button"
-              disabled
-              aria-pressed="false"
-              title="Segera hadir (tahap berikutnya)"
-            >
-              Dosen
-            </button>
+            {(
+              [
+                ['MAHASISWA', 'Mahasiswa'],
+                ['DOSEN', 'Dosen'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className={peserta === value ? styles.on : ''}
+                aria-pressed={peserta === value}
+                onClick={() => handlePesertaChange(value)}
+              >
+                {label}
+              </button>
+            ))}
             <button
               type="button"
               disabled
@@ -294,6 +326,8 @@ function DashboardPage() {
               Tendik
             </button>
           </div>
+          {peserta === 'MAHASISWA' && (
+          <>
           <div className={styles.seg} role="group" aria-label="Jalur fakultas">
             <button
               type="button"
@@ -332,6 +366,8 @@ function DashboardPage() {
               aria-hidden="true"
             />
           </div>
+          </>
+          )}
           <button
             type="button"
             className={styles.pillbtn}
@@ -344,6 +380,15 @@ function DashboardPage() {
         </>
       }
     >
+      {exportError && peserta === 'DOSEN' && (
+        <p className={styles.state} role="alert">
+          {exportError}
+        </p>
+      )}
+      {peserta === 'DOSEN' ? (
+        <DosenDashboard scope={dosenScope} onScopeChange={setDosenScope} />
+      ) : (
+      <>
       <section className={`${styles.card} ${styles.hero}`}>
         <div className={styles.hd}>
           <div>
@@ -778,6 +823,8 @@ function DashboardPage() {
           )}
         </div>
       </section>
+      </>
+      )}
     </AppLayout>
   )
 }

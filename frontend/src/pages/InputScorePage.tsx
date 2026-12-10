@@ -393,9 +393,6 @@ function InputScorePage() {
     }
   }
 
-  const testName = (kode: string): string =>
-    references?.jenis_tes.find((item) => item.kode_tes === kode)?.nama ?? kode
-
   const manualJenis =
     references?.jenis_tes.find(
       (item) => item.kode_tes === manualKodeTes,
@@ -851,7 +848,7 @@ function InputScorePage() {
                       <td>{formatDateTime(batch.waktu)}</td>
                       <td>{batch.nama_berkas}</td>
                       <td>
-                        {testName(batch.kode_tes)}
+                        {batch.jenis_tes}
                         {attemptLabel(batch.percobaan)}
                       </td>
                       <td className={styles.n}>{batch.jumlah_valid}</td>

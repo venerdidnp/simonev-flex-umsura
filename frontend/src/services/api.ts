@@ -43,6 +43,149 @@ export const TUJUAN_JALUR: Record<Jalur, string> = {
   FAI: 'KELULUSAN_FLEX_FAI',
 }
 
+/** Jenis peserta Program FLEX yang punya data skor sendiri. */
+export type Peserta = 'MAHASISWA' | 'DOSEN'
+
+export type KomponenToefl = 'listening' | 'structure' | 'reading'
+
+/** Aturan dan skala TOEFL ITP dosen. */
+export type DosenReferensi = {
+  batas_lulus: number
+  target_persen: number
+  target_tahun: number
+  komponen: {
+    kode: KomponenToefl
+    nama: string
+    nilai_min: number
+    nilai_maks: number
+  }[]
+  skor_final: {
+    nilai_min: number
+    nilai_maks: number
+  }
+  tahun_min: number
+  tahun_maks: number
+}
+
+export type SkorToefl = {
+  id_skor: number
+  nidn: string
+  tahun: number
+  listening: number
+  structure: number
+  reading: number
+  skor_final: number
+  tercapai: boolean
+  sumber: string
+  id_batch: number | null
+}
+
+/** TERCAPAI = nilai tertinggi ≥ batas, PENDAMPINGAN = sudah tes tapi < batas. */
+export type DosenStatus = 'TERCAPAI' | 'PENDAMPINGAN' | 'BELUM_TES'
+
+export type DosenItem = {
+  nidn: string
+  nama: string
+  fakultas: {
+    kode: string
+    nama: string
+  }
+  skor: SkorToefl[]
+  terbaik: SkorToefl | null
+  status: DosenStatus
+}
+
+export type DosenListResponse = {
+  count: number
+  page: number
+  page_size: number
+  results: DosenItem[]
+}
+
+export type DosenStats = {
+  jumlah_dosen: number
+  n_tes: number
+  tercapai: number
+  persen_tercapai: string | null
+  pendampingan: number
+  belum_tes: number
+  rata_rata: Record<KomponenToefl | 'skor_final', string | null>
+}
+
+export type DosenYear = {
+  tahun: number
+  n_tes: number
+  rata_rata: string | null
+  tercapai: number
+  persen_tercapai: string | null
+  target_tercapai: boolean
+}
+
+export type DosenDashboardData = {
+  filter: {
+    tingkat: 'universitas' | 'fakultas'
+    kode: string | null
+    nama: string
+  }
+  aturan: {
+    batas_lulus: number
+    target_persen: number
+    target_tahun: number
+  }
+  ringkasan: DosenStats & { target_tercapai: boolean }
+  tahunan: DosenYear[]
+  proyeksi: {
+    tahun_terakhir: number
+    laju_per_tahun: string | null
+    butuh_per_tahun: string | null
+    sisa_tahun: number
+    sesuai_jalur: boolean
+  } | null
+  kelompok: (DosenStats & { kode: string; nama: string })[]
+  dosen: DosenItem[]
+}
+
+export type DosenImportRow = {
+  baris: number
+  nidn: string
+  nama: string
+  kode_fakultas: string
+  tahun: number | null
+  listening: number | null
+  structure: number | null
+  reading: number | null
+  skor_final: number | null
+  tercapai: boolean
+  valid: boolean
+  status: 'VALID' | 'DITOLAK'
+  alasan: string | null
+  keterangan: string | null
+  dosen_baru: boolean
+}
+
+export type DosenImportPreview = {
+  token: string
+  nama_berkas: string
+  kedaluwarsa_pada: string
+  ringkasan: {
+    total: number
+    valid: number
+    ditolak: number
+    dosen_baru: number
+  }
+  baris: DosenImportRow[]
+}
+
+export type ToeflScoreInput = {
+  nidn: string
+  nama?: string
+  kode_fakultas?: string
+  tahun: number | string
+  listening: number | string
+  structure: number | string
+  reading: number | string
+}
+
 /** Status tes ulang tes kelulusan untuk satu mahasiswa. */
 export type TesUlangStatus = 'PERLU_TES_ULANG' | 'PENDAMPINGAN' | null
 
@@ -71,6 +214,7 @@ export type ReferenceData = {
     }
   >
   maks_percobaan: number
+  dosen: DosenReferensi
   status_rekomendasi: {
     nilai: string
     label: string
@@ -383,7 +527,10 @@ export type ImportPreview = {
 
 export type ImportBatch = {
   id_batch: number
-  kode_tes: string
+  peserta: Peserta
+  /** Kosong untuk batch TOEFL dosen. */
+  kode_tes: string | null
+  jenis_tes: string
   nama_berkas: string
   waktu: string
   admin: {
@@ -790,8 +937,8 @@ export const api = {
     )
   },
 
-  getBatches() {
-    return request<BatchListResponse>('/batch')
+  getBatches(peserta: Peserta = 'MAHASISWA') {
+    return request<BatchListResponse>(withQuery('/batch', { peserta }))
   },
 
   cancelBatch(idBatch: number) {
@@ -853,7 +1000,7 @@ export const api = {
   },
 
   downloadPdf(
-    jenis: 'rekap' | 'profil' | 'kandidat' | 'audit',
+    jenis: 'rekap' | 'profil' | 'kandidat' | 'audit' | 'dosen',
     filters: Record<string, unknown>,
   ) {
     return downloadFile(
@@ -863,6 +1010,65 @@ export const api = {
         body: jsonBody({ jenis, filters }),
       },
       `rekap_${jenis}.pdf`,
+    )
+  },
+
+  getDosenList(params: {
+    q?: string
+    kode_fakultas?: string
+    page?: number
+    page_size?: number
+  }) {
+    return request<DosenListResponse>(withQuery('/dosen', params))
+  },
+
+  getDosen(nidn: string) {
+    return request<DosenItem>(`/dosen/${encodeURIComponent(nidn)}`)
+  },
+
+  getDosenDashboard(kodeFakultas?: string) {
+    return request<DosenDashboardData>(
+      withQuery('/dosen/dashboard', { kode_fakultas: kodeFakultas }),
+    )
+  },
+
+  createToeflScore(data: ToeflScoreInput) {
+    return request<DosenItem & { id_skor: number; dosen_baru: boolean }>(
+      '/dosen/skor',
+      { method: 'POST', body: jsonBody(data) },
+    )
+  },
+
+  updateToeflScore(idSkor: number, data: Omit<ToeflScoreInput, 'nidn'>) {
+    return request<DosenItem & { id_skor: number }>(`/dosen/skor/${idSkor}`, {
+      method: 'PUT',
+      body: jsonBody(data),
+    })
+  },
+
+  previewDosenImport(file: File) {
+    const formData = new FormData()
+    formData.append('file', file)
+    return request<DosenImportPreview>('/dosen/impor/pratinjau', {
+      method: 'POST',
+      body: formData,
+    })
+  },
+
+  confirmDosenImport(token: string) {
+    return request<{
+      batch: ImportBatch
+      ringkasan: DosenImportPreview['ringkasan']
+    }>(`/dosen/impor/${encodeURIComponent(token)}/konfirmasi`, {
+      method: 'POST',
+    })
+  },
+
+  downloadDosenTemplate() {
+    return downloadFile(
+      '/dosen/impor/template',
+      {},
+      'template_impor_toefl_dosen.xlsx',
     )
   },
 

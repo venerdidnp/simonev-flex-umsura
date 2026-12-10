@@ -62,7 +62,7 @@ def batalkan_pratinjau(request, token):
 
 @api_view('GET')
 def batch_list(request):
-    results = list_batches()
+    results = list_batches(request.GET.get('peserta'))
     return json_response({'count': len(results), 'results': results})
 
 

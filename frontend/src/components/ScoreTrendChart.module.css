@@ -4,6 +4,10 @@
   gap: 16px;
 }
 
+.grid2.single {
+  grid-template-columns: minmax(0, 620px);
+}
+
 .panel {
   margin: 0;
   display: flex;

@@ -14,6 +14,7 @@ from flex.models import (
     Mahasiswa,
     Prodi,
 )
+from flex.services import dosen_service
 from flex.services.audit_logger import audit_queryset, log_action
 from flex.services.errors import APIError
 from flex.services.rekomendasi_service import parse_jalur
@@ -29,6 +30,7 @@ def _filter_label(filters):
     for key in (
         'prodi',
         'fakultas',
+        'kode_fakultas',
         'angkatan',
         'jalur',
         'kode_tes',
@@ -562,6 +564,9 @@ def _build_data(jenis, filters):
             ),
         }
 
+    if jenis == 'dosen':
+        return _dosen_data(filters)
+
     if jenis == 'audit':
         logs = list(audit_queryset(filters))
         rows = [
@@ -591,6 +596,76 @@ def _build_data(jenis, filters):
         }
 
     raise APIError('Jenis rekap PDF tidak valid.', 400)
+
+
+def _dosen_data(filters):
+    kode_fakultas = str(filters.get('kode_fakultas') or '').strip() or None
+    data, daftar = dosen_service.rekap_rows(kode_fakultas)
+    aturan = data['aturan']
+    ringkasan = data['ringkasan']
+    lingkup = (
+        _nama_fakultas(data['filter']['nama'])
+        if kode_fakultas
+        else 'Universitas'
+    )
+    status_label = {
+        'TERCAPAI': f"Capai \u2265 {aturan['batas_lulus']}",
+        'PENDAMPINGAN': 'Pendampingan',
+        'BELUM_TES': 'Belum tes',
+    }
+    persen = ringkasan['persen_tercapai']
+    rows = []
+    for item in daftar:
+        terbaik = item['terbaik'] or {}
+        row = [item['nidn'], item['nama']]
+        if not kode_fakultas:
+            row.append(item['fakultas']['kode'])
+        row += [
+            terbaik.get('tahun', '\u2014'),
+            terbaik.get('listening', '\u2014'),
+            terbaik.get('structure', '\u2014'),
+            terbaik.get('reading', '\u2014'),
+            terbaik.get('skor_final', '\u2014'),
+            status_label[item['status']],
+        ]
+        rows.append(row)
+    headers = ['NIDN/NIP', 'Nama']
+    if not kode_fakultas:
+        headers.append('Fakultas')
+    first_number = len(headers)
+    headers += ['Tahun', 'L', 'S', 'R', 'Skor Final', 'Status']
+    return {
+        'title': 'Rekap TOEFL Dosen Program FLEX',
+        'subtitle': lingkup,
+        'header': f'Rekap TOEFL Dosen \u2022 {lingkup}',
+        'info': [
+            ['Lingkup', lingkup],
+            ['Jumlah Dosen', ringkasan['jumlah_dosen']],
+            [
+                f"Capai \u2265 {aturan['batas_lulus']}",
+                (
+                    f"{ringkasan['tercapai']} dosen ({persen}%)"
+                    if persen is not None
+                    else '\u2014'
+                ),
+            ],
+            [
+                'Target',
+                f"{aturan['target_persen']}% dosen pada {aturan['target_tahun']}",
+            ],
+            [
+                'Keterangan',
+                'Nilai tertinggi tiap dosen. L = Listening, S = Structure/'
+                'Grammar, R = Reading; Skor Final = (L+S+R) \u00d7 10 / 3.',
+            ],
+        ],
+        'legend': False,
+        'table': _table(
+            headers,
+            rows,
+            center=range(first_number, first_number + 5),
+        ),
+    }
 
 
 def _tanggal_cetak():
@@ -863,6 +938,11 @@ def generate_pdf(jenis, filters, admin):
 
     if jenis == 'rekap':
         filename = _rekap_filename(filters)
+    elif jenis == 'dosen':
+        filename = (
+            f"Rekap TOEFL Dosen {_clean_filename_part(data['subtitle'])} "
+            f"{timezone.localtime():%d-%m-%Y}.pdf"
+        )
     else:
         timestamp = timezone.localtime().strftime('%Y%m%d_%H%M%S')
         filename = f'rekap_{jenis}_{timestamp}.pdf'

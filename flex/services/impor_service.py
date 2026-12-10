@@ -20,7 +20,9 @@ from flex.models import (
     JenisTes,
     LogAudit,
     Mahasiswa,
+    Peserta,
     Skor,
+    SkorToefl,
 )
 from flex.services.audit_logger import log_action
 from flex.services.errors import APIError
@@ -522,6 +524,8 @@ def _load_preview(token, admin):
 
 def confirm_import(token, admin):
     file_path, metadata_path, metadata = _load_preview(token, admin)
+    if metadata.get('peserta', Peserta.MAHASISWA) != Peserta.MAHASISWA:
+        raise APIError('Pratinjau ini bukan impor skor mahasiswa.', 400)
     jenis_tes = _jenis_tes(metadata.get('kode_tes'))
     percobaan = parse_percobaan(metadata.get('percobaan'))
     parsed = _validate_workbook(file_path, jenis_tes, percobaan)
@@ -622,10 +626,19 @@ def cancel_preview(token, admin):
     return {'detail': 'Pratinjau impor dibatalkan.'}
 
 
+def _batch_scores(batch):
+    model = SkorToefl if batch.peserta == Peserta.DOSEN else Skor
+    return model.objects.filter(id_batch=batch)
+
+
 def serialize_batch(batch):
     return {
         'id_batch': batch.id_batch,
+        'peserta': batch.peserta,
         'kode_tes': batch.kode_tes_id,
+        'jenis_tes': (
+            batch.kode_tes.nama if batch.kode_tes_id else 'TOEFL Dosen'
+        ),
         'nama_berkas': batch.nama_berkas,
         'waktu': batch.waktu.isoformat(),
         'admin': {
@@ -636,13 +649,17 @@ def serialize_batch(batch):
         'jumlah_ditolak': batch.jumlah_ditolak,
         'percobaan': batch.percobaan,
         'status': batch.status,
-        'jumlah_skor': Skor.objects.filter(id_batch=batch).count(),
+        'jumlah_skor': _batch_scores(batch).count(),
     }
 
 
-def list_batches():
+def list_batches(peserta=None):
+    peserta = str(peserta or Peserta.MAHASISWA).strip().upper()
+    if peserta not in Peserta.values:
+        raise APIError('Jenis peserta tidak valid.', 400)
     queryset = (
         BatchImpor.objects.select_related('kode_tes', 'id_admin')
+        .filter(peserta=peserta)
         .order_by('-waktu')
     )
     return [serialize_batch(batch) for batch in queryset]
@@ -661,11 +678,16 @@ def cancel_batch(batch_id, admin):
         if batch.status != BatchImpor.Status.AKTIF:
             raise APIError('Batch impor sudah dibatalkan.', 400)
 
-        batch_scores = Skor.objects.filter(id_batch=batch)
-        affected = list(batch_scores.values_list('nim_id', 'kode_tes_id'))
-        deleted_count, _ = batch_scores.delete()
-        # Jika tes ke-2 dibatalkan, tes ke-1 kembali dipakai.
-        refresh_dipakai(affected)
+        batch_scores = _batch_scores(batch)
+        if batch.peserta == Peserta.DOSEN:
+            deleted_count, _ = batch_scores.delete()
+        else:
+            affected = list(
+                batch_scores.values_list('nim_id', 'kode_tes_id'),
+            )
+            deleted_count, _ = batch_scores.delete()
+            # Jika tes ke-2 dibatalkan, tes ke-1 kembali dipakai.
+            refresh_dipakai(affected)
         batch.status = BatchImpor.Status.DIBATALKAN
         batch.save(update_fields=['status'])
         log_action(

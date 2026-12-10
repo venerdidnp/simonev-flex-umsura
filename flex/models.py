@@ -8,6 +8,13 @@ class Jalur(models.TextChoices):
     FAI = 'FAI', 'FAI (TOAFL)'
 
 
+class Peserta(models.TextChoices):
+    """Jenis peserta Program FLEX."""
+
+    MAHASISWA = 'MAHASISWA', 'Mahasiswa'
+    DOSEN = 'DOSEN', 'Dosen'
+
+
 class Fakultas(models.Model):
     kode_fakultas = models.CharField(max_length=10, primary_key=True)
     nama = models.CharField(max_length=100, unique=True)
@@ -113,7 +120,18 @@ class BatchImpor(models.Model):
         DIBATALKAN = 'DIBATALKAN', 'Dibatalkan'
 
     id_batch = models.BigAutoField(primary_key=True)
-    kode_tes = models.ForeignKey(JenisTes, on_delete=models.PROTECT)
+    peserta = models.CharField(
+        max_length=10,
+        choices=Peserta.choices,
+        default=Peserta.MAHASISWA,
+    )
+    # Kosong untuk batch TOEFL dosen (tidak memakai JenisTes mahasiswa).
+    kode_tes = models.ForeignKey(
+        JenisTes,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+    )
     nama_berkas = models.CharField(max_length=255)
     waktu = models.DateTimeField(auto_now_add=True)
     id_admin = models.ForeignKey(Admin, on_delete=models.PROTECT)
@@ -170,6 +188,59 @@ class Skor(models.Model):
 
     def __str__(self):
         return f'{self.nim_id} - {self.kode_tes_id}: {self.nilai}'
+
+
+class Dosen(models.Model):
+    # NIDN atau NIP (8-20 digit), mana yang dimiliki dosen.
+    nidn = models.CharField(max_length=20, primary_key=True)
+    nama = models.CharField(max_length=100, db_index=True)
+    kode_fakultas = models.ForeignKey(Fakultas, on_delete=models.PROTECT)
+
+    class Meta:
+        verbose_name_plural = 'Dosen'
+
+    def __str__(self):
+        return f'{self.nidn} - {self.nama}'
+
+
+class SkorToefl(models.Model):
+    """Skor TOEFL ITP dosen: tiga komponen dan skor final (310-677).
+
+    Satu skor per dosen per tahun tes. Skor final dihitung dari komponen
+    oleh flex.services.dosen_service.hitung_skor_final().
+    """
+
+    id_skor = models.BigAutoField(primary_key=True)
+    nidn = models.ForeignKey(
+        Dosen,
+        on_delete=models.CASCADE,
+        related_name='skor_toefl',
+    )
+    tahun = models.SmallIntegerField()
+    listening = models.SmallIntegerField()
+    structure = models.SmallIntegerField()
+    reading = models.SmallIntegerField()
+    skor_final = models.SmallIntegerField()
+    id_batch = models.ForeignKey(
+        BatchImpor,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    sumber = models.CharField(max_length=10, choices=Skor.Sumber.choices)
+    dibuat_pada = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name_plural = 'Skor TOEFL Dosen'
+        constraints = [
+            models.UniqueConstraint(
+                fields=('nidn', 'tahun'),
+                name='unique_skor_toefl_nidn_tahun',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.nidn_id} ({self.tahun}): {self.skor_final}'
 
 
 class AturanRekomendasi(models.Model):

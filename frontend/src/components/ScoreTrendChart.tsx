@@ -51,7 +51,15 @@ function toPanels(points: TrendChartPoint[]): Panel[] {
   return panels
 }
 
-function TrendPanel({ panel, valueLabel }: { panel: Panel; valueLabel: string }) {
+function TrendPanel({
+  panel,
+  valueLabel,
+  nUnit,
+}: {
+  panel: Panel
+  valueLabel: string
+  nUnit: string
+}) {
   const [hovered, setHovered] = useState<number | null>(null)
   const plotWidth = CHART.width - CHART.left - CHART.right
   const plotHeight = CHART.height - CHART.top - CHART.bottom
@@ -125,7 +133,7 @@ function TrendPanel({ panel, valueLabel }: { panel: Panel; valueLabel: string })
                   className={styles.axis}
                   textAnchor="middle"
                 >
-                  {point.label} {point.nama}
+                  {point.nama ? `${point.label} ${point.nama}` : point.label}
                 </text>
                 {value !== null && (
                   <>
@@ -165,12 +173,16 @@ function TrendPanel({ panel, valueLabel }: { panel: Panel; valueLabel: string })
             role="status"
           >
             <b>
-              {active.label} • {active.nama}
+              {active.nama ? `${active.label} • ${active.nama}` : active.label}
             </b>
             <span>
               {valueLabel} {formatScore(active.nilai)}
             </span>
-            {active.n !== undefined && <span>n = {active.n} mahasiswa</span>}
+            {active.n !== undefined && (
+              <span>
+                n = {active.n} {nUnit}
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -185,28 +197,46 @@ function TrendPanel({ panel, valueLabel }: { panel: Panel; valueLabel: string })
 function ScoreTrendChart({
   points,
   valueLabel = 'Nilai',
+  periodLabel = 'Semester',
+  nUnit = 'mahasiswa',
 }: {
   points: TrendChartPoint[]
   valueLabel?: string
+  /** Nama sumbu x, mis. 'Semester' atau 'Tahun'. */
+  periodLabel?: string
+  /** Satuan n pada tooltip, mis. 'mahasiswa' atau 'tes'. */
+  nUnit?: string
 }) {
   const panels = toPanels(points)
   if (panels.length === 0) {
     return <p className={styles.empty}>Belum ada data skor.</p>
   }
+  const showTest = points.some((point) => point.nama)
 
   return (
     <>
-      <div className={styles.grid2}>
+      <div
+        className={`${styles.grid2} ${
+          panels.length === 1 ? styles.single : ''
+        }`}
+      >
         {panels.map((panel) => (
-          <TrendPanel key={panel.key} panel={panel} valueLabel={valueLabel} />
+          <TrendPanel
+            key={panel.key}
+            panel={panel}
+            valueLabel={valueLabel}
+            nUnit={nUnit}
+          />
         ))}
       </div>
       <table className={styles.srOnly}>
-        <caption>{valueLabel} per semester</caption>
+        <caption>
+          {valueLabel} per {periodLabel.toLowerCase()}
+        </caption>
         <thead>
           <tr>
-            <th>Semester</th>
-            <th>Tes</th>
+            <th>{periodLabel}</th>
+            {showTest && <th>Tes</th>}
             <th>{valueLabel}</th>
           </tr>
         </thead>
@@ -214,7 +244,7 @@ function ScoreTrendChart({
           {points.map((point) => (
             <tr key={point.semester}>
               <td>{point.label}</td>
-              <td>{point.nama}</td>
+              {showTest && <td>{point.nama}</td>}
               <td>{formatScore(point.nilai)}</td>
             </tr>
           ))}

@@ -20,6 +20,7 @@ from flex.services.capaian_service import (
     CapaianContext,
     target_persen,
 )
+from flex.services.dosen_service import referensi_dosen
 from flex.services.errors import APIError
 from flex.services.percobaan_service import (
     MAKS_PERCOBAAN,
@@ -737,6 +738,7 @@ def get_references():
         ],
         'kelulusan': kelulusan,
         'maks_percobaan': MAKS_PERCOBAAN,
+        'dosen': referensi_dosen(),
         'status_rekomendasi': [
             {
                 'nilai': status,

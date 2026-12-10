@@ -4,6 +4,7 @@ import AuthProvider from './auth/AuthProvider'
 import RequireAuth from './components/RequireAuth'
 import CandidatesPage from './pages/CandidatesPage'
 import DashboardPage from './pages/DashboardPage'
+import DosenPage from './pages/DosenPage'
 import InputScorePage from './pages/InputScorePage'
 import LogAuditPage from './pages/LogAuditPage'
 import LoginPage from './pages/LoginPage'
@@ -20,6 +21,7 @@ function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/cari-mahasiswa" element={<SearchPage />} />
             <Route path="/input-skor" element={<InputScorePage />} />
+            <Route path="/dosen" element={<DosenPage />} />
             <Route
               path="/kandidat-rekomendasi"
               element={<CandidatesPage />}

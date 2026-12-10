@@ -1,3 +1,4 @@
+import random
 from decimal import Decimal
 
 from django.contrib.auth.hashers import make_password
@@ -9,6 +10,7 @@ from flex.models import (
     Admin,
     AturanRekomendasi,
     BatchImpor,
+    Dosen,
     Fakultas,
     HasilRekomendasi,
     Jalur,
@@ -17,7 +19,9 @@ from flex.models import (
     Mahasiswa,
     Prodi,
     Skor,
+    SkorToefl,
 )
+from flex.services.dosen_service import KOMPONEN, hitung_skor_final
 
 FACULTIES = [
     ('FK', 'Fakultas Kedokteran'),
@@ -106,6 +110,19 @@ FAI_SCORES = [
     (2025, 69, 74, 78, 410, 430),
 ]
 
+# Dosen dummy per fakultas (jumlah). TOEFL tahun 2024-2026, sebagian
+# belum pernah tes. Nilai dibangkitkan acak dengan seed tetap.
+DOSEN_PER_FAKULTAS = {
+    'FT': 8,
+    'FEB': 6,
+    'FIK': 6,
+    'FK': 4,
+    'FPKS': 5,
+    'FSIP': 4,
+    'FH': 3,
+}
+TAHUN_TOEFL_DOSEN = (2024, 2025, 2026)
+
 RULE_PARAMETER = {
     'kode_tes_kelulusan': 'TOEIC_INTERNASIONAL',
     'nilai_min_kelulusan': 440,
@@ -169,6 +186,8 @@ class Command(BaseCommand):
                 f'{Skor.objects.count()} skor, '
                 f'{HasilRekomendasi.objects.count()} hasil rekomendasi, '
                 f'{BatchImpor.objects.count()} batch, '
+                f'{Dosen.objects.count()} dosen, '
+                f'{SkorToefl.objects.count()} skor TOEFL dosen, '
                 f'{LogAudit.objects.count()} log audit.',
             ),
         )
@@ -178,6 +197,7 @@ class Command(BaseCommand):
             model.objects.exists()
             for model in (
                 Mahasiswa,
+                Dosen,
                 Admin,
                 BatchImpor,
                 Skor,
@@ -191,6 +211,8 @@ class Command(BaseCommand):
         LogAudit.objects.all().delete()
         HasilRekomendasi.objects.all().delete()
         Skor.objects.all().delete()
+        SkorToefl.objects.all().delete()
+        Dosen.objects.all().delete()
         BatchImpor.objects.all().delete()
         AturanRekomendasi.objects.all().delete()
         Mahasiswa.objects.all().delete()
@@ -409,6 +431,7 @@ class Command(BaseCommand):
             detail=f'Aturan rekomendasi versi {aturan.versi} diaktifkan.',
         )
         self._seed_fai(admin, fakultas_by_code, jenis_fai_by_semester)
+        self._seed_dosen(fakultas_by_code)
         LogAudit.objects.create(
             id_admin=admin,
             aksi=LogAudit.Aksi.EKSPOR_PDF,
@@ -419,6 +442,42 @@ class Command(BaseCommand):
             aksi=LogAudit.Aksi.GAGAL_MASUK,
             detail='Percobaan masuk gagal untuk username tidak dikenal.',
         )
+
+    def _seed_dosen(self, fakultas_by_code):
+        """Dosen dummy dengan skor TOEFL beberapa tahun."""
+        rng = random.Random(2029)
+        nomor = 0
+        for kode_fakultas, jumlah in DOSEN_PER_FAKULTAS.items():
+            for _ in range(jumlah):
+                nomor += 1
+                dosen = Dosen.objects.create(
+                    nidn=f'00001000{nomor:02d}',
+                    nama=f'Dosen Dummy {nomor:02d}',
+                    kode_fakultas=fakultas_by_code[kode_fakultas],
+                )
+                # 1 dari 6 dosen belum pernah tes.
+                if nomor % 6 == 0:
+                    continue
+                kemampuan = rng.randint(36, 51)
+                tahun_mulai = rng.choice(TAHUN_TOEFL_DOSEN)
+                for tahun in TAHUN_TOEFL_DOSEN:
+                    if tahun < tahun_mulai:
+                        continue
+                    kemampuan = min(64, kemampuan + rng.randint(0, 3))
+                    komponen = {
+                        kode: max(
+                            minimum,
+                            min(maksimum, kemampuan + rng.randint(-4, 4)),
+                        )
+                        for kode, _, minimum, maksimum in KOMPONEN
+                    }
+                    SkorToefl.objects.create(
+                        nidn=dosen,
+                        tahun=tahun,
+                        skor_final=hitung_skor_final(**komponen),
+                        sumber=Skor.Sumber.MANUAL,
+                        **komponen,
+                    )
 
     def _seed_fai(self, admin, fakultas_by_code, jenis_by_semester):
         """Mahasiswa dummy jalur FAI (FSIP, TOAFL)."""

@@ -38,6 +38,13 @@
   padding: 7px;
   box-shadow: var(--sh);
   max-width: 100%;
+  /* Layar sempit: tab bisa digeser ke samping, tidak terpotong. */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tab {
@@ -56,6 +63,7 @@
   gap: 6px;
   cursor: pointer;
   white-space: nowrap;
+  flex: none;
 }
 
 .tab svg {

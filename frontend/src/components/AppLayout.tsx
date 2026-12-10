@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
@@ -81,6 +81,9 @@ const navGroups: { title: string | null; items: NavItem[] }[] = [
   },
 ]
 
+/** Sama dengan breakpoint di AppLayout.module.css. */
+const MOBILE_QUERY = '(max-width: 1024px)'
+
 type AppLayoutProps = {
   activeNav: NavKey
   label: string
@@ -99,6 +102,41 @@ function AppLayout({
   const { admin, logout } = useAuth()
   const navigate = useNavigate()
   const [isLoggingOut, setIsLoggingOut] = useState(false)
+  const [isMenuOpen, setIsMenuOpen] = useState(false)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+
+  // Laci menu (layar sempit): kunci scroll halaman, Esc menutup, fokus
+  // pindah ke tombol tutup, dan laci tertutup sendiri bila layar melebar.
+  useEffect(() => {
+    if (!isMenuOpen) return
+    const media = window.matchMedia(MOBILE_QUERY)
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    closeButtonRef.current?.focus()
+
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsMenuOpen(false)
+        menuButtonRef.current?.focus()
+      }
+    }
+    const handleMedia = (event: MediaQueryListEvent) => {
+      if (!event.matches) setIsMenuOpen(false)
+    }
+    document.addEventListener('keydown', handleKey)
+    media.addEventListener('change', handleMedia)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      document.removeEventListener('keydown', handleKey)
+      media.removeEventListener('change', handleMedia)
+    }
+  }, [isMenuOpen])
+
+  const closeMenu = (returnFocus = false) => {
+    setIsMenuOpen(false)
+    if (returnFocus) menuButtonRef.current?.focus()
+  }
   const initials = (admin?.username ?? 'AP')
     .split(/[^A-Za-z0-9]+/)
     .filter(Boolean)
@@ -120,15 +158,61 @@ function AppLayout({
 
   return (
     <div className={styles.layout}>
-      <aside className={styles.side}>
+      <header className={styles.mobileBar}>
+        <button
+          ref={menuButtonRef}
+          type="button"
+          className={styles.burger}
+          aria-label="Buka menu"
+          aria-expanded={isMenuOpen}
+          aria-controls="app-sidebar"
+          onClick={() => setIsMenuOpen(true)}
+        >
+          <span className={styles.ms}>menu</span>
+        </button>
+        <Link
+          to="/dashboard"
+          className={styles.mobileLogo}
+          aria-label="UMSURA Pusat Bahasa"
+        >
+          <img alt="UMSURA Pusat Bahasa" src="/logo-umsura-pusba.png" />
+        </Link>
+        <div className={styles.av} aria-hidden="true">
+          {initials || 'AP'}
+        </div>
+      </header>
+
+      <div
+        className={`${styles.backdrop} ${isMenuOpen ? styles.show : ''}`}
+        aria-hidden="true"
+        onClick={() => closeMenu()}
+      />
+
+      <aside
+        id="app-sidebar"
+        className={`${styles.side} ${isMenuOpen ? styles.open : ''}`}
+        aria-label="Navigasi"
+      >
         <div className={styles.navArea}>
-          <Link
-            to="/dashboard"
-            className={styles.logo}
-            aria-label="UMSURA Pusat Bahasa"
-          >
-            <img alt="UMSURA Pusat Bahasa" src="/logo-umsura-pusba.png" />
-          </Link>
+          <div className={styles.sideHead}>
+            <Link
+              to="/dashboard"
+              className={styles.logo}
+              aria-label="UMSURA Pusat Bahasa"
+              onClick={() => closeMenu()}
+            >
+              <img alt="UMSURA Pusat Bahasa" src="/logo-umsura-pusba.png" />
+            </Link>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              className={styles.closeMenu}
+              aria-label="Tutup menu"
+              onClick={() => closeMenu(true)}
+            >
+              <span className={styles.ms}>close</span>
+            </button>
+          </div>
           <nav className={styles.menu} aria-label="Menu utama">
             {navGroups.map((group) => {
               const headingId = group.title
@@ -156,6 +240,7 @@ function AppLayout({
                       aria-current={
                         activeNav === item.key ? 'page' : undefined
                       }
+                      onClick={() => closeMenu()}
                     >
                       <span className={styles.ms}>{item.icon}</span>
                       <span>{item.label}</span>

@@ -17,45 +17,68 @@ export type NavKey =
   | 'audit'
   | 'rules'
 
-const navItems: {
+type NavItem = {
   key: NavKey
   icon: string
   label: string
-  to?: string
-}[] = [
-  { key: 'dashboard', icon: 'home', label: 'Dashboard Analitik', to: '/dashboard' },
+  to: string
+}
+
+/** Menu dikelompokkan per jenis peserta; judul null = tanpa judul. */
+const navGroups: { title: string | null; items: NavItem[] }[] = [
   {
-    key: 'search',
-    icon: 'person_search',
-    label: 'Cari Mahasiswa',
-    to: '/cari-mahasiswa',
+    title: null,
+    items: [
+      { key: 'dashboard', icon: 'home', label: 'Dashboard Analitik', to: '/dashboard' },
+    ],
   },
   {
-    key: 'input',
-    icon: 'upload_file',
-    label: 'Input & Impor Skor',
-    to: '/input-skor',
+    title: 'Mahasiswa',
+    items: [
+      {
+        key: 'search',
+        icon: 'person_search',
+        label: 'Cari Mahasiswa',
+        to: '/cari-mahasiswa',
+      },
+      {
+        key: 'input',
+        icon: 'upload_file',
+        label: 'Input & Impor Skor',
+        to: '/input-skor',
+      },
+      {
+        key: 'candidates',
+        icon: 'workspace_premium',
+        label: 'Kandidat Rekomendasi',
+        to: '/kandidat-rekomendasi',
+      },
+      { key: 'rules', icon: 'tune', label: 'Aturan Kelulusan', to: '/aturan' },
+    ],
   },
   {
-    key: 'dosen',
-    icon: 'badge',
-    label: 'Data TOEFL Dosen',
-    to: '/dosen',
+    title: 'Dosen',
+    items: [
+      { key: 'dosen', icon: 'badge', label: 'Skor TOEFL', to: '/dosen' },
+    ],
   },
   {
-    key: 'tendik',
-    icon: 'support_agent',
-    label: 'Data Office Comm. Tendik',
-    to: '/tendik',
+    title: 'Tendik',
+    items: [
+      {
+        key: 'tendik',
+        icon: 'support_agent',
+        label: 'Office Communication',
+        to: '/tendik',
+      },
+    ],
   },
   {
-    key: 'candidates',
-    icon: 'workspace_premium',
-    label: 'Kandidat Rekomendasi',
-    to: '/kandidat-rekomendasi',
+    title: 'Sistem',
+    items: [
+      { key: 'audit', icon: 'history', label: 'Log Audit', to: '/log-audit' },
+    ],
   },
-  { key: 'audit', icon: 'history', label: 'Log Audit', to: '/log-audit' },
-  { key: 'rules', icon: 'tune', label: 'Aturan', to: '/aturan' },
 ]
 
 type AppLayoutProps = {
@@ -98,7 +121,7 @@ function AppLayout({
   return (
     <div className={styles.layout}>
       <aside className={styles.side}>
-        <div>
+        <div className={styles.navArea}>
           <Link
             to="/dashboard"
             className={styles.logo}
@@ -107,41 +130,38 @@ function AppLayout({
             <img alt="UMSURA Pusat Bahasa" src="/logo-umsura-pusba.png" />
           </Link>
           <nav className={styles.menu} aria-label="Menu utama">
-            {navItems.map((item) => {
-              const className = `${styles.nav} ${
-                activeNav === item.key ? styles.on : ''
-              }`
-              const content = (
-                <>
-                  <span className={styles.ms}>{item.icon}</span>
-                  <span>{item.label}</span>
-                </>
-              )
-
-              if (item.to) {
-                return (
-                  <Link
-                    key={item.key}
-                    to={item.to}
-                    className={className}
-                    aria-current={
-                      activeNav === item.key ? 'page' : undefined
-                    }
-                  >
-                    {content}
-                  </Link>
-                )
-              }
-
+            {navGroups.map((group) => {
+              const headingId = group.title
+                ? `nav-group-${group.title.toLowerCase()}`
+                : undefined
               return (
-                <a
-                  key={item.key}
-                  href="#"
-                  className={className}
-                  onClick={(event) => event.preventDefault()}
+                <div
+                  key={group.title ?? 'utama'}
+                  className={styles.group}
+                  role={group.title ? 'group' : undefined}
+                  aria-labelledby={headingId}
                 >
-                  {content}
-                </a>
+                  {group.title && (
+                    <span id={headingId} className={styles.groupTitle}>
+                      {group.title}
+                    </span>
+                  )}
+                  {group.items.map((item) => (
+                    <Link
+                      key={item.key}
+                      to={item.to}
+                      className={`${styles.nav} ${
+                        activeNav === item.key ? styles.on : ''
+                      }`}
+                      aria-current={
+                        activeNav === item.key ? 'page' : undefined
+                      }
+                    >
+                      <span className={styles.ms}>{item.icon}</span>
+                      <span>{item.label}</span>
+                    </Link>
+                  ))}
+                </div>
               )
             })}
           </nav>

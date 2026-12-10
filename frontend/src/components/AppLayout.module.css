@@ -56,11 +56,33 @@
   border-radius: 16px;
 }
 
+.navArea {
+  /* Menu bisa di-scroll bila layar pendek; profil tetap di bawah. */
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .menu {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 14px;
   margin-top: 20px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.groupTitle {
+  padding: 0 14px 2px;
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 .nav {
@@ -216,10 +238,24 @@
     gap: 16px;
   }
 
+  .navArea {
+    overflow: visible;
+  }
+
   .menu {
     flex-direction: row;
     flex-wrap: wrap;
+    gap: 4px;
     margin-top: 12px;
+  }
+
+  /* Layar sempit: menu jadi satu baris pil, tanpa judul kelompok. */
+  .group {
+    display: contents;
+  }
+
+  .groupTitle {
+    display: none;
   }
 
   .logo {

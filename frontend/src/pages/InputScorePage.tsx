@@ -402,7 +402,7 @@ function InputScorePage() {
   return (
     <AppLayout
       activeNav="input"
-      label="Input & Impor Skor"
+      label="Input & Impor Skor Mahasiswa"
       labelIcon={<ScoreIcon name="upload" />}
     >
       <div className={styles.tabs} role="tablist" aria-label="Metode input skor">

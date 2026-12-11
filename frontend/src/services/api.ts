@@ -964,6 +964,29 @@ async function downloadFile(
   return filename
 }
 
+async function fetchFile(
+  path: string,
+  options: RequestOptions,
+  fallbackName: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const response = await execute(path, options)
+  if (!response.ok) {
+    throw await parseError(response)
+  }
+  return {
+    blob: await response.blob(),
+    filename: filenameFromResponse(response, fallbackName),
+  }
+}
+
+export type JenisPdf =
+  | 'rekap'
+  | 'profil'
+  | 'kandidat'
+  | 'audit'
+  | 'dosen'
+  | 'tendik'
+
 function jsonBody(value: unknown): string {
   return JSON.stringify(value)
 }
@@ -1146,18 +1169,27 @@ export const api = {
     })
   },
 
-  downloadPdf(
-    jenis: 'rekap' | 'profil' | 'kandidat' | 'audit' | 'dosen' | 'tendik',
-    filters: Record<string, unknown>,
-  ) {
-    return downloadFile(
+  /** PDF untuk pratinjau: tidak dicatat di log audit sampai diunduh. */
+  previewPdf(jenis: JenisPdf, filters: Record<string, unknown>) {
+    return fetchFile(
       '/rekap/pdf',
       {
         method: 'POST',
-        body: jsonBody({ jenis, filters }),
+        body: jsonBody({ jenis, filters, pratinjau: true }),
       },
       `rekap_${jenis}.pdf`,
     )
+  },
+
+  logPdfExport(
+    jenis: JenisPdf,
+    filters: Record<string, unknown>,
+    filename: string,
+  ) {
+    return request<{ detail: string }>('/rekap/pdf/catat', {
+      method: 'POST',
+      body: jsonBody({ jenis, filters, filename }),
+    })
   },
 
   getDosenList(params: {

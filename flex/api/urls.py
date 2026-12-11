@@ -138,5 +138,6 @@ urlpatterns = [
         name='rekomendasi-hitung',
     ),
     path('rekap/pdf', rekap.rekap_pdf, name='rekap-pdf'),
+    path('rekap/pdf/catat', rekap.rekap_pdf_catat, name='rekap-pdf-catat'),
     re_path(r'^.*$', api_not_found, name='api-not-found'),
 ]

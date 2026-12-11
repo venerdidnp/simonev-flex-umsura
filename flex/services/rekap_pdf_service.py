@@ -981,7 +981,23 @@ def _minimal_pdf(title, lines):
     return bytes(output)
 
 
-def generate_pdf(jenis, filters, admin):
+JENIS_PDF = ('rekap', 'profil', 'kandidat', 'audit', 'dosen', 'tendik')
+
+
+def catat_ekspor(admin, jenis, filters, filename):
+    log_action(
+        admin,
+        LogAudit.Aksi.EKSPOR_PDF,
+        (
+            f'Ekspor PDF jenis {jenis} dengan filter '
+            f'"{_filter_label(filters)}" ({filename}).'
+        ),
+    )
+
+
+def generate_pdf(jenis, filters, admin, catat=True):
+    """Buat PDF. catat=False untuk pratinjau: log audit baru ditulis
+    saat admin benar-benar mengunduh (lihat catat_ekspor)."""
     data = _build_data(jenis, filters)
     printed_at = _now_label()
     html = _html_document(jenis, filters, data, printed_at)
@@ -1015,12 +1031,6 @@ def generate_pdf(jenis, filters, admin):
     else:
         timestamp = timezone.localtime().strftime('%Y%m%d_%H%M%S')
         filename = f'rekap_{jenis}_{timestamp}.pdf'
-    log_action(
-        admin,
-        LogAudit.Aksi.EKSPOR_PDF,
-        (
-            f'Ekspor PDF jenis {jenis} dengan filter '
-            f'"{_filter_label(filters)}" ({filename}).'
-        ),
-    )
+    if catat:
+        catat_ekspor(admin, jenis, filters, filename)
     return pdf_bytes, filename

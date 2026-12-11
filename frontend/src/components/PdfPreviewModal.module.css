@@ -1,0 +1,195 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(27, 46, 30, 0.45);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(960px, 100%);
+  height: min(92vh, 1100px);
+  background: #fff;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow:
+    0 2px 12px rgba(27, 46, 30, 0.08),
+    0 16px 40px rgba(27, 46, 30, 0.18);
+}
+
+.ms {
+  font-family: 'Material Symbols Outlined';
+  font-weight: 500;
+  font-style: normal;
+  font-size: 20px;
+  line-height: 1;
+  flex: none;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.titleWrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.titleWrap > .ms {
+  color: var(--green);
+  font-size: 24px;
+}
+
+.titleWrap b {
+  display: block;
+  font-size: 15px;
+}
+
+.filename {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.titleWrap > div {
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.download {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--green);
+  color: #fff;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.download:hover:not(:disabled) {
+  background: var(--dg);
+}
+
+.download:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--soft);
+}
+
+.download:focus-visible,
+.close:focus-visible,
+.openTab:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.notice {
+  margin: 0;
+  padding: 10px 20px;
+  background: #fff4e5;
+  color: #8a4b00;
+  font-size: 13px;
+}
+
+.frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #e9eee9;
+}
+
+.fallback {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+  background: var(--soft);
+}
+
+.fallback p {
+  max-width: 340px;
+  margin: 0;
+}
+
+.bigIcon {
+  font-family: 'Material Symbols Outlined';
+  font-size: 56px;
+  line-height: 1;
+  color: var(--green);
+}
+
+.openTab {
+  padding: 9px 16px;
+  border: 1px solid var(--green);
+  border-radius: 999px;
+  color: var(--green);
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+@media (max-width: 640px) {
+  .backdrop {
+    padding: 0;
+  }
+
+  .dialog {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+  }
+
+  .head {
+    padding: 12px;
+  }
+
+  .titleWrap > .ms {
+    display: none;
+  }
+}

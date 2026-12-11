@@ -5,6 +5,7 @@ import cariMahasiswaIcon from '../assets/icons/cari-mahasiswa.svg'
 import downloadReportIcon from '../assets/icons/download-report.svg'
 import recommendedIcon from '../assets/icons/recommended.svg'
 import AppLayout from '../components/AppLayout'
+import { usePdfPreview } from '../components/usePdfPreview'
 import ScoreTrendChart from '../components/ScoreTrendChart'
 import {
   api,
@@ -80,6 +81,7 @@ function SearchPage() {
   const [trend, setTrend] = useState<TrendData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
+  const { openPreview, previewModal } = usePdfPreview()
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -178,7 +180,7 @@ function SearchPage() {
     setIsExporting(true)
     setError('')
     try {
-      await api.downloadPdf('profil', { nim: profile.mahasiswa.nim })
+      await openPreview('profil', { nim: profile.mahasiswa.nim })
     } catch (exportError: unknown) {
       setError(getErrorMessage(exportError))
     } finally {
@@ -431,6 +433,7 @@ function SearchPage() {
           </div>
         </>
       )}
+      {previewModal}
     </AppLayout>
   )
 }

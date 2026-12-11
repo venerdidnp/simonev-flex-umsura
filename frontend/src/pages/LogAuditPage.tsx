@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import chevronDownIcon from '../assets/icons/chevron-down.svg'
 import AppLayout from '../components/AppLayout'
+import { usePdfPreview } from '../components/usePdfPreview'
 import RecommendationIcon from '../components/RecommendationIcons'
 import ScoreIcon from '../components/ScoreIcons'
 import {
@@ -68,6 +69,7 @@ function LogAuditPage() {
   const [response, setResponse] = useState<AuditResponse | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
+  const { openPreview, previewModal } = usePdfPreview()
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -121,7 +123,7 @@ function LogAuditPage() {
     setError('')
 
     try {
-      await api.downloadPdf('audit', {
+      await openPreview('audit', {
         q: query.trim() || undefined,
         aksi: category || undefined,
         dari: dari || undefined,
@@ -354,6 +356,7 @@ function LogAuditPage() {
           </div>
         </div>
       </section>
+      {previewModal}
     </AppLayout>
   )
 }

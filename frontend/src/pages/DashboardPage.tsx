@@ -5,6 +5,7 @@ import chevronRightIcon from '../assets/icons/chevron-right.svg'
 import dashboardIcon from '../assets/icons/dashboard.svg'
 import printIcon from '../assets/icons/print.svg'
 import AppLayout from '../components/AppLayout'
+import { usePdfPreview } from '../components/usePdfPreview'
 import DosenDashboard from '../components/DosenDashboard'
 import type { DosenScope } from '../components/DosenDashboard'
 import ScoreTrendChart from '../components/ScoreTrendChart'
@@ -123,6 +124,7 @@ function DashboardPage() {
   const [error, setError] = useState('')
   const [exportError, setExportError] = useState('')
   const [isExporting, setIsExporting] = useState(false)
+  const { openPreview, previewModal } = usePdfPreview()
 
   const current = trail[trail.length - 1]
 
@@ -219,12 +221,12 @@ function DashboardPage() {
     if (peserta !== 'MAHASISWA') {
       try {
         if (peserta === 'DOSEN') {
-          await api.downloadPdf(
+          await openPreview(
             'dosen',
             dosenScope ? { kode_fakultas: dosenScope.kode } : {},
           )
         } else {
-          await api.downloadPdf(
+          await openPreview(
             'tendik',
             tendikScope ? { unit: tendikScope.id } : {},
           )
@@ -249,7 +251,7 @@ function DashboardPage() {
     }
 
     try {
-      await api.downloadPdf('rekap', filters)
+      await openPreview('rekap', filters)
     } catch (exportFailure: unknown) {
       setExportError(getErrorMessage(exportFailure))
     } finally {
@@ -830,6 +832,7 @@ function DashboardPage() {
       </section>
       </>
       )}
+      {previewModal}
     </AppLayout>
   )
 }

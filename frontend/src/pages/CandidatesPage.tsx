@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import chevronDownIcon from '../assets/icons/chevron-down.svg'
 import AppLayout from '../components/AppLayout'
+import { usePdfPreview } from '../components/usePdfPreview'
 import RecommendationIcon from '../components/RecommendationIcons'
 import {
   JALUR_LABEL,
@@ -82,6 +83,7 @@ function CandidatesPage() {
   const [result, setResult] = useState<CalculateResponse | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
+  const { openPreview, previewModal } = usePdfPreview()
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -222,7 +224,7 @@ function CandidatesPage() {
     setError('')
 
     try {
-      await api.downloadPdf('kandidat', {
+      await openPreview('kandidat', {
         jalur,
         prodi: prodi || undefined,
         angkatan: angkatan || undefined,
@@ -465,6 +467,7 @@ function CandidatesPage() {
           </table>
         </div>
       </section>
+      {previewModal}
     </AppLayout>
   )
 }

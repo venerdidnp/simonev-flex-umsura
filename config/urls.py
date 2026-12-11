@@ -15,13 +15,13 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.conf import settings
-from django.contrib import admin
 from django.urls import include, path, re_path
 
 from config.views import serve_frontend
 
+# Django admin (/admin/) sengaja tidak dipasang: aplikasi memakai akun
+# Admin sendiri dengan penguncian login, sedangkan /admin/ tidak.
 urlpatterns = [
-    path('admin/', admin.site.urls),
     path('api/v1/', include('flex.api.urls')),
 ]
 

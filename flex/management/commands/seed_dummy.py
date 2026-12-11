@@ -1,6 +1,7 @@
 import random
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -179,6 +180,12 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        if not settings.DEBUG:
+            raise CommandError(
+                'seed_dummy hanya untuk pengembangan (DEBUG=True). Data dummy '
+                'memakai password admin yang tertulis di kode; untuk server '
+                'produksi buat akun dengan "python manage.py buat_admin".',
+            )
         with transaction.atomic():
             if options['reset']:
                 self._reset_data()

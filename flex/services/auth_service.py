@@ -2,7 +2,7 @@ import time
 from datetime import timedelta
 
 from django.conf import settings
-from django.contrib.auth.hashers import check_password
+from django.contrib.auth.hashers import check_password, make_password
 from django.utils import timezone
 
 from flex.models import Admin, LogAudit
@@ -22,6 +22,27 @@ def serialize_admin(admin):
             else None
         ),
     }
+
+
+# Pesan yang sama untuk username tidak dikenal dan password salah, supaya
+# respons login tidak membocorkan username mana yang terdaftar.
+PESAN_GAGAL = 'Username atau password salah.'
+_DUMMY_HASH = None
+
+
+def _samakan_waktu(password):
+    """Jalankan hashing walau username tidak ada agar lama respons sama."""
+    global _DUMMY_HASH
+    if _DUMMY_HASH is None:
+        _DUMMY_HASH = make_password('flex-dummy-password')
+    check_password(password, _DUMMY_HASH)
+
+
+def _pesan_gagal():
+    return (
+        f'{PESAN_GAGAL} Akun terkunci {settings.FLEX_LOGIN_LOCK_MINUTES} '
+        f'menit setelah {settings.FLEX_LOGIN_MAX_ATTEMPTS} kali gagal.'
+    )
 
 
 def _normalize_username(value):
@@ -50,12 +71,13 @@ def authenticate_admin(request, username, password):
     now = timezone.now()
 
     if admin is None:
+        _samakan_waktu(password)
         log_action(
             None,
             LogAudit.Aksi.GAGAL_MASUK,
-            f'Percobaan masuk gagal untuk username "{username_input}".',
+            f'Percobaan masuk gagal untuk username "{username_input[:150]}".',
         )
-        raise APIError('Username atau password salah.', 401)
+        raise APIError(_pesan_gagal(), 401)
 
     if admin.terkunci_hingga and admin.terkunci_hingga > now:
         log_action(
@@ -73,14 +95,6 @@ def authenticate_admin(request, username, password):
         admin.terkunci_hingga = None
         admin.gagal_masuk = 0
         admin.save(update_fields=['terkunci_hingga', 'gagal_masuk'])
-
-    if not admin.aktif:
-        log_action(
-            admin,
-            LogAudit.Aksi.GAGAL_MASUK,
-            f'Percobaan masuk ditolak karena akun "{admin.username}" tidak aktif.',
-        )
-        raise APIError('Akun admin tidak aktif.', 403)
 
     if not check_password(password, admin.password_hash):
         admin.gagal_masuk += 1
@@ -122,11 +136,16 @@ def authenticate_admin(request, username, password):
                 f'Sisa percobaan: {remaining}.'
             ),
         )
-        raise APIError(
-            f'Username atau password salah. Sisa percobaan: {remaining}.',
-            401,
-            extra={'sisa_percobaan': remaining},
+        raise APIError(_pesan_gagal(), 401)
+
+    # Status nonaktif baru diberitahukan setelah password terbukti benar.
+    if not admin.aktif:
+        log_action(
+            admin,
+            LogAudit.Aksi.GAGAL_MASUK,
+            f'Percobaan masuk ditolak karena akun "{admin.username}" tidak aktif.',
         )
+        raise APIError('Akun admin tidak aktif.', 403)
 
     admin.gagal_masuk = 0
     admin.terkunci_hingga = None

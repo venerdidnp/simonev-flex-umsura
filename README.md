@@ -66,8 +66,19 @@ Jalankan dari root project.
 
    Gunakan `seed_dummy --reset` hanya jika ingin menghapus data FLEX
    yang sudah ada. Akun admin dummy dari seed adalah `admin_pusba`
-   dengan password `AdminFlex2026!`; ganti password tersebut jika
-   digunakan di luar lingkungan pengembangan.
+   dengan password `AdminFlex2026!`. Perintah ini hanya berjalan saat
+   `DEBUG=True` dan ditolak di server produksi.
+
+   Untuk membuat akun admin (atau mengganti password akun yang lupa
+   atau terkunci), jalankan:
+
+   ```bash
+   python manage.py buat_admin nama_admin
+   ```
+
+   Password diketik tanpa ditampilkan dan harus lolos aturan kekuatan
+   password Django. Nonaktifkan akun dengan
+   `python manage.py buat_admin nama_admin --nonaktifkan`.
 
 6. Jalankan server backend:
 
@@ -132,3 +143,15 @@ cd frontend && npm run lint && npm run build
 - Untuk produksi, jalankan `npm run build` di folder `frontend`, set
   `DEBUG=False` dan `ALLOWED_HOSTS`, lalu jalankan Gunicorn:
   `gunicorn config.wsgi:application --bind 0.0.0.0:8000`.
+- Produksi wajib memakai HTTPS. Saat `DEBUG=False`, cookie sesi hanya
+  dikirim lewat HTTPS dan HTTP dialihkan ke HTTPS. Variabel `.env` terkait:
+  - `BEHIND_PROXY=True` jika Django berada di belakang Nginx/load
+    balancer yang mengirim `X-Forwarded-Proto` (tanpa ini terjadi
+    redirect berulang).
+  - `CSRF_TRUSTED_ORIGINS=https://domain-anda` jika login ditolak dengan
+    pesan CSRF di balik proxy.
+  - `SECURE_HSTS_SECONDS`: aktifkan setelah HTTPS stabil, mulai dari
+    `3600`.
+  - `HTTPS=False` hanya untuk server uji tanpa HTTPS.
+- Buat akun admin produksi dengan `buat_admin`, jangan dengan
+  `seed_dummy`.

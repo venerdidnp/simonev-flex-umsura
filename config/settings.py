@@ -39,6 +39,38 @@ ALLOWED_HOSTS = [
 ]
 
 
+def _env_bool(name, default):
+    raw = os.getenv(name, '').strip().lower()
+    if not raw:
+        return default
+    return raw in ('1', 'true', 'yes')
+
+
+# Keamanan koneksi. HTTPS=True (default saat DEBUG=False) membuat cookie
+# sesi & CSRF hanya dikirim lewat HTTPS dan mengalihkan HTTP ke HTTPS.
+# Set HTTPS=False hanya jika server memang belum memakai HTTPS.
+HTTPS = _env_bool('HTTPS', not DEBUG)
+SESSION_COOKIE_SECURE = HTTPS
+CSRF_COOKIE_SECURE = HTTPS
+SECURE_SSL_REDIRECT = HTTPS
+# HSTS: browser diminta selalu memakai HTTPS. Mulai dari nilai kecil
+# (mis. 3600) dan naikkan setelah HTTPS dipastikan stabil.
+SECURE_HSTS_SECONDS = int(os.getenv('SECURE_HSTS_SECONDS', '0') or 0)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+# Isi BEHIND_PROXY=True jika Django berada di belakang Nginx/load balancer
+# yang meneruskan header X-Forwarded-Proto (tanpa ini SSL redirect berulang).
+if _env_bool('BEHIND_PROXY', False):
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',')
+    if origin.strip()
+]
+SECURE_REFERRER_POLICY = 'same-origin'
+SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin'
+X_FRAME_OPTIONS = 'DENY'
+
+
 # Application definition
 
 INSTALLED_APPS = [

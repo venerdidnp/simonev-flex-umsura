@@ -420,7 +420,22 @@ def _validate_workbook(file_path, jenis_tes, percobaan=1):
         workbook.close()
 
 
+def _hapus_pratinjau_kedaluwarsa():
+    """Hapus berkas pratinjau yang ditinggal (tidak dikonfirmasi/dibatalkan)
+    setelah lewat masa berlaku, supaya data peserta tidak menumpuk di disk."""
+    batas = time.time() - settings.FLEX_IMPORT_TOKEN_TTL
+    for path in _temp_dir().glob('*'):
+        if path.suffix not in ('.xlsx', '.json'):
+            continue
+        try:
+            if path.stat().st_mtime < batas:
+                path.unlink()
+        except OSError:
+            pass
+
+
 def _token():
+    _hapus_pratinjau_kedaluwarsa()
     for _ in range(5):
         candidate = secrets.token_urlsafe(32)
         file_path, metadata_path = _paths_for_token(candidate)

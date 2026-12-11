@@ -23,13 +23,11 @@ def _jenis_filters(data):
     return jenis, filters
 
 
-@api_view('GET', 'POST')
+# Hanya POST: membuat PDF juga menulis log audit, dan POST dilindungi CSRF
+# (GET bisa dipicu dari situs lain lewat link biasa).
+@api_view('POST')
 def rekap_pdf(request):
-    data = (
-        request.GET.dict()
-        if request.method == 'GET'
-        else parse_body(request)
-    )
+    data = parse_body(request)
     jenis, filters = _jenis_filters(data)
     pratinjau = data.get('pratinjau') in TRUTHY
 

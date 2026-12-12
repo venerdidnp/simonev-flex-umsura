@@ -66,6 +66,15 @@ class Mahasiswa(models.Model):
     nama = models.CharField(max_length=100, db_index=True)
     kode_prodi = models.ForeignKey(Prodi, on_delete=models.CASCADE)
     angkatan = models.SmallIntegerField()
+    # Batch impor yang mendaftarkan mahasiswa ini (kosong jika input lain).
+    # Saat batch dibatalkan, mahasiswa tanpa skor tersisa ikut dihapus.
+    id_batch_daftar = models.ForeignKey(
+        'BatchImpor',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='mahasiswa_didaftarkan',
+    )
 
     class Meta:
         verbose_name_plural = 'Mahasiswa'

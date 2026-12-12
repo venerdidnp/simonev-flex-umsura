@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import styles from './ScoreTrendChart.module.css'
 
@@ -14,14 +14,7 @@ export type TrendChartPoint = {
   n?: number
 }
 
-type Panel = {
-  key: string
-  min: number
-  max: number
-  points: TrendChartPoint[]
-}
-
-const CHART = { width: 320, height: 170, left: 40, right: 18, top: 22, bottom: 34 }
+const CHART = { width: 1040, height: 196, right: 84, top: 30, bottom: 48 }
 
 function numberValue(value: string | null | undefined): number | null {
   if (value === null || value === undefined || value === '') return null
@@ -35,164 +28,23 @@ function formatScore(value: number | string | null | undefined): string {
   return parsed.toLocaleString('id-ID', { maximumFractionDigits: 1 })
 }
 
-/** Semester berurutan dengan skala yang sama digabung dalam satu panel. */
-function toPanels(points: TrendChartPoint[]): Panel[] {
-  const panels: Panel[] = []
-  for (const point of [...points].sort((a, b) => a.semester - b.semester)) {
-    const min = Number(point.nilai_min)
-    const max = Number(point.nilai_maks)
-    const last = panels[panels.length - 1]
-    if (last && last.min === min && last.max === max) {
-      last.points.push(point)
-    } else {
-      panels.push({ key: String(point.semester), min, max, points: [point] })
-    }
-  }
-  return panels
+function scaleText(point: TrendChartPoint): string {
+  return `${formatScore(point.nilai_min)}–${formatScore(point.nilai_maks)}`
 }
 
-function TrendPanel({
-  panel,
-  valueLabel,
-  nUnit,
-}: {
-  panel: Panel
-  valueLabel: string
-  nUnit: string
-}) {
-  const [hovered, setHovered] = useState<number | null>(null)
-  const plotWidth = CHART.width - CHART.left - CHART.right
-  const plotHeight = CHART.height - CHART.top - CHART.bottom
-  const range = panel.max - panel.min || 1
-  const count = panel.points.length
-  const slot = plotWidth / Math.max(count, 2)
-  const xFor = (index: number) =>
-    CHART.left + (count === 1 ? plotWidth / 2 : (plotWidth * index) / (count - 1))
-  const yFor = (value: number) =>
-    CHART.top +
-    plotHeight -
-    ((Math.min(Math.max(value, panel.min), panel.max) - panel.min) / range) *
-      plotHeight
-  const ticks = [panel.min, panel.min + range / 2, panel.max]
-
-  const plotted = panel.points.flatMap((point, index) => {
-    const value = numberValue(point.nilai)
-    return value === null ? [] : [{ index, value }]
-  })
-  const path = plotted
-    .map(
-      (item, order) =>
-        `${order === 0 ? 'M' : 'L'}${xFor(item.index).toFixed(1)},${yFor(item.value).toFixed(1)}`,
-    )
-    .join(' ')
-  const active = hovered === null ? null : panel.points[hovered]
-
-  return (
-    <figure className={styles.panel}>
-      <figcaption className={styles.cap}>
-        {panel.points.map((point) => point.label).join(', ')} • Skala{' '}
-        {formatScore(panel.min)}–{formatScore(panel.max)}
-      </figcaption>
-      <div className={styles.plot}>
-        <svg
-          viewBox={`0 0 ${CHART.width} ${CHART.height}`}
-          role="img"
-          aria-label={`${valueLabel} ${panel.points
-            .map((point) => `${point.label} ${formatScore(point.nilai)}`)
-            .join(', ')}`}
-        >
-          {ticks.map((tick) => (
-            <g key={tick}>
-              <line
-                x1={CHART.left}
-                x2={CHART.width - CHART.right}
-                y1={yFor(tick)}
-                y2={yFor(tick)}
-                className={styles.grid}
-              />
-              <text
-                x={CHART.left - 8}
-                y={yFor(tick)}
-                className={styles.axis}
-                textAnchor="end"
-                dominantBaseline="middle"
-              >
-                {formatScore(tick)}
-              </text>
-            </g>
-          ))}
-          {plotted.length > 1 && <path d={path} className={styles.line} />}
-          {panel.points.map((point, index) => {
-            const value = numberValue(point.nilai)
-            const x = xFor(index)
-            return (
-              <g key={point.semester}>
-                <text
-                  x={x}
-                  y={CHART.height - 12}
-                  className={styles.axis}
-                  textAnchor="middle"
-                >
-                  {point.nama ? `${point.label} ${point.nama}` : point.label}
-                </text>
-                {value !== null && (
-                  <>
-                    <circle
-                      cx={x}
-                      cy={yFor(value)}
-                      r={hovered === index ? 6 : 4.5}
-                      className={styles.dot}
-                    />
-                    <text
-                      x={x}
-                      y={yFor(value) - 11}
-                      className={styles.val}
-                      textAnchor="middle"
-                    >
-                      {formatScore(value)}
-                    </text>
-                  </>
-                )}
-                <rect
-                  x={x - slot / 2}
-                  y={CHART.top}
-                  width={slot}
-                  height={plotHeight}
-                  className={styles.hit}
-                  onMouseEnter={() => setHovered(index)}
-                  onMouseLeave={() => setHovered(null)}
-                />
-              </g>
-            )
-          })}
-        </svg>
-        {active && hovered !== null && (
-          <div
-            className={styles.tip}
-            style={{ left: `${(xFor(hovered) / CHART.width) * 100}%` }}
-            role="status"
-          >
-            <b>
-              {active.nama ? `${active.label} • ${active.nama}` : active.label}
-            </b>
-            <span>
-              {valueLabel} {formatScore(active.nilai)}
-            </span>
-            {active.n !== undefined && (
-              <span>
-                n = {active.n} {nUnit}
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-    </figure>
-  )
+/** Posisi nilai pada skala tesnya sendiri: 0 = batas bawah, 1 = batas atas. */
+function ratio(point: TrendChartPoint, value: number): number {
+  const min = Number(point.nilai_min)
+  const max = Number(point.nilai_maks)
+  const range = max - min || 1
+  return Math.min(Math.max((value - min) / range, 0), 1)
 }
 
 /**
- * Tren skor S1-S5. Tes dengan skala berbeda (mis. 0-100 dan 10-990)
- * digambar di panel terpisah, masing-masing dengan sumbunya sendiri.
+ * Tren skor dalam satu garis. Bila semua titik memakai skala yang sama,
+ * sumbu y menampilkan nilai aslinya. Bila skalanya berbeda (mis. 0-100 dan
+ * 10-990), tinggi titik = posisinya pada skala tes masing-masing, sedangkan
+ * label di atas titik tetap menampilkan nilai asli.
  */
 function ScoreTrendChart({
   points,
@@ -207,28 +59,217 @@ function ScoreTrendChart({
   /** Satuan n pada tooltip, mis. 'mahasiswa' atau 'tes'. */
   nUnit?: string
 }) {
-  const panels = toPanels(points)
-  if (panels.length === 0) {
+  const gradientId = useId()
+  const [hovered, setHovered] = useState<number | null>(null)
+
+  const sorted = [...points].sort((a, b) => a.semester - b.semester)
+  if (sorted.length === 0) {
     return <p className={styles.empty}>Belum ada data skor.</p>
   }
-  const showTest = points.some((point) => point.nama)
+
+  const mixedScale = new Set(sorted.map(scaleText)).size > 1
+  const left = mixedScale ? 84 : 76
+  const plotWidth = CHART.width - left - CHART.right
+  const plotHeight = CHART.height - CHART.top - CHART.bottom
+  const baseline = CHART.top + plotHeight
+  const count = sorted.length
+  const slot = plotWidth / Math.max(count - 1, 1)
+  const xFor = (index: number) =>
+    left + (count === 1 ? plotWidth / 2 : (plotWidth * index) / (count - 1))
+  const yForRatio = (value: number) => CHART.top + plotHeight * (1 - value)
+
+  const plotted = sorted.flatMap((point, index) => {
+    const value = numberValue(point.nilai)
+    return value === null
+      ? []
+      : [{ index, value, x: xFor(index), y: yForRatio(ratio(point, value)) }]
+  })
+  const lastPlotted = plotted[plotted.length - 1]?.index
+  const linePoints = plotted
+    .map((item) => `${item.x.toFixed(1)},${item.y.toFixed(1)}`)
+    .join(' ')
+  const areaPoints =
+    plotted.length > 1
+      ? `${linePoints} ${plotted[plotted.length - 1].x.toFixed(1)},${baseline} ${plotted[0].x.toFixed(1)},${baseline}`
+      : ''
+
+  const first = sorted[0]
+  const ticks = [0, 0.5, 1].map((value) => ({
+    value,
+    label: mixedScale
+      ? null
+      : formatScore(
+          Number(first.nilai_min) +
+            (Number(first.nilai_maks) - Number(first.nilai_min)) * value,
+        ),
+  }))
+
+  const active = hovered === null ? null : sorted[hovered]
+  const activeX = hovered === null ? 0 : xFor(hovered)
+  const tipAlign =
+    hovered === null || count === 1
+      ? styles.tipCenter
+      : hovered === 0
+        ? styles.tipStart
+        : hovered === count - 1
+          ? styles.tipEnd
+          : styles.tipCenter
 
   return (
     <>
-      <div
-        className={`${styles.grid2} ${
-          panels.length === 1 ? styles.single : ''
-        }`}
-      >
-        {panels.map((panel) => (
-          <TrendPanel
-            key={panel.key}
-            panel={panel}
-            valueLabel={valueLabel}
-            nUnit={nUnit}
-          />
-        ))}
+      <div className={styles.scroll}>
+        <div className={styles.plot}>
+          <svg
+            viewBox={`0 0 ${CHART.width} ${CHART.height}`}
+            role="img"
+            aria-label={`${valueLabel} ${sorted
+              .map((point) => `${point.label} ${formatScore(point.nilai)}`)
+              .join(', ')}`}
+          >
+            <defs>
+              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" className={styles.areaTop} />
+                <stop offset="100%" className={styles.areaBottom} />
+              </linearGradient>
+            </defs>
+
+            {ticks.map((tick) => (
+              <g key={tick.value}>
+                <line
+                  x1={left}
+                  x2={CHART.width - CHART.right}
+                  y1={yForRatio(tick.value)}
+                  y2={yForRatio(tick.value)}
+                  className={tick.value === 0 ? styles.base : styles.grid}
+                />
+                {tick.label && (
+                  <text
+                    x={left - 10}
+                    y={yForRatio(tick.value)}
+                    className={styles.axis}
+                    textAnchor="end"
+                    dominantBaseline="middle"
+                  >
+                    {tick.label}
+                  </text>
+                )}
+              </g>
+            ))}
+
+            {hovered !== null && (
+              <line
+                x1={activeX}
+                x2={activeX}
+                y1={CHART.top}
+                y2={baseline}
+                className={styles.cross}
+              />
+            )}
+
+            {areaPoints && (
+              <polygon points={areaPoints} fill={`url(#${gradientId})`} />
+            )}
+            {plotted.length > 1 && (
+              <polyline points={linePoints} className={styles.line} />
+            )}
+
+            {sorted.map((point, index) => {
+              const x = xFor(index)
+              const item = plotted.find((entry) => entry.index === index)
+              const emphasis = index === lastPlotted
+              const isHovered = hovered === index
+              return (
+                <g key={point.semester}>
+                  <text
+                    x={x}
+                    y={baseline + 22}
+                    className={emphasis ? styles.xLabelStrong : styles.xLabel}
+                    textAnchor="middle"
+                  >
+                    {point.nama ? `${point.label} ${point.nama}` : point.label}
+                  </text>
+                  {mixedScale && (
+                    <text
+                      x={x}
+                      y={baseline + 38}
+                      className={styles.scale}
+                      textAnchor="middle"
+                    >
+                      Skala {scaleText(point)}
+                    </text>
+                  )}
+                  {item ? (
+                    <>
+                      <circle
+                        cx={x}
+                        cy={item.y}
+                        r={isHovered || emphasis ? 6 : 5}
+                        className={emphasis ? styles.dotStrong : styles.dot}
+                      />
+                      <text
+                        x={x}
+                        y={item.y - 13}
+                        className={emphasis ? styles.valStrong : styles.val}
+                        textAnchor="middle"
+                      >
+                        {formatScore(item.value)}
+                      </text>
+                    </>
+                  ) : (
+                    <text
+                      x={x}
+                      y={baseline - 8}
+                      className={styles.scale}
+                      textAnchor="middle"
+                    >
+                      Belum ada
+                    </text>
+                  )}
+                  <rect
+                    x={x - slot / 2}
+                    y={CHART.top - 20}
+                    width={slot}
+                    height={plotHeight + 20}
+                    className={styles.hit}
+                    onMouseEnter={() => setHovered(index)}
+                    onMouseLeave={() => setHovered(null)}
+                  />
+                </g>
+              )
+            })}
+          </svg>
+
+          {active && (
+            <div
+              className={`${styles.tip} ${tipAlign}`}
+              style={{ left: `${(activeX / CHART.width) * 100}%` }}
+              role="status"
+            >
+              <b>
+                {active.nama ? `${active.label} • ${active.nama}` : active.label}
+              </b>
+              <span>
+                {valueLabel} {formatScore(active.nilai)}
+              </span>
+              <span>Skala {scaleText(active)}</span>
+              {active.n !== undefined && (
+                <span>
+                  n = {active.n} {nUnit}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
       </div>
+
+      {mixedScale && (
+        <p className={styles.note}>
+          Tes memakai skala berbeda, jadi tinggi titik menunjukkan posisi nilai
+          pada skala tesnya masing-masing. Angka di atas titik adalah nilai
+          aslinya.
+        </p>
+      )}
+
       <table className={styles.srOnly}>
         <caption>
           {valueLabel} per {periodLabel.toLowerCase()}
@@ -236,16 +277,18 @@ function ScoreTrendChart({
         <thead>
           <tr>
             <th>{periodLabel}</th>
-            {showTest && <th>Tes</th>}
+            {sorted.some((point) => point.nama) && <th>Tes</th>}
             <th>{valueLabel}</th>
+            <th>Skala</th>
           </tr>
         </thead>
         <tbody>
-          {points.map((point) => (
+          {sorted.map((point) => (
             <tr key={point.semester}>
               <td>{point.label}</td>
-              {showTest && <td>{point.nama}</td>}
+              {sorted.some((item) => item.nama) && <td>{point.nama}</td>}
               <td>{formatScore(point.nilai)}</td>
+              <td>{scaleText(point)}</td>
             </tr>
           ))}
         </tbody>

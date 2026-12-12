@@ -763,6 +763,8 @@ export type ImportBatch = {
   jumlah_skor: number
   /** Nilai lama yang ditimpa (impor gabungan). */
   jumlah_diubah?: number
+  /** Mahasiswa yang didaftarkan otomatis oleh batch ini. */
+  jumlah_mahasiswa_baru?: number
 }
 
 export type BatchListResponse = {
@@ -1240,6 +1242,7 @@ export const api = {
       skor_dihapus: number
       nilai_dikembalikan?: number
       perubahan_dilewati?: number
+      mahasiswa_dihapus?: number
     }>(`/batch/${idBatch}/batal`, { method: 'POST' })
   },
 

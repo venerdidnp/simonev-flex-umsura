@@ -421,7 +421,7 @@ function SearchPage() {
                   Tren Perkembangan Skor (Semester 1–5)
                 </h3>
                 <p className={styles.sub2}>
-                  Satu grafik per skala nilai • {profile.jalur.label}
+                  Semester 1 sampai 5 • {profile.jalur.label}
                 </p>
               </div>
               {references ? (

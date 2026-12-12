@@ -582,6 +582,7 @@ def confirm_import(token, admin):
                         nama=row['nama'],
                         kode_prodi_id=row['mahasiswa_baru']['kode_prodi'],
                         angkatan=row['mahasiswa_baru']['angkatan'],
+                        id_batch_daftar=batch,
                     )
                     for row in parsed['valid_rows']
                     if row['mahasiswa_baru'] is not None
@@ -692,6 +693,11 @@ def serialize_batch(batch):
         'jumlah_diubah': (
             batch.perubahan_skor.count() if gabungan else 0
         ),
+        'jumlah_mahasiswa_baru': (
+            batch.mahasiswa_didaftarkan.count()
+            if batch.peserta == Peserta.MAHASISWA
+            else 0
+        ),
     }
 
 
@@ -723,6 +729,7 @@ def cancel_batch(batch_id, admin):
         batch_scores = _batch_scores(batch)
         restored_count = 0
         skipped_count = 0
+        removed_students = 0
         if batch.peserta != Peserta.MAHASISWA:
             deleted_count, _ = batch_scores.delete()
         else:
@@ -736,6 +743,13 @@ def cancel_batch(batch_id, admin):
             deleted_count, _ = batch_scores.delete()
             # Jika tes ke-2 dibatalkan, tes ke-1 kembali dipakai.
             refresh_dipakai(affected)
+            # Mahasiswa yang didaftarkan batch ini dan tidak punya skor lain
+            # ikut dihapus; yang masih punya skor tetap dipertahankan.
+            _, removed = Mahasiswa.objects.filter(
+                id_batch_daftar=batch,
+                skor__isnull=True,
+            ).delete()
+            removed_students = removed.get(Mahasiswa._meta.label, 0)
         batch.status = BatchImpor.Status.DIBATALKAN
         batch.save(update_fields=['status'])
         detail = (
@@ -750,6 +764,11 @@ def cancel_batch(batch_id, admin):
                 f' {skipped_count} nilai tidak dikembalikan karena sudah '
                 'diubah lagi setelah impor.'
             )
+        if removed_students:
+            detail += (
+                f' {removed_students} mahasiswa yang didaftarkan batch ini '
+                'dihapus.'
+            )
         log_action(admin, LogAudit.Aksi.BATAL_BATCH, detail)
 
     return {
@@ -757,6 +776,7 @@ def cancel_batch(batch_id, admin):
         'skor_dihapus': deleted_count,
         'nilai_dikembalikan': restored_count,
         'perubahan_dilewati': skipped_count,
+        'mahasiswa_dihapus': removed_students,
     }
 
 

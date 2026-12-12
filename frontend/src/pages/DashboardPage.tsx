@@ -773,8 +773,7 @@ function DashboardPage() {
               Grafik Tren Rata-rata Skor (Semester 1–5)
             </h2>
             <p className={styles.muted}>
-              Progresi rata-rata {current.nama} • {jalurText} • satu grafik
-              per skala nilai
+              Progresi rata-rata {current.nama} • {jalurText}
             </p>
           </div>
           <span className={styles.chip}>{current.nama}</span>

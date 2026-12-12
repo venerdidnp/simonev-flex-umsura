@@ -275,12 +275,12 @@ function InputScorePage() {
         terapkan,
       )
       const { disimpan, diubah, mahasiswa_baru: baru } = response.ringkasan
-      setNotice(
-        `Batch #${response.batch.id_batch}: ${disimpan} nilai baru disimpan` +
-          (diubah > 0 ? `, ${diubah} nilai diubah` : '') +
-          '.' +
-          (baru > 0 ? ` ${baru} mahasiswa baru didaftarkan otomatis.` : ''),
-      )
+      const parts = [
+        baru > 0 ? `${baru} mahasiswa baru didaftarkan` : '',
+        disimpan > 0 ? `${disimpan} nilai baru disimpan` : '',
+        diubah > 0 ? `${diubah} nilai diubah` : '',
+      ].filter(Boolean)
+      setNotice(`Batch #${response.batch.id_batch}: ${parts.join(', ')}.`)
       setGabPreview(null)
       setFileName(null)
       await loadBatches()
@@ -467,9 +467,11 @@ function InputScorePage() {
       const response = await api.cancelBatch(batch.id_batch)
       const restored = response.nilai_dikembalikan ?? 0
       const skipped = response.perubahan_dilewati ?? 0
+      const removed = response.mahasiswa_dihapus ?? 0
       setNotice(
         `Batch #${batch.id_batch} dibatalkan. ${response.skor_dihapus} skor dihapus` +
           (restored > 0 ? `, ${restored} nilai dikembalikan ke nilai lama` : '') +
+          (removed > 0 ? `, ${removed} mahasiswa yang didaftarkan batch ini dihapus` : '') +
           '.' +
           (skipped > 0
             ? ` ${skipped} nilai tidak dikembalikan karena sudah diubah lagi setelah impor.`
@@ -589,7 +591,8 @@ function InputScorePage() {
                   Judul kolom: S1–S5 (atau nama tes, mis. Mapping, TOEIC
                   Pembelajaran) dan “S5 Tes 2” untuk tes ulang. Boleh hanya
                   sebagian kolom, mis. S4 saja. Kolom diterjemahkan sesuai
-                  jalur mahasiswa (Non-FAI / FAI).
+                  jalur mahasiswa (Non-FAI / FAI). Untuk mendaftarkan
+                  mahasiswa dulu, cukup isi NIM dan Nama.
                 </span>
               ) : (
                 <>
@@ -984,6 +987,11 @@ function InputScorePage() {
                       <td>
                         {batch.jenis_tes}
                         {attemptLabel(batch.percobaan)}
+                        {(batch.jumlah_mahasiswa_baru ?? 0) > 0 && (
+                          <span className={styles.reason}>
+                            {' '}• {batch.jumlah_mahasiswa_baru} mhs baru
+                          </span>
+                        )}
                       </td>
                       <td className={styles.n}>{batch.jumlah_valid}</td>
                       <td className={styles.n}>{batch.jumlah_ditolak}</td>

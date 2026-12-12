@@ -26,7 +26,9 @@ function angka(value: string | null): string {
 function cocok(row: ImporGabunganRow, filter: Filter): boolean {
   switch (filter) {
     case 'baru':
-      return row.sel.some((sel) => sel.status === 'BARU')
+      return (
+        row.mahasiswa_baru || row.sel.some((sel) => sel.status === 'BARU')
+      )
     case 'berubah':
       return row.sel.some((sel) => sel.status === 'BERUBAH')
     case 'masalah':
@@ -154,7 +156,8 @@ function ImporGabunganPreview({
   const semuaDisetujui =
     kunciBerubah.length > 0 && approved.size === kunciBerubah.length
   const ditolak = ringkasan.ditolak + ringkasan.baris_ditolak
-  const bisaSimpan = ringkasan.baru + approved.size > 0 && !isSaving
+  const bisaSimpan =
+    ringkasan.baru + approved.size + ringkasan.mahasiswa_baru > 0 && !isSaving
   const rows = preview.baris.filter((row) => cocok(row, filter))
 
   const toggle = (kunci: string) => {
@@ -171,6 +174,9 @@ function ImporGabunganPreview({
   }
 
   const saveLabel = [
+    ringkasan.mahasiswa_baru > 0
+      ? `${ringkasan.mahasiswa_baru} mahasiswa baru`
+      : '',
     ringkasan.baru > 0 ? `${ringkasan.baru} nilai baru` : '',
     approved.size > 0 ? `${approved.size} perubahan` : '',
   ]

@@ -188,12 +188,14 @@ def _kolom_tes(header_cells, alias, semester_valid, semester_lulus):
 
     if nim_col is None:
         raise APIError('Template tidak valid: kolom NIM wajib ada.', 400)
-    if not kolom:
+    # Tanpa kolom nilai, file hanya mendaftarkan mahasiswa (NIM + Nama).
+    if not kolom and nama_col is None:
         raise APIError(
             (
                 'Tidak ada kolom nilai yang dikenali. Gunakan judul kolom '
                 'S1-S5 (atau nama tes, mis. Mapping, TOEIC Pembelajaran) dan '
-                '"S5 Tes 2" untuk tes ulang. File dengan satu kolom "Nilai" '
+                '"S5 Tes 2" untuk tes ulang, atau kolom NIM dan Nama saja '
+                'untuk mendaftarkan mahasiswa. File dengan satu kolom "Nilai" '
                 'diimpor lewat mode Per Jenis Tes.'
             ),
             400,
@@ -341,9 +343,8 @@ def _validasi(file_path, terapkan=None):
         elif nim_counts.get(raw_nim, 0) > 1:
             alasan = 'NIM muncul lebih dari sekali di file'
         elif mahasiswa is None:
-            ada_nilai = any(_baca_nilai(v) != (None, None) for v in sel_mentah)
-            if ada_nilai:
-                info_baru, alasan = _new_student(resolver, raw_nim, raw_nama)
+            # NIM baru didaftarkan walau belum ada nilai (cukup NIM + Nama).
+            info_baru, alasan = _new_student(resolver, raw_nim, raw_nama)
 
         nama = raw_nama or (mahasiswa.nama if mahasiswa else '')
         row_payload = {
@@ -376,11 +377,8 @@ def _validasi(file_path, terapkan=None):
 
         if mahasiswa is not None:
             jalur = mahasiswa.kode_prodi.kode_fakultas.jalur
-        elif info_baru is not None:
-            jalur = info_baru['prodi'].kode_fakultas.jalur
         else:
-            # NIM belum terdaftar dan semua sel kosong: tidak ada yang disimpan.
-            jalur = None
+            jalur = info_baru['prodi'].kode_fakultas.jalur
 
         # Isi file per (semester, percobaan) untuk aturan tes ulang.
         isi_file = {
@@ -507,24 +505,20 @@ def _validasi(file_path, terapkan=None):
             ringkasan[cell['status']] += 1
 
         if info_baru is not None:
-            if ada_simpan:
-                row_payload['mahasiswa_baru'] = True
-                row_payload['keterangan'] = (
-                    f"Mahasiswa baru: {info_baru['prodi'].nama}, "
-                    f"angkatan {info_baru['angkatan']}"
-                )
-                ringkasan['mahasiswa_baru'] += 1
-                mahasiswa_baru[raw_nim] = {
-                    'nama': raw_nama,
-                    'kode_prodi': info_baru['prodi'].kode_prodi,
-                    'angkatan': info_baru['angkatan'],
-                }
-            else:
-                row_payload['keterangan'] = (
-                    'NIM belum terdaftar dan tidak ada nilai yang disimpan'
-                )
-        elif mahasiswa is None:
-            row_payload['keterangan'] = 'NIM belum terdaftar, belum ada nilai'
+            row_payload['mahasiswa_baru'] = True
+            row_payload['keterangan'] = (
+                f"Mahasiswa baru: {info_baru['prodi'].nama}, "
+                f"angkatan {info_baru['angkatan']}"
+                + ('' if ada_simpan else ' (belum ada nilai)')
+            )
+            ringkasan['mahasiswa_baru'] += 1
+            mahasiswa_baru[raw_nim] = {
+                'nama': raw_nama,
+                'kode_prodi': info_baru['prodi'].kode_prodi,
+                'angkatan': info_baru['angkatan'],
+            }
+        elif all(cell['status'] == KOSONG for cell in row_payload['sel']):
+            row_payload['keterangan'] = 'Sudah terdaftar, tidak ada nilai di file'
         rows.append(row_payload)
 
     return {
@@ -647,11 +641,11 @@ def confirm_gabungan(token, admin, terapkan=None):
     parsed = _validasi(file_path, _parse_terapkan(terapkan))
     simpan = parsed['simpan']
     ubah = parsed['ubah']
-    if not simpan and not ubah:
+    if not simpan and not ubah and not parsed['mahasiswa_baru']:
         raise APIError(
             (
-                'Tidak ada nilai baru atau perubahan yang disetujui untuk '
-                'disimpan.'
+                'Tidak ada mahasiswa baru, nilai baru, atau perubahan yang '
+                'disetujui untuk disimpan.'
             ),
             400,
         )
@@ -676,6 +670,7 @@ def confirm_gabungan(token, admin, terapkan=None):
                         nama=info['nama'],
                         kode_prodi_id=info['kode_prodi'],
                         angkatan=info['angkatan'],
+                        id_batch_daftar=batch,
                     )
                     for nim, info in parsed['mahasiswa_baru'].items()
                 ],
@@ -811,6 +806,8 @@ def generate_template_gabungan():
         'Kolom diterjemahkan sesuai jalur mahasiswa (Non-FAI / FAI).',
         'NIM 11 digit: angkatan (4) + kode fakultas (2) + kode prodi (2) + '
         'nomor urut (3). NIM baru didaftarkan otomatis; kolom Nama wajib.',
+        'Untuk mendaftarkan mahasiswa sebelum ada nilai, cukup isi NIM dan '
+        'Nama dan biarkan kolom nilai kosong (atau hapus kolom S1-S5).',
     ]
     for text in catatan:
         info.append([text])

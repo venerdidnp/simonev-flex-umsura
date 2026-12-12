@@ -665,7 +665,7 @@ button.sc:disabled {
   cursor: default;
 }
 
-/* ---- Grafik tren (satu panel per skala nilai) ---- */
+/* ---- Grafik tren & kandidat ---- */
 .trend,
 .cands {
   display: flex;

@@ -1522,6 +1522,11 @@ export const api = {
   },
 }
 
+/** Alamat halaman profil (Cari Mahasiswa) untuk satu NIM. */
+export function profilMahasiswaUrl(nim: string): string {
+  return `/cari-mahasiswa?nim=${encodeURIComponent(nim)}`
+}
+
 export function getErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     return error.message

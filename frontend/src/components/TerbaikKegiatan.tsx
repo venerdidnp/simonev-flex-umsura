@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import chevronDownIcon from '../assets/icons/chevron-down.svg'
 import printIcon from '../assets/icons/print.svg'
 import styles from '../pages/DashboardPage.module.css'
-import { api, getErrorMessage } from '../services/api'
+import { api, getErrorMessage, profilMahasiswaUrl } from '../services/api'
 import type { Jalur, TerbaikKegiatanData } from '../services/api'
 
 type TerbaikKegiatanProps = {
@@ -146,7 +147,12 @@ function TerbaikKegiatan({
             </p>
           ) : (
             data?.hasil.map((item) => (
-              <div key={item.nim} className={styles.cand}>
+              <Link
+                key={item.nim}
+                to={profilMahasiswaUrl(item.nim)}
+                className={`${styles.cand} ${styles.candLink}`}
+                title="Lihat profil mahasiswa"
+              >
                 <div className={styles.candL}>
                   <span
                     className={`${styles.rank} ${
@@ -175,7 +181,7 @@ function TerbaikKegiatan({
                     </span>
                   )}
                 </div>
-              </div>
+              </Link>
             ))
           )}
         </div>

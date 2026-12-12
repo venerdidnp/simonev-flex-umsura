@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import chevronDownIcon from '../assets/icons/chevron-down.svg'
 import chevronRightIcon from '../assets/icons/chevron-right.svg'
@@ -12,7 +13,7 @@ import ScoreTrendChart from '../components/ScoreTrendChart'
 import TendikDashboard from '../components/TendikDashboard'
 import TerbaikKegiatan from '../components/TerbaikKegiatan'
 import type { TendikScope } from '../components/TendikDashboard'
-import { api, getErrorMessage } from '../services/api'
+import { api, getErrorMessage, profilMahasiswaUrl } from '../services/api'
 import type {
   CapaianStats,
   StatusS5Ringkasan,
@@ -175,13 +176,65 @@ function byS5Average(first: DashboardGroup, second: DashboardGroup): number {
   return b - a
 }
 
+/**
+ * Lingkup dashboard mahasiswa disimpan di sessionStorage, supaya saat admin
+ * membuka profil dari daftar peringkat lalu kembali, dashboard tetap di
+ * fakultas/prodi, jalur, dan angkatan yang sama.
+ */
+const VIEW_STORAGE_KEY = 'flex.dashboard.view.v1'
+
+type DashboardView = {
+  trail: Scope[]
+  jalur: Jalur
+  angkatan: string
+}
+
+const DEFAULT_VIEW: DashboardView = {
+  trail: [initialScope],
+  jalur: 'NON_FAI',
+  angkatan: '',
+}
+
+function isScope(value: unknown): value is Scope {
+  if (!value || typeof value !== 'object') return false
+  const scope = value as Record<string, unknown>
+  return (
+    ['universitas', 'fakultas', 'prodi'].includes(scope.level as string) &&
+    (scope.kode === null || typeof scope.kode === 'string') &&
+    typeof scope.nama === 'string'
+  )
+}
+
+function loadView(): DashboardView {
+  try {
+    const raw = window.sessionStorage.getItem(VIEW_STORAGE_KEY)
+    if (!raw) return DEFAULT_VIEW
+    const parsed = JSON.parse(raw) as Partial<DashboardView>
+    const trail = Array.isArray(parsed.trail) ? parsed.trail : []
+    if (
+      trail.length === 0 ||
+      trail.length > 3 ||
+      !trail.every(isScope) ||
+      trail[0].level !== 'universitas' ||
+      (parsed.jalur !== 'NON_FAI' && parsed.jalur !== 'FAI') ||
+      typeof parsed.angkatan !== 'string'
+    ) {
+      return DEFAULT_VIEW
+    }
+    return { trail, jalur: parsed.jalur, angkatan: parsed.angkatan }
+  } catch {
+    return DEFAULT_VIEW
+  }
+}
+
 function DashboardPage() {
+  const [initialView] = useState(loadView)
   const [peserta, setPeserta] = useState<Peserta>('MAHASISWA')
   const [dosenScope, setDosenScope] = useState<DosenScope>(null)
   const [tendikScope, setTendikScope] = useState<TendikScope>(null)
-  const [trail, setTrail] = useState<Scope[]>([initialScope])
-  const [jalur, setJalur] = useState<Jalur>('NON_FAI')
-  const [angkatan, setAngkatan] = useState('')
+  const [trail, setTrail] = useState<Scope[]>(initialView.trail)
+  const [jalur, setJalur] = useState<Jalur>(initialView.jalur)
+  const [angkatan, setAngkatan] = useState(initialView.angkatan)
   const [references, setReferences] = useState<ReferenceData | null>(null)
   const [data, setData] = useState<DashboardData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -191,6 +244,17 @@ function DashboardPage() {
   const { openPreview, previewModal } = usePdfPreview()
 
   const current = trail[trail.length - 1]
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(
+        VIEW_STORAGE_KEY,
+        JSON.stringify({ trail, jalur, angkatan }),
+      )
+    } catch {
+      // Penyimpanan tidak tersedia: dashboard tetap jalan tanpa mengingat.
+    }
+  }, [trail, jalur, angkatan])
 
   useEffect(() => {
     let active = true
@@ -883,7 +947,12 @@ function DashboardPage() {
             </p>
           ) : (
             candidates?.hasil.map((candidate) => (
-              <div key={candidate.nim} className={styles.cand}>
+              <Link
+                key={candidate.nim}
+                to={profilMahasiswaUrl(candidate.nim)}
+                className={`${styles.cand} ${styles.candLink}`}
+                title="Lihat profil mahasiswa"
+              >
                 <div className={styles.candL}>
                   <span
                     className={`${styles.rank} ${
@@ -908,7 +977,7 @@ function DashboardPage() {
                   </span>
                   <span className={styles.recBadge}>RECOMMENDED</span>
                 </div>
-              </div>
+              </Link>
             ))
           )}
         </div>

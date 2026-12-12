@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import cariMahasiswaIcon from '../assets/icons/cari-mahasiswa.svg'
 import downloadReportIcon from '../assets/icons/download-report.svg'
@@ -74,9 +75,14 @@ function scaleOf(jenis: JenisTes | undefined): string {
     : ''
 }
 
+const NIM_CONTOH = '00000000001'
+
 function SearchPage() {
+  // ?nim=... dari daftar peringkat di dashboard: langsung buka profilnya.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [nimAwal] = useState(() => (searchParams.get('nim') ?? '').trim())
   const [references, setReferences] = useState<ReferenceData | null>(null)
-  const [query, setQuery] = useState('00000000001')
+  const [query, setQuery] = useState(nimAwal || NIM_CONTOH)
   const [results, setResults] = useState<StudentInfo[]>([])
   const [profile, setProfile] = useState<ProfileData | null>(null)
   const [trend, setTrend] = useState<TrendData | null>(null)
@@ -115,8 +121,23 @@ function SearchPage() {
   useEffect(() => {
     let active = true
 
+    if (nimAwal) {
+      api
+        .searchStudents(nimAwal)
+        // Daftar contoh cepat hanya pelengkap; profil tetap dimuat.
+        .catch((): StudentInfo[] => [])
+        .then((found) => {
+          if (!active) return
+          setResults(found)
+          return loadStudent(nimAwal)
+        })
+      return () => {
+        active = false
+      }
+    }
+
     api
-      .searchStudents('00000000001')
+      .searchStudents(NIM_CONTOH)
       .then((found) => {
         if (!active) return
         setResults(found)
@@ -140,6 +161,14 @@ function SearchPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Setelah admin mencari mahasiswa lain, ?nim lama dibuang supaya
+  // reload tidak kembali ke profil sebelumnya.
+  const lepasNimDariUrl = () => {
+    if (searchParams.has('nim')) {
+      setSearchParams({}, { replace: true })
+    }
+  }
+
   const handleSearch = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const keyword = query.trim()
@@ -151,6 +180,7 @@ function SearchPage() {
 
     setIsLoading(true)
     setError('')
+    lepasNimDariUrl()
 
     try {
       const found = await api.searchStudents(keyword)
@@ -172,6 +202,7 @@ function SearchPage() {
 
   const handleQuickSelect = (nim: string) => {
     setQuery(nim)
+    lepasNimDariUrl()
     void loadStudent(nim)
   }
 

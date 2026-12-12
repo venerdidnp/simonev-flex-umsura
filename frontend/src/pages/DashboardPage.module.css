@@ -699,6 +699,28 @@ button.sc:disabled {
   background: var(--mint);
 }
 
+/* Baris peringkat yang bisa diklik menuju profil mahasiswa. */
+.candLink {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.candLink:hover {
+  border-color: var(--green);
+}
+
+.candLink:hover .candInfo b {
+  color: var(--dg);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.candLink:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
 .candL {
   display: flex;
   align-items: center;

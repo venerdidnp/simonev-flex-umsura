@@ -33,6 +33,12 @@ from flex.services.rekomendasi_service import (
     evaluate_student,
     parse_jalur,
 )
+from flex.services.periode_service import (
+    info_tanggal,
+    semester_maks,
+    semester_mulai,
+    serialize_status_s5,
+)
 from flex.services.tendik_service import referensi_tendik
 from flex.services.utils import format_decimal, semester_label
 
@@ -176,6 +182,13 @@ def get_profile(nim):
                 'nilai': format_decimal(skor.nilai),
                 'id_skor': skor.id_skor,
                 'dipakai': skor.dipakai,
+                'tanggal_tes': (
+                    skor.tanggal_tes.isoformat() if skor.tanggal_tes else None
+                ),
+                'semester_tes': info_tanggal(
+                    mahasiswa.angkatan,
+                    skor.tanggal_tes,
+                )[0],
             }
             for skor in percobaan_map.get(row['semester'], [])
         ]
@@ -272,6 +285,11 @@ def get_profile(nim):
             'batas_lulus': format_decimal(batas_lulus),
             'status': status_tes_ulang(nilai_kelulusan, batas_lulus),
         },
+        'status_s5': serialize_status_s5(
+            mahasiswa.angkatan,
+            nilai_kelulusan,
+            batas_lulus,
+        ),
         'titik_tren': [
             {
                 'semester': row['semester'],
@@ -834,6 +852,17 @@ def get_references():
         ],
         'kelulusan': kelulusan,
         'maks_percobaan': MAKS_PERCOBAAN,
+        # Untuk menghitung semester tes S5 di form (sama dengan backend).
+        'periode_s5': {
+            'semester_mulai': semester_mulai(),
+            'semester_maks': semester_maks(),
+            'bulan_mulai_ganjil': getattr(
+                settings, 'FLEX_BULAN_MULAI_GANJIL', 9,
+            ),
+            'bulan_mulai_genap': getattr(
+                settings, 'FLEX_BULAN_MULAI_GENAP', 3,
+            ),
+        },
         'dosen': referensi_dosen(),
         'tendik': referensi_tendik(),
         'status_rekomendasi': [

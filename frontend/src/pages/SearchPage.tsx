@@ -18,6 +18,7 @@ import type {
   StudentInfo,
   TrendData,
 } from '../services/api'
+import { formatTanggal } from '../services/periodeS5'
 import styles from './SearchPage.module.css'
 
 const statusLabels: Record<string, string> = {
@@ -272,6 +273,9 @@ function SearchPage() {
                 <span>{student.prodi.nama}</span>
                 <span>{student.fakultas.nama}</span>
                 <span>Angkatan {student.angkatan}</span>
+                {profile.status_s5 && profile.status_s5.semester_sekarang > 0 && (
+                  <span>Semester {profile.status_s5.semester_sekarang}</span>
+                )}
               </div>
             </div>
             <div className={styles.acts}>
@@ -289,6 +293,27 @@ function SearchPage() {
               <span className={styles.sb}>
                 {profile.kategori ?? 'Belum Lengkap'}
               </span>
+              {profile.status_s5 &&
+                ['BELUM_WAKTUNYA', 'BELUM_TES', 'MELEWATI_BATAS'].includes(
+                  profile.status_s5.status,
+                ) && (
+                  <span
+                    className={`${styles.retest} ${
+                      profile.status_s5.status === 'MELEWATI_BATAS'
+                        ? styles.retestPusba
+                        : profile.status_s5.status === 'BELUM_WAKTUNYA'
+                          ? styles.s5Muted
+                          : ''
+                    }`}
+                    title={`Tes S5 (syarat ijazah) boleh diambil semester ${profile.status_s5.semester_mulai}–${profile.status_s5.semester_maks}`}
+                  >
+                    {profile.status_s5.status === 'BELUM_WAKTUNYA'
+                      ? `S5 mulai semester ${profile.status_s5.semester_mulai}`
+                      : profile.status_s5.status === 'BELUM_TES'
+                        ? `Belum tes S5 • sisa ${profile.status_s5.sisa_semester} semester`
+                        : `Melewati batas semester ${profile.status_s5.semester_maks}`}
+                  </span>
+                )}
               {profile.tes_ulang.status && (
                 <span
                   className={`${styles.retest} ${
@@ -395,16 +420,25 @@ function SearchPage() {
                             jenisFor(references?.jenis_tes, score.kode_tes)
                               ?.nilai_maks,
                           )}
-                          {(score.percobaan?.length ?? 0) > 1 && (
+                          {((score.percobaan?.length ?? 0) > 1 ||
+                            score.percobaan?.some(
+                              (item) => item.semester_tes != null,
+                            )) && (
                             <span className={styles.attempts}>
                               {score.percobaan
-                                ?.map(
-                                  (item) =>
-                                    `Tes ke-${item.percobaan}: ${formatScore(item.nilai)}${
-                                      item.dipakai ? ' (dipakai)' : ''
-                                    }`,
-                                )
-                                .join(' • ')}
+                                ?.map((item) => {
+                                  const multi = (score.percobaan?.length ?? 0) > 1
+                                  const waktu =
+                                    item.semester_tes != null
+                                      ? `${multi ? ' • ' : ''}diambil semester ${item.semester_tes} (${formatTanggal(item.tanggal_tes)})`
+                                      : ''
+                                  return multi
+                                    ? `Tes ke-${item.percobaan}: ${formatScore(item.nilai)}${
+                                        item.dipakai ? ' (dipakai)' : ''
+                                      }${waktu}`
+                                    : waktu.replace(/^d/, 'D')
+                                })
+                                .join(' | ')}
                             </span>
                           )}
                         </td>

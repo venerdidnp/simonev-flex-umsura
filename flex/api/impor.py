@@ -45,7 +45,13 @@ def template_gabungan(request):
 @api_view('POST')
 def pratinjau_gabungan(request):
     uploaded_file = request.FILES.get('file') or request.FILES.get('berkas')
-    return json_response(preview_gabungan(uploaded_file, request.flex_admin))
+    return json_response(
+        preview_gabungan(
+            uploaded_file,
+            request.flex_admin,
+            tanggal_tes=request.POST.get('tanggal_tes'),
+        ),
+    )
 
 
 @api_view('POST')
@@ -73,6 +79,7 @@ def pratinjau(request):
             kode_tes,
             request.flex_admin,
             percobaan=percobaan,
+            tanggal_tes=request.POST.get('tanggal_tes'),
         ),
     )
 

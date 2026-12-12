@@ -15,6 +15,7 @@ import type { TendikScope } from '../components/TendikDashboard'
 import { api, getErrorMessage } from '../services/api'
 import type {
   CapaianStats,
+  StatusS5Ringkasan,
   DashboardData,
   DashboardGroup,
   Jalur,
@@ -22,6 +23,7 @@ import type {
   ReferenceData,
   SemesterStats,
 } from '../services/api'
+import { STATUS_S5_TONE } from '../services/periodeS5'
 import styles from './DashboardPage.module.css'
 
 type ScopeLevel = 'universitas' | 'fakultas' | 'prodi'
@@ -93,6 +95,67 @@ function initialsFor(kode: string, name: string): string {
     .slice(0, 3)
     .toUpperCase()
   return initials || '—'
+}
+
+/** Status tes kelulusan S5 (syarat ijazah) dan kapan tes ke-1 diambil. */
+function StatusS5Strip({ data }: { data: StatusS5Ringkasan }) {
+  const waktu = data.waktu_tes
+  const adaWaktu =
+    waktu.lebih_awal + waktu.tepat + waktu.menunda + waktu.tanpa_tanggal > 0
+  return (
+    <div className={styles.s5Strip}>
+      <div className={styles.s5Head}>
+        <span className={styles.cap}>
+          Status Tes S5 • syarat ijazah, boleh semester {data.semester_mulai}–
+          {data.semester_maks}
+        </span>
+        <span className={styles.ksub}>
+          {data.boleh_tes} mahasiswa sudah masuk masa tes
+        </span>
+      </div>
+      <ul className={styles.s5List}>
+        {data.jumlah.map((item) => (
+          <li
+            key={item.status}
+            className={`${styles.s5Item} ${
+              styles[`s5${STATUS_S5_TONE[item.status]}`] ?? ''
+            }`}
+          >
+            <b>{item.jumlah}</b>
+            <span>{item.label}</span>
+          </li>
+        ))}
+      </ul>
+      {adaWaktu && (
+        <div className={styles.ksub}>
+          Waktu tes ke-1: semester {data.semester_mulai} (tepat){' '}
+          <b>{waktu.tepat}</b> • menunda (semester {data.semester_mulai + 1}+){' '}
+          <b>{waktu.menunda}</b>
+          {waktu.lebih_awal > 0 && (
+            <>
+              {' '}• sebelum semester {data.semester_mulai}{' '}
+              <b>{waktu.lebih_awal}</b>
+            </>
+          )}
+          {waktu.tanpa_tanggal > 0 && (
+            <>
+              {' '}• tanpa tanggal tes <b>{waktu.tanpa_tanggal}</b>
+            </>
+          )}
+          {waktu.per_semester.some((item) => item.semester > data.semester_mulai) && (
+            <>
+              {' '}(
+              {waktu.per_semester
+                .filter((item) => item.semester > data.semester_mulai)
+                .map((item) => `smt ${item.semester}: ${item.jumlah}`)
+                .join(', ')}
+              )
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
 function categorySummary(capaian: CapaianStats): string {
@@ -532,9 +595,13 @@ function DashboardPage() {
                     capaian.tercapai ? 'Tercapai' : `Belum capai ${target}%`
                   }`
                 : 'Belum ada nilai S5'}
+              {(capaian?.status_s5?.belum_tes ?? 0) > 0 &&
+                ` • ${capaian?.status_s5?.belum_tes} belum tes`}
             </div>
           </div>
         </div>
+
+        {capaian?.status_s5 && <StatusS5Strip data={capaian.status_s5} />}
 
         <div>
           <div className={styles.secH}>

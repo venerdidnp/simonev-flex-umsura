@@ -23,6 +23,20 @@ from django.conf import settings
 
 from flex.models import HasilRekomendasi, Jalur, JenisTes, Skor
 from flex.services.percobaan_service import status_tes_ulang
+from flex.services.periode_service import (
+    BELUM_TES,
+    BELUM_WAKTUNYA,
+    LULUS,
+    MELEWATI_BATAS,
+    PENDAMPINGAN,
+    PERLU_TES_ULANG,
+    STATUS_LABEL,
+    hari_ini,
+    info_tanggal,
+    semester_maks,
+    semester_mulai,
+    status_s5,
+)
 from flex.services.rekomendasi_service import (
     _category_for,
     _final_threshold,
@@ -91,6 +105,9 @@ class CapaianContext:
         self.score_maps = defaultdict(dict)
         # {nim: {percobaan: nilai}} untuk tes kelulusan.
         self.percobaan = defaultdict(dict)
+        # {nim: tanggal tes ke-1} untuk tes kelulusan (jika tercatat).
+        self.tanggal_tes1 = {}
+        self.today = hari_ini()
         skor_rows = Skor.objects.filter(
             nim_id__in=students_queryset.values('nim'),
         ).select_related('kode_tes')
@@ -99,6 +116,8 @@ class CapaianContext:
                 self.score_maps[skor.nim_id][skor.kode_tes.semester] = skor
             if skor.kode_tes_id == self.kode_tes:
                 self.percobaan[skor.nim_id][skor.percobaan] = skor.nilai
+                if skor.percobaan == 1 and skor.tanggal_tes is not None:
+                    self.tanggal_tes1[skor.nim_id] = skor.tanggal_tes
 
     def _nilai(self, nim, jenis):
         if jenis is None:
@@ -129,8 +148,36 @@ class CapaianContext:
         total_nilai = Decimal('0')
         kategori = Counter()
         selisih = []
+        status_count = Counter()
+        waktu = Counter()
+        per_semester_tes = Counter()
 
         for nim in nims:
+            student = self.students[nim]
+            status_count[
+                status_s5(
+                    student.angkatan,
+                    self.percobaan.get(nim, {}),
+                    self.batas_lulus,
+                    self.today,
+                )
+            ] += 1
+            if self.percobaan.get(nim, {}).get(1) is not None:
+                semester_tes, _ = info_tanggal(
+                    student.angkatan,
+                    self.tanggal_tes1.get(nim),
+                )
+                if semester_tes is None:
+                    waktu['tanpa_tanggal'] += 1
+                else:
+                    per_semester_tes[semester_tes] += 1
+                    if semester_tes < semester_mulai():
+                        waktu['lebih_awal'] += 1
+                    elif semester_tes == semester_mulai():
+                        waktu['tepat'] += 1
+                    else:
+                        waktu['menunda'] += 1
+
             nilai_akhir = self._nilai(nim, self.jenis_kelulusan)
             if nilai_akhir is None:
                 continue
@@ -170,6 +217,43 @@ class CapaianContext:
             ),
             'perlu_tes_ulang': perlu_tes_ulang,
             'pendampingan': pendampingan,
+            # Status tes kelulusan (S5, syarat ijazah) per mahasiswa,
+            # berdasarkan semester sekarang (boleh tes semester 5-14).
+            'status_s5': {
+                'semester_mulai': semester_mulai(),
+                'semester_maks': semester_maks(),
+                'boleh_tes': len(nims) - status_count[BELUM_WAKTUNYA],
+                'jumlah': [
+                    {
+                        'status': status,
+                        'label': STATUS_LABEL[status],
+                        'jumlah': status_count.get(status, 0),
+                    }
+                    for status in (
+                        BELUM_WAKTUNYA,
+                        BELUM_TES,
+                        LULUS,
+                        PERLU_TES_ULANG,
+                        PENDAMPINGAN,
+                        MELEWATI_BATAS,
+                    )
+                ],
+                'belum_tes': status_count[BELUM_TES],
+                'melewati_batas': status_count[MELEWATI_BATAS],
+                # Kapan tes ke-1 diambil (dari tanggal tes yang tercatat).
+                'waktu_tes': {
+                    'lebih_awal': waktu['lebih_awal'],
+                    'tepat': waktu['tepat'],
+                    'menunda': waktu['menunda'],
+                    'tanpa_tanggal': waktu['tanpa_tanggal'],
+                    'per_semester': [
+                        {'semester': semester, 'jumlah': jumlah}
+                        for semester, jumlah in sorted(
+                            per_semester_tes.items(),
+                        )
+                    ],
+                },
+            },
             'kategori': [
                 {'kategori': label, 'jumlah': kategori.get(label, 0)}
                 for label in KATEGORI_LABELS

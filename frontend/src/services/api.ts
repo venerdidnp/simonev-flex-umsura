@@ -330,6 +330,14 @@ export type OfficeScoreInput = {
 /** Status tes ulang tes kelulusan untuk satu mahasiswa. */
 export type TesUlangStatus = 'PERLU_TES_ULANG' | 'PENDAMPINGAN' | null
 
+/** Aturan waktu tes kelulusan (S5): boleh semester 5 sampai 14. */
+export type PeriodeS5 = {
+  semester_mulai: number
+  semester_maks: number
+  bulan_mulai_ganjil: number
+  bulan_mulai_genap: number
+}
+
 export type ReferenceData = {
   jalur: {
     kode: Jalur
@@ -355,6 +363,7 @@ export type ReferenceData = {
     }
   >
   maks_percobaan: number
+  periode_s5?: PeriodeS5
   dosen: DosenReferensi
   tendik: TendikReferensi
   status_rekomendasi: {
@@ -390,6 +399,32 @@ export type GroupStats = {
   per_semester: SemesterStats[]
 }
 
+export type StatusS5 =
+  | 'BELUM_WAKTUNYA'
+  | 'BELUM_TES'
+  | 'LULUS'
+  | 'PERLU_TES_ULANG'
+  | 'PENDAMPINGAN'
+  | 'MELEWATI_BATAS'
+
+export type StatusS5Ringkasan = {
+  semester_mulai: number
+  semester_maks: number
+  /** Mahasiswa yang sudah masuk masa tes (semester >= 5) atau sudah tes. */
+  boleh_tes: number
+  jumlah: { status: StatusS5; label: string; jumlah: number }[]
+  belum_tes: number
+  melewati_batas: number
+  /** Kapan tes ke-1 diambil, dari tanggal tes yang tercatat. */
+  waktu_tes: {
+    lebih_awal: number
+    tepat: number
+    menunda: number
+    tanpa_tanggal: number
+    per_semester: { semester: number; jumlah: number }[]
+  }
+}
+
 /** Statistik kelulusan tes kelulusan (S5) untuk sekelompok mahasiswa. */
 export type CapaianStats = {
   jumlah_mahasiswa: number
@@ -401,6 +436,8 @@ export type CapaianStats = {
   rata_rata: string | null
   perlu_tes_ulang: number
   pendampingan: number
+  /** Status tes kelulusan (syarat ijazah, boleh semester 5-14). */
+  status_s5?: StatusS5Ringkasan
   kategori: {
     kategori: string
     jumlah: number
@@ -570,6 +607,9 @@ export type StudentScore = {
     nilai: string
     id_skor: number
     dipakai: boolean
+    tanggal_tes?: string | null
+    /** Semester saat tes diambil (dihitung dari angkatan + tanggal). */
+    semester_tes?: number | null
   }[]
 }
 
@@ -626,6 +666,14 @@ export type ProfileData = {
     batas_lulus: string
     status: TesUlangStatus
   }
+  status_s5?: {
+    status: StatusS5
+    label: string
+    semester_sekarang: number
+    semester_mulai: number
+    semester_maks: number
+    sisa_semester: number
+  }
   titik_tren: TrendPoint[]
 }
 
@@ -676,6 +724,10 @@ export type ImportRow = {
   /** NIM belum terdaftar; mahasiswa didaftarkan otomatis saat konfirmasi. */
   mahasiswa_baru: boolean
   keterangan: string | null
+  tanggal_tes?: string | null
+  semester_tes?: number | null
+  /** Mis. tes sebelum semester 5 / melewati semester 14 (tidak memblokir). */
+  peringatan?: string | null
 }
 
 export type ImportPreview = {
@@ -685,11 +737,16 @@ export type ImportPreview = {
   percobaan: number
   nama_berkas: string
   kedaluwarsa_pada: string
+  tanggal_tes?: string | null
+  /** Jenis tes ini tes kelulusan (S5). */
+  kelulusan?: boolean
   ringkasan: {
     total: number
     valid: number
     ditolak: number
     mahasiswa_baru: number
+    s5_tanpa_tanggal?: number
+    peringatan?: number
   }
   valid: number
   ditolak: number
@@ -710,6 +767,10 @@ export type ImporGabunganSel = {
   alasan: string | null
   /** Dikirim saat konfirmasi untuk menyetujui sel BERUBAH. */
   kunci: string | null
+  /** Hanya untuk tes kelulusan (S5). */
+  tanggal_tes?: string | null
+  semester_tes?: number | null
+  peringatan?: string | null
 }
 
 export type ImporGabunganRow = {
@@ -730,6 +791,8 @@ export type ImporGabunganPreview = {
   kedaluwarsa_pada: string
   kolom: { kolom: string; judul: string; semester: number; percobaan: number }[]
   kolom_diabaikan: string[]
+  tanggal_tes?: string | null
+  ada_kolom_tanggal?: boolean
   ringkasan: {
     total: number
     baris_ditolak: number
@@ -738,6 +801,9 @@ export type ImporGabunganPreview = {
     sama: number
     berubah: number
     ditolak: number
+    /** Nilai S5 baru yang belum punya tanggal tes. */
+    s5_tanpa_tanggal?: number
+    peringatan?: number
   }
   baris: ImporGabunganRow[]
 }
@@ -784,6 +850,8 @@ export type ManualScore = {
   id_batch: number | null
   sumber: string
   dibuat_pada: string
+  tanggal_tes?: string | null
+  semester_tes?: number | null
 }
 
 export type RuleCategory = {
@@ -1167,11 +1235,17 @@ export const api = {
     return request<AuditResponse>(withQuery('/audit', params))
   },
 
-  previewImport(file: File, kodeTes: string, percobaan = 1) {
+  previewImport(
+    file: File,
+    kodeTes: string,
+    percobaan = 1,
+    tanggalTes = '',
+  ) {
     const formData = new FormData()
     formData.append('file', file)
     formData.append('kode_tes', kodeTes)
     formData.append('percobaan', String(percobaan))
+    if (tanggalTes) formData.append('tanggal_tes', tanggalTes)
     return request<ImportPreview>('/impor/pratinjau', {
       method: 'POST',
       body: formData,
@@ -1203,9 +1277,10 @@ export const api = {
     return request<BatchListResponse>(withQuery('/batch', { peserta }))
   },
 
-  previewImportGabungan(file: File) {
+  previewImportGabungan(file: File, tanggalTes = '') {
     const formData = new FormData()
     formData.append('file', file)
+    if (tanggalTes) formData.append('tanggal_tes', tanggalTes)
     return request<ImporGabunganPreview>('/impor/gabungan/pratinjau', {
       method: 'POST',
       body: formData,
@@ -1251,6 +1326,7 @@ export const api = {
     kode_tes: string
     nilai: string | number
     percobaan?: number
+    tanggal_tes?: string
   }) {
     return request<ManualScore>('/skor', {
       method: 'POST',
@@ -1260,7 +1336,7 @@ export const api = {
 
   updateScore(
     idSkor: number,
-    data: { nilai: string | number },
+    data: { nilai: string | number; tanggal_tes?: string },
   ) {
     return request<ManualScore>(`/skor/${idSkor}`, {
       method: 'PUT',

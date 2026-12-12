@@ -6,6 +6,7 @@ import type {
   ImporGabunganRow,
   ImporGabunganSel,
 } from '../services/api'
+import { formatTanggal } from '../services/periodeS5'
 import styles from '../pages/InputScorePage.module.css'
 
 type Filter = 'semua' | 'baru' | 'berubah' | 'masalah'
@@ -47,6 +48,29 @@ function keterangan(row: ImporGabunganRow): string {
   return items.length > 0 ? items.join(' • ') : '—'
 }
 
+/** Semester saat tes S5 diambil (dari tanggal tes). */
+function SemTag({ sel }: { sel: ImporGabunganSel }) {
+  if (sel.semester_tes === null || sel.semester_tes === undefined) return null
+  const title = [
+    `Tanggal tes ${formatTanggal(sel.tanggal_tes)}`,
+    sel.peringatan,
+  ]
+    .filter(Boolean)
+    .join(' • ')
+  return (
+    <small
+      className={`${styles.gSem} ${sel.peringatan ? styles.gSemWarn : ''}`}
+      title={title}
+    >
+      {sel.peringatan && <span aria-hidden="true">⚠ </span>}
+      smt {sel.semester_tes}
+      {sel.peringatan && (
+        <span className={styles.srOnly}> ({sel.peringatan})</span>
+      )}
+    </small>
+  )
+}
+
 function Sel({
   row,
   sel,
@@ -69,6 +93,7 @@ function Sel({
           <span className={`${styles.gVal} ${styles.gBaru}`} title="Nilai baru">
             {angka(sel.nilai)}
           </span>
+          <SemTag sel={sel} />
         </td>
       )
     case 'SAMA':
@@ -78,6 +103,7 @@ function Sel({
           title="Sama dengan data di sistem, dilewati"
         >
           {angka(sel.nilai)}
+          <SemTag sel={sel} />
         </td>
       )
     case 'BERUBAH':
@@ -103,6 +129,7 @@ function Sel({
             <span aria-hidden="true">→</span>
             <b>{angka(sel.nilai)}</b>
           </label>
+          <SemTag sel={sel} />
         </td>
       )
     case 'DITOLAK':
@@ -124,6 +151,7 @@ function Sel({
           title={sel.nilai_lama ? 'Sel kosong; nilai di sistem tetap' : undefined}
         >
           {sel.nilai_lama ? angka(sel.nilai_lama) : '—'}
+          {sel.nilai_lama && <SemTag sel={sel} />}
         </td>
       )
   }
@@ -183,8 +211,23 @@ function ImporGabunganPreview({
     .filter(Boolean)
     .join(' + ')
 
+  const tanpaTanggal = ringkasan.s5_tanpa_tanggal ?? 0
+  const peringatan = ringkasan.peringatan ?? 0
+
   return (
     <>
+      {(tanpaTanggal > 0 || peringatan > 0) && (
+        <div className={styles.warnBox} role="status">
+          <span className={styles.ms}>event</span>
+          <span>
+            {tanpaTanggal > 0 &&
+              `${tanpaTanggal} nilai S5 baru belum punya tanggal tes, jadi semester tesnya tidak tercatat. Isi Tanggal Tes S5 di atas lalu unggah ulang jika perlu. `}
+            {peringatan > 0 &&
+              `${peringatan} nilai S5 diambil di luar semester 5–14 (ditandai ⚠); tetap bisa disimpan.`}
+          </span>
+        </div>
+      )}
+
       {ringkasan.berubah > 0 && (
         <div className={styles.gWarn} role="status">
           <div className={styles.am}>
@@ -212,8 +255,17 @@ function ImporGabunganPreview({
             <h3>Pratinjau Impor Gabungan</h3>
             <span className={styles.chip}>{ringkasan.total} Baris</span>
             <span className={styles.chip}>
-              Kolom: {preview.kolom.map((kolom) => kolom.kolom).join(', ')}
+              Kolom: {preview.kolom.map((kolom) => kolom.kolom).join(', ') || '—'}
             </span>
+            {(preview.tanggal_tes || preview.ada_kolom_tanggal) && (
+              <span className={styles.chip}>
+                Tanggal tes S5:{' '}
+                {preview.tanggal_tes ? formatTanggal(preview.tanggal_tes) : ''}
+                {preview.ada_kolom_tanggal
+                  ? `${preview.tanggal_tes ? ' + ' : ''}kolom di file`
+                  : ''}
+              </span>
+            )}
           </div>
           <div className={styles.r}>
             <span className={`${styles.cnt} ${styles.ok}`}>

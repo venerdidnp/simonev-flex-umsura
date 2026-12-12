@@ -179,6 +179,9 @@ class Skor(models.Model):
     )
     sumber = models.CharField(max_length=10, choices=Sumber.choices)
     dibuat_pada = models.DateTimeField(auto_now_add=True)
+    # Tanggal tes dilaksanakan (dipakai untuk tes kelulusan S5, yang boleh
+    # diambil mulai semester 5 sampai semester 14). Kosong untuk data lama.
+    tanggal_tes = models.DateField(null=True, blank=True)
     # Tes kelulusan (S5) boleh diulang satu kali jika tes ke-1 di bawah
     # batas lulus. Nilai tes ke-1 tetap disimpan.
     percobaan = models.PositiveSmallIntegerField(default=1)

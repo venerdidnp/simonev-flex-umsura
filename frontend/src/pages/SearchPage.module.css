@@ -487,6 +487,12 @@
   border-color: #f5c2bd;
 }
 
+.s5Muted {
+  color: var(--muted);
+  background: var(--soft, #f4f6f5);
+  border-color: var(--line, #e0e0e0);
+}
+
 .attempts {
   display: block;
   margin-top: 2px;

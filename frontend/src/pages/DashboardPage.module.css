@@ -779,3 +779,76 @@ button.sc:disabled {
   opacity: 0.55;
   transition: opacity 0.15s;
 }
+
+/* Status tes S5 (syarat ijazah) */
+.s5Strip {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 14px 17px;
+}
+
+.s5Head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.s5List {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.s5Item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.s5Item b {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.s5ok {
+  border-color: #a5d6a7;
+}
+
+.s5ok b {
+  color: var(--green);
+}
+
+.s5warn {
+  border-color: #f3d29a;
+  background: #fffaf0;
+}
+
+.s5warn b {
+  color: #8a5300;
+}
+
+.s5bad {
+  border-color: #f5c2bd;
+  background: #fff6f5;
+}
+
+.s5bad b {
+  color: #b3261e;
+}

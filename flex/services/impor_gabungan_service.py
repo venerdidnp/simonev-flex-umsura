@@ -14,7 +14,7 @@ Setiap sel dibandingkan dengan data di sistem:
 
 import re
 import time
-from datetime import datetime
+from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from io import BytesIO
 from pathlib import Path
@@ -52,6 +52,11 @@ from flex.services.impor_service import (
     serialize_batch,
 )
 from flex.services.nim_service import NIM_PATTERN, NimResolver
+from flex.services.periode_service import (
+    HEADER_TANGGAL,
+    info_tanggal,
+    parse_tanggal,
+)
 from flex.services.percobaan_service import aturan_kelulusan, refresh_dipakai
 from flex.services.utils import format_decimal
 
@@ -125,6 +130,7 @@ def _kolom_tes(header_cells, alias, semester_valid, semester_lulus):
     """Kenali kolom NIM, Nama, dan kolom nilai dari baris judul."""
     nim_col = None
     nama_col = None
+    tanggal_col = None
     kolom = []
     diabaikan = []
     dipakai = {}
@@ -138,6 +144,9 @@ def _kolom_tes(header_cells, alias, semester_valid, semester_lulus):
             continue
         if h in HEADER_NAMA and nama_col is None:
             nama_col = index
+            continue
+        if h in HEADER_TANGGAL and tanggal_col is None:
+            tanggal_col = index
             continue
 
         percobaan = 1
@@ -201,7 +210,7 @@ def _kolom_tes(header_cells, alias, semester_valid, semester_lulus):
             400,
         )
     kolom.sort(key=lambda item: (item['semester'], item['percobaan']))
-    return nim_col, nama_col, kolom, diabaikan
+    return nim_col, nama_col, tanggal_col, kolom, diabaikan
 
 
 def _baca_nilai(value):
@@ -225,9 +234,12 @@ def _teks_sel(value):
     return text[:20] if text else None
 
 
-def _baca_baris(worksheet, nim_col, nama_col, kolom):
+def _baca_baris(worksheet, nim_col, nama_col, tanggal_col, kolom):
     raw_rows = []
-    max_col = max([nim_col, nama_col or 0] + [k['index'] for k in kolom])
+    max_col = max(
+        [nim_col, nama_col or 0, tanggal_col or 0]
+        + [k['index'] for k in kolom],
+    )
     for row_number, row in enumerate(
         worksheet.iter_rows(min_row=2, values_only=True),
         start=2,
@@ -238,11 +250,12 @@ def _baca_baris(worksheet, nim_col, nama_col, kolom):
         raw_nim = _normalize_nim(values[nim_col])
         raw_nama = _normalize_name(values[nama_col]) if nama_col is not None else ''
         sel = [values[k['index']] for k in kolom]
+        tanggal = values[tanggal_col] if tanggal_col is not None else None
         if raw_nim == '' and raw_nama == '' and all(
             v is None or str(v).strip() == '' for v in sel
         ):
             continue
-        raw_rows.append((row_number, raw_nim, raw_nama, sel))
+        raw_rows.append((row_number, raw_nim, raw_nama, sel, tanggal))
         if len(raw_rows) > settings.FLEX_IMPORT_MAX_ROWS:
             raise APIError(
                 (
@@ -257,21 +270,23 @@ def _baca_baris(worksheet, nim_col, nama_col, kolom):
 
 
 def _skor_sistem(nims):
-    """{(nim, kode_tes, percobaan): (id_skor, nilai)} untuk NIM di file."""
+    """{(nim, kode_tes, percobaan): (id_skor, nilai, tanggal_tes)}."""
     result = {}
     rows = Skor.objects.filter(nim_id__in=nims).values_list(
-        'id_skor', 'nim_id', 'kode_tes_id', 'percobaan', 'nilai',
+        'id_skor', 'nim_id', 'kode_tes_id', 'percobaan', 'nilai', 'tanggal_tes',
     )
-    for id_skor, nim, kode_tes, percobaan, nilai in rows:
-        result[(nim, kode_tes, percobaan)] = (id_skor, nilai)
+    for id_skor, nim, kode_tes, percobaan, nilai, tanggal in rows:
+        result[(nim, kode_tes, percobaan)] = (id_skor, nilai, tanggal)
     return result
 
 
-def _validasi(file_path, terapkan=None):
+def _validasi(file_path, terapkan=None, tanggal_tes=None):
     """Baca dan bandingkan isi file dengan data di sistem.
 
     terapkan: kumpulan kunci sel BERUBAH yang disetujui admin, atau None
     (pratinjau: anggap semua perubahan akan diterapkan).
+    tanggal_tes: tanggal tes kelulusan (S5) untuk nilai S5 baru; kolom
+    "Tanggal Tes S5" di file (jika ada) mengalahkannya per baris.
     """
     try:
         workbook = load_workbook(
@@ -294,21 +309,25 @@ def _validasi(file_path, terapkan=None):
 
         jenis_by, alias, lulus, semester_lulus = _referensi()
         semester_valid = {semester for _, semester in jenis_by}
-        nim_col, nama_col, kolom, diabaikan = _kolom_tes(
+        nim_col, nama_col, tanggal_col, kolom, diabaikan = _kolom_tes(
             header_cells,
             alias,
             semester_valid,
             semester_lulus,
         )
-        raw_rows = _baca_baris(worksheet, nim_col, nama_col, kolom)
+        raw_rows = _baca_baris(
+            worksheet, nim_col, nama_col, tanggal_col, kolom,
+        )
     finally:
         workbook.close()
 
     nim_counts = {}
-    for _, raw_nim, _, _ in raw_rows:
+    for _, raw_nim, _, _, _ in raw_rows:
         if raw_nim:
             nim_counts[raw_nim] = nim_counts.get(raw_nim, 0) + 1
-    valid_nims = {nim for _, nim, _, _ in raw_rows if NIM_PATTERN.match(nim)}
+    valid_nims = {
+        nim for _, nim, _, _, _ in raw_rows if NIM_PATTERN.match(nim)
+    }
     mahasiswa_map = {
         mahasiswa.nim: mahasiswa
         for mahasiswa in Mahasiswa.objects.filter(
@@ -326,13 +345,15 @@ def _validasi(file_path, terapkan=None):
         SAMA: 0,
         BERUBAH: 0,
         DITOLAK: 0,
+        's5_tanpa_tanggal': 0,
+        'peringatan': 0,
     }
     rows = []
     simpan = []
     ubah = []
     mahasiswa_baru = {}
 
-    for row_number, raw_nim, raw_nama, sel_mentah in raw_rows:
+    for row_number, raw_nim, raw_nama, sel_mentah, tanggal_mentah in raw_rows:
         alasan = None
         info_baru = None
         mahasiswa = mahasiswa_map.get(raw_nim)
@@ -369,6 +390,9 @@ def _validasi(file_path, terapkan=None):
                     'status': KOSONG if _teks_sel(v) is None else DITOLAK,
                     'alasan': None,
                     'kunci': None,
+                    'tanggal_tes': None,
+                    'semester_tes': None,
+                    'peringatan': None,
                 }
                 for k, v in zip(kolom, sel_mentah)
             ]
@@ -377,8 +401,20 @@ def _validasi(file_path, terapkan=None):
 
         if mahasiswa is not None:
             jalur = mahasiswa.kode_prodi.kode_fakultas.jalur
+            angkatan = mahasiswa.angkatan
         else:
             jalur = info_baru['prodi'].kode_fakultas.jalur
+            angkatan = info_baru['angkatan']
+
+        # Tanggal tes S5 untuk baris ini: kolom di file, atau dari form.
+        tanggal_baris = tanggal_tes
+        alasan_tanggal = None
+        if tanggal_mentah not in (None, '') and str(tanggal_mentah).strip():
+            try:
+                tanggal_baris = parse_tanggal(tanggal_mentah)
+            except APIError as error:
+                tanggal_baris = None
+                alasan_tanggal = str(error).rstrip('.')
 
         # Isi file per (semester, percobaan) untuk aturan tes ulang.
         isi_file = {
@@ -401,6 +437,9 @@ def _validasi(file_path, terapkan=None):
                 'status': KOSONG,
                 'alasan': None,
                 'kunci': None,
+                'tanggal_tes': None,
+                'semester_tes': None,
+                'peringatan': None,
             }
             row_payload['sel'].append(cell)
             nilai, alasan_nilai = _baca_nilai(value)
@@ -411,8 +450,13 @@ def _validasi(file_path, terapkan=None):
             )
             if jenis is not None and percobaan == 1:
                 tes1_efektif[semester] = lama[1] if lama else None
+            kode_lulus, batas = lulus.get(jalur, (None, None))
+            s5 = jenis is not None and jenis.kode_tes == kode_lulus
             if lama is not None:
                 cell['nilai_lama'] = format_decimal(lama[1])
+                if s5 and lama[2] is not None:
+                    cell['tanggal_tes'] = lama[2].isoformat()
+                    cell['semester_tes'], _ = info_tanggal(angkatan, lama[2])
             if nilai is None and alasan_nilai is None:
                 continue
 
@@ -434,8 +478,7 @@ def _validasi(file_path, terapkan=None):
                     f'\u2013{_angka(jenis.nilai_maks)}'
                 )
 
-            kode_lulus, batas = lulus.get(jalur, (None, None))
-            if alasan_nilai is None and jenis.kode_tes == kode_lulus:
+            if alasan_nilai is None and s5:
                 if percobaan == 1:
                     tes2_lama = sistem.get((raw_nim, jenis.kode_tes, 2))
                     ada_tes2 = tes2_lama is not None or (
@@ -465,6 +508,9 @@ def _validasi(file_path, terapkan=None):
                             'tes ulang'
                         )
 
+            if alasan_nilai is None and s5 and lama is None and alasan_tanggal:
+                alasan_nilai = alasan_tanggal
+
             if alasan_nilai is not None:
                 cell['status'] = DITOLAK
                 cell['alasan'] = alasan_nilai
@@ -473,12 +519,27 @@ def _validasi(file_path, terapkan=None):
 
             if lama is None:
                 cell['status'] = BARU
+                tanggal_sel = tanggal_baris if s5 else None
+                if s5:
+                    if tanggal_sel is None:
+                        ringkasan['s5_tanpa_tanggal'] += 1
+                    else:
+                        cell['tanggal_tes'] = tanggal_sel.isoformat()
+                        semester_tes, peringatan = info_tanggal(
+                            angkatan,
+                            tanggal_sel,
+                        )
+                        cell['semester_tes'] = semester_tes
+                        cell['peringatan'] = peringatan
+                        if peringatan:
+                            ringkasan['peringatan'] += 1
                 simpan.append(
                     {
                         'nim': raw_nim,
                         'jenis': jenis,
                         'percobaan': percobaan,
                         'nilai': nilai,
+                        'tanggal_tes': tanggal_sel,
                     },
                 )
                 ada_simpan = True
@@ -540,7 +601,10 @@ def _validasi(file_path, terapkan=None):
             'sama': ringkasan[SAMA],
             'berubah': ringkasan[BERUBAH],
             'ditolak': ringkasan[DITOLAK],
+            's5_tanpa_tanggal': ringkasan['s5_tanpa_tanggal'],
+            'peringatan': ringkasan['peringatan'],
         },
+        'ada_kolom_tanggal': tanggal_col is not None,
         'rows': rows,
         'simpan': simpan,
         'ubah': ubah,
@@ -548,7 +612,7 @@ def _validasi(file_path, terapkan=None):
     }
 
 
-def preview_gabungan(uploaded_file, admin):
+def preview_gabungan(uploaded_file, admin, tanggal_tes=None):
     if uploaded_file is None:
         raise APIError('Berkas Excel wajib diunggah.', 400)
     filename = Path(uploaded_file.name or '').name
@@ -557,17 +621,19 @@ def preview_gabungan(uploaded_file, admin):
     if uploaded_file.size is None or uploaded_file.size > settings.FLEX_IMPORT_MAX_BYTES:
         raise APIError('Ukuran berkas maksimal 5 MB.', 400)
 
+    tanggal = parse_tanggal(tanggal_tes)
     token = _token()
     file_path, metadata_path = _paths_for_token(token)
     created_at = time.time()
     try:
         _save_upload(uploaded_file, file_path)
-        parsed = _validasi(file_path)
+        parsed = _validasi(file_path, tanggal_tes=tanggal)
         _write_metadata(
             metadata_path,
             {
                 'token': token,
                 'mode': MODE,
+                'tanggal_tes': tanggal.isoformat() if tanggal else None,
                 'peserta': Peserta.MAHASISWA,
                 'nama_berkas': filename[:255],
                 'created_at': created_at,
@@ -592,6 +658,8 @@ def preview_gabungan(uploaded_file, admin):
         ).isoformat(),
         'kolom': parsed['kolom'],
         'kolom_diabaikan': parsed['kolom_diabaikan'],
+        'tanggal_tes': tanggal.isoformat() if tanggal else None,
+        'ada_kolom_tanggal': parsed['ada_kolom_tanggal'],
         'ringkasan': parsed['ringkasan'],
         'baris': parsed['rows'],
     }
@@ -638,7 +706,12 @@ def confirm_gabungan(token, admin, terapkan=None):
     file_path, _, metadata = _load_preview(token, admin)
     if metadata.get('mode') != MODE:
         raise APIError('Pratinjau ini bukan impor gabungan.', 400)
-    parsed = _validasi(file_path, _parse_terapkan(terapkan))
+    tanggal = metadata.get('tanggal_tes')
+    parsed = _validasi(
+        file_path,
+        _parse_terapkan(terapkan),
+        date.fromisoformat(tanggal) if tanggal else None,
+    )
     simpan = parsed['simpan']
     ubah = parsed['ubah']
     if not simpan and not ubah and not parsed['mahasiswa_baru']:
@@ -685,6 +758,7 @@ def confirm_gabungan(token, admin, terapkan=None):
                         id_batch=batch,
                         sumber=Skor.Sumber.IMPOR,
                         percobaan=item['percobaan'],
+                        tanggal_tes=item['tanggal_tes'],
                         dipakai=False,
                     )
                     for item in simpan
@@ -808,6 +882,11 @@ def generate_template_gabungan():
         'nomor urut (3). NIM baru didaftarkan otomatis; kolom Nama wajib.',
         'Untuk mendaftarkan mahasiswa sebelum ada nilai, cukup isi NIM dan '
         'Nama dan biarkan kolom nilai kosong (atau hapus kolom S1-S5).',
+        'Tanggal tes S5 (TOEIC public test) diisi di form unggah dan berlaku '
+        'untuk nilai S5 baru di file. Jika tanggalnya berbeda per mahasiswa, '
+        'tambahkan kolom "Tanggal Tes S5" (DD/MM/YYYY).',
+        'S5 boleh diambil mulai semester 5 sampai semester 14; semester '
+        'tes dihitung otomatis dari angkatan dan tanggal tes.',
     ]
     for text in catatan:
         info.append([text])

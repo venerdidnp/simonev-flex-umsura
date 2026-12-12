@@ -3,7 +3,7 @@ import os
 import re
 import secrets
 import time
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from pathlib import Path
@@ -29,6 +29,11 @@ from flex.models import (
 from flex.services.audit_logger import log_action
 from flex.services.errors import APIError
 from flex.services.nim_service import NIM_PATTERN, NimResolver
+from flex.services.periode_service import (
+    HEADER_TANGGAL,
+    info_tanggal,
+    parse_tanggal,
+)
 from flex.services.percobaan_service import (
     alasan_ditolak,
     aturan_kelulusan,
@@ -220,7 +225,18 @@ def _keterangan(valid, mahasiswa_baru, percobaan, existing):
     return None
 
 
-def _validate_workbook(file_path, jenis_tes, percobaan=1):
+def _is_kelulusan(jenis_tes):
+    kode_tes, _ = aturan_kelulusan(jenis_tes.jalur)
+    return jenis_tes.kode_tes == kode_tes
+
+
+def _validate_workbook(file_path, jenis_tes, percobaan=1, tanggal_tes=None):
+    """Validasi file impor satu jenis tes.
+
+    tanggal_tes: tanggal tes kelulusan (S5) dari form; kolom "Tanggal Tes"
+    di file (jika ada) mengalahkannya per baris. Diabaikan untuk tes lain.
+    """
+    kelulusan = _is_kelulusan(jenis_tes)
     try:
         workbook = load_workbook(
             file_path,
@@ -255,6 +271,23 @@ def _validate_workbook(file_path, jenis_tes, percobaan=1):
         nim_column = headers.index('nim')
         nama_column = headers.index('nama')
         nilai_column = headers.index('nilai')
+        tanggal_column = None
+        if kelulusan:
+            tanggal_column = next(
+                (
+                    index
+                    for index, header in enumerate(headers)
+                    if ' '.join(header.replace('_', ' ').split())
+                    in HEADER_TANGGAL
+                ),
+                None,
+            )
+        max_column = max(
+            nim_column,
+            nama_column,
+            nilai_column,
+            tanggal_column or 0,
+        )
 
         raw_rows = []
         for row_number, row in enumerate(
@@ -262,17 +295,20 @@ def _validate_workbook(file_path, jenis_tes, percobaan=1):
             start=2,
         ):
             values = list(row)
-            while len(values) <= max(nim_column, nama_column, nilai_column):
+            while len(values) <= max_column:
                 values.append(None)
             raw_nim = _normalize_nim(values[nim_column])
             raw_nama = _normalize_name(values[nama_column])
             raw_nilai = values[nilai_column]
+            raw_tanggal = (
+                values[tanggal_column] if tanggal_column is not None else None
+            )
             if raw_nim == '' and raw_nama == '' and (
                 raw_nilai is None or str(raw_nilai).strip() == ''
             ):
                 continue
             raw_rows.append(
-                (row_number, raw_nim, raw_nama, raw_nilai),
+                (row_number, raw_nim, raw_nama, raw_nilai, raw_tanggal),
             )
             if len(raw_rows) > settings.FLEX_IMPORT_MAX_ROWS:
                 raise APIError(
@@ -287,13 +323,13 @@ def _validate_workbook(file_path, jenis_tes, percobaan=1):
             raise APIError('File tidak berisi data mahasiswa.', 400)
 
         nim_counts = {}
-        for _, raw_nim, _, _ in raw_rows:
+        for _, raw_nim, _, _, _ in raw_rows:
             if raw_nim:
                 nim_counts[raw_nim] = nim_counts.get(raw_nim, 0) + 1
 
         valid_nims = {
             raw_nim
-            for _, raw_nim, _, _ in raw_rows
+            for _, raw_nim, _, _, _ in raw_rows
             if NIM_PATTERN.match(raw_nim)
         }
         mahasiswa_map = {
@@ -311,9 +347,23 @@ def _validate_workbook(file_path, jenis_tes, percobaan=1):
         valid_rows = []
         rejected_count = 0
         new_student_count = 0
-        for row_number, raw_nim, raw_nama, raw_nilai in raw_rows:
+        tanpa_tanggal = 0
+        peringatan_count = 0
+        for row_number, raw_nim, raw_nama, raw_nilai, raw_tanggal in raw_rows:
             alasan = None
             nilai = _parse_nilai(raw_nilai)
+            tanggal = tanggal_tes if kelulusan else None
+            alasan_tanggal = None
+            if (
+                kelulusan
+                and raw_tanggal not in (None, '')
+                and str(raw_tanggal).strip()
+            ):
+                try:
+                    tanggal = parse_tanggal(raw_tanggal)
+                except APIError as error:
+                    tanggal = None
+                    alasan_tanggal = str(error).rstrip('.')
             # Diisi jika NIM belum terdaftar dan akan didaftarkan otomatis.
             mahasiswa_baru = None
 
@@ -355,6 +405,8 @@ def _validate_workbook(file_path, jenis_tes, percobaan=1):
                     existing_scores.get(raw_nim, {}),
                     batas_lulus,
                 )
+            if alasan is None and alasan_tanggal is not None:
+                alasan = alasan_tanggal
 
             display_name = raw_nama
             mahasiswa = mahasiswa_map.get(raw_nim)
@@ -367,6 +419,35 @@ def _validate_workbook(file_path, jenis_tes, percobaan=1):
             baru = valid and mahasiswa_baru is not None
             if baru:
                 new_student_count += 1
+
+            semester_tes = peringatan = None
+            if valid and kelulusan:
+                if tanggal is None:
+                    tanpa_tanggal += 1
+                else:
+                    angkatan = (
+                        mahasiswa.angkatan
+                        if mahasiswa is not None
+                        else mahasiswa_baru['angkatan']
+                    )
+                    semester_tes, peringatan = info_tanggal(angkatan, tanggal)
+                    if peringatan:
+                        peringatan_count += 1
+            keterangan = _keterangan(
+                valid,
+                mahasiswa_baru if baru else None,
+                percobaan,
+                existing_scores.get(raw_nim, {}),
+            )
+            if semester_tes is not None:
+                keterangan = ' • '.join(
+                    item
+                    for item in (
+                        keterangan,
+                        peringatan or f'Tes di semester {semester_tes}',
+                    )
+                    if item
+                )
 
             row_payload = {
                 'baris': row_number,
@@ -381,12 +462,12 @@ def _validate_workbook(file_path, jenis_tes, percobaan=1):
                 'status': 'VALID' if valid else 'DITOLAK',
                 'alasan': alasan,
                 'mahasiswa_baru': baru,
-                'keterangan': _keterangan(
-                    valid,
-                    mahasiswa_baru if baru else None,
-                    percobaan,
-                    existing_scores.get(raw_nim, {}),
+                'keterangan': keterangan,
+                'tanggal_tes': (
+                    tanggal.isoformat() if valid and tanggal else None
                 ),
+                'semester_tes': semester_tes,
+                'peringatan': peringatan,
             }
             rows.append(row_payload)
 
@@ -396,6 +477,7 @@ def _validate_workbook(file_path, jenis_tes, percobaan=1):
                         'nim': raw_nim,
                         'nama': display_name,
                         'nilai': nilai,
+                        'tanggal_tes': tanggal,
                         'mahasiswa_baru': (
                             {
                                 'kode_prodi': (
@@ -414,6 +496,9 @@ def _validate_workbook(file_path, jenis_tes, percobaan=1):
             'valid': len(valid_rows),
             'ditolak': rejected_count,
             'mahasiswa_baru': new_student_count,
+            's5_tanpa_tanggal': tanpa_tanggal,
+            'peringatan': peringatan_count,
+            'kelulusan': kelulusan,
             'rows': rows,
             'valid_rows': valid_rows,
         }
@@ -456,7 +541,7 @@ def _save_upload(uploaded_file, file_path):
         pass
 
 
-def preview_import(uploaded_file, kode_tes, admin, percobaan=1):
+def preview_import(uploaded_file, kode_tes, admin, percobaan=1, tanggal_tes=None):
     if uploaded_file is None:
         raise APIError('Berkas Excel wajib diunggah.', 400)
 
@@ -470,17 +555,19 @@ def preview_import(uploaded_file, kode_tes, admin, percobaan=1):
     jenis_tes = _jenis_tes(kode_tes)
     percobaan = parse_percobaan(percobaan)
     pastikan_boleh_diulang(jenis_tes, percobaan)
+    tanggal = parse_tanggal(tanggal_tes) if _is_kelulusan(jenis_tes) else None
     token = _token()
     file_path, metadata_path = _paths_for_token(token)
     created_at = time.time()
 
     try:
         _save_upload(uploaded_file, file_path)
-        parsed = _validate_workbook(file_path, jenis_tes, percobaan)
+        parsed = _validate_workbook(file_path, jenis_tes, percobaan, tanggal)
         metadata = {
             'token': token,
             'kode_tes': jenis_tes.kode_tes,
             'percobaan': percobaan,
+            'tanggal_tes': tanggal.isoformat() if tanggal else None,
             'nama_berkas': filename[:255],
             'created_at': created_at,
             'admin_id': admin.pk,
@@ -504,11 +591,15 @@ def preview_import(uploaded_file, kode_tes, admin, percobaan=1):
             created_at + settings.FLEX_IMPORT_TOKEN_TTL,
             tz=timezone.get_current_timezone(),
         ).isoformat(),
+        'tanggal_tes': tanggal.isoformat() if tanggal else None,
+        'kelulusan': parsed['kelulusan'],
         'ringkasan': {
             'total': parsed['total'],
             'valid': parsed['valid'],
             'ditolak': parsed['ditolak'],
             'mahasiswa_baru': parsed['mahasiswa_baru'],
+            's5_tanpa_tanggal': parsed['s5_tanpa_tanggal'],
+            'peringatan': parsed['peringatan'],
         },
         'valid': parsed['valid'],
         'ditolak': parsed['ditolak'],
@@ -547,7 +638,13 @@ def confirm_import(token, admin):
         raise APIError('Pratinjau ini impor gabungan (S1-S5).', 400)
     jenis_tes = _jenis_tes(metadata.get('kode_tes'))
     percobaan = parse_percobaan(metadata.get('percobaan'))
-    parsed = _validate_workbook(file_path, jenis_tes, percobaan)
+    tanggal = metadata.get('tanggal_tes')
+    parsed = _validate_workbook(
+        file_path,
+        jenis_tes,
+        percobaan,
+        date.fromisoformat(tanggal) if tanggal else None,
+    )
 
     if not parsed['valid_rows']:
         raise APIError(
@@ -598,6 +695,7 @@ def confirm_import(token, admin):
                         id_batch=batch,
                         sumber=Skor.Sumber.IMPOR,
                         percobaan=percobaan,
+                        tanggal_tes=row['tanggal_tes'],
                         dipakai=False,
                     )
                     for row in parsed['valid_rows']
@@ -845,6 +943,13 @@ def _label_percobaan(percobaan):
     return f' (tes ke-{percobaan})' if percobaan > 1 else ''
 
 
+def _label_tanggal(tanggal, angkatan):
+    if tanggal is None:
+        return ''
+    semester, _ = info_tanggal(angkatan, tanggal)
+    return f', tanggal tes {tanggal.isoformat()} (semester {semester})'
+
+
 def serialize_score(skor):
     return {
         'id_skor': skor.id_skor,
@@ -858,6 +963,14 @@ def serialize_score(skor):
         'id_batch': skor.id_batch_id,
         'sumber': skor.sumber,
         'dibuat_pada': skor.dibuat_pada.isoformat(),
+        'tanggal_tes': (
+            skor.tanggal_tes.isoformat() if skor.tanggal_tes else None
+        ),
+        'semester_tes': (
+            info_tanggal(skor.nim.angkatan, skor.tanggal_tes)[0]
+            if skor.tanggal_tes
+            else None
+        ),
     }
 
 
@@ -872,6 +985,11 @@ def create_manual_score(admin, data):
         data.get('nilai'),
     )
     pastikan_boleh_diulang(jenis_tes, percobaan)
+    tanggal = (
+        parse_tanggal(data.get('tanggal_tes'))
+        if _is_kelulusan(jenis_tes)
+        else None
+    )
 
     existing = nilai_per_percobaan([mahasiswa.nim], jenis_tes).get(
         mahasiswa.nim,
@@ -890,6 +1008,7 @@ def create_manual_score(admin, data):
             nilai=nilai,
             sumber=Skor.Sumber.MANUAL,
             percobaan=percobaan,
+            tanggal_tes=tanggal,
             dipakai=False,
         )
         refresh_dipakai([(mahasiswa.nim, jenis_tes.kode_tes)])
@@ -900,7 +1019,8 @@ def create_manual_score(admin, data):
             (
                 f'Menambah skor manual {mahasiswa.nim} '
                 f'{jenis_tes.kode_tes}{_label_percobaan(percobaan)}'
-                f'={format_decimal(nilai)}.'
+                f'={format_decimal(nilai)}'
+                f'{_label_tanggal(tanggal, mahasiswa.angkatan)}.'
             ),
         )
     return serialize_score(skor)
@@ -940,10 +1060,18 @@ def update_manual_score(admin, id_skor, data):
                 400,
             )
 
+    # Tanggal tes hanya untuk tes kelulusan, dan hanya jika dikirim.
+    ubah_tanggal = 'tanggal_tes' in data and _is_kelulusan(skor.kode_tes)
+    tanggal = parse_tanggal(data.get('tanggal_tes')) if ubah_tanggal else None
+
     old_value = format_decimal(skor.nilai)
     with transaction.atomic():
         skor.nilai = nilai
-        skor.save(update_fields=['nilai'])
+        fields = ['nilai']
+        if ubah_tanggal:
+            skor.tanggal_tes = tanggal
+            fields.append('tanggal_tes')
+        skor.save(update_fields=fields)
         refresh_dipakai([(skor.nim_id, skor.kode_tes_id)])
         skor.refresh_from_db()
         log_action(
@@ -952,7 +1080,8 @@ def update_manual_score(admin, id_skor, data):
             (
                 f'Mengubah skor {skor.nim_id} {skor.kode_tes_id}'
                 f'{_label_percobaan(skor.percobaan)} '
-                f'dari {old_value} menjadi {format_decimal(nilai)}.'
+                f'dari {old_value} menjadi {format_decimal(nilai)}'
+                f'{_label_tanggal(skor.tanggal_tes, skor.nim.angkatan)}.'
             ),
         )
     return serialize_score(skor)

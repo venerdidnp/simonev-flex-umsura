@@ -209,6 +209,15 @@ FLEX_ANGKATAN_AWAL = 2025
 
 # Target persentase kelulusan tes kelulusan (S5) per angkatan.
 FLEX_TARGET_KELULUSAN_PERSEN = 90
+# Tes kelulusan (S5, TOEIC public test) adalah syarat ijazah: boleh diambil
+# mulai semester 5 sampai batas masa studi kampus (semester 14).
+FLEX_S5_SEMESTER_MULAI = 5
+FLEX_S5_SEMESTER_MAKS = 14
+# Bulan awal semester ganjil dan genap, untuk menghitung semester mahasiswa
+# dari tanggal (angkatan X: semester 1 mulai bulan ganjil tahun X).
+# ASUMSI, belum dikonfirmasi kampus.
+FLEX_BULAN_MULAI_GANJIL = 9
+FLEX_BULAN_MULAI_GENAP = 3
 # Default aturan dosen & tendik, dipakai sampai admin menyimpan aturan di
 # halaman Aturan (setelah itu nilai dari database yang berlaku).
 # TOEFL dosen: skor final minimal dan target persentase dosen yang

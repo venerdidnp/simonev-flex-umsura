@@ -697,11 +697,58 @@ export type ImportPreview = {
   baris: ImportRow[]
 }
 
+export type ImporSelStatus = 'BARU' | 'SAMA' | 'BERUBAH' | 'DITOLAK' | 'KOSONG'
+
+/** Satu sel nilai (satu kolom S1-S5) di pratinjau impor gabungan. */
+export type ImporGabunganSel = {
+  kolom: string
+  kode_tes: string | null
+  percobaan: number
+  nilai: string | null
+  nilai_lama: string | null
+  status: ImporSelStatus
+  alasan: string | null
+  /** Dikirim saat konfirmasi untuk menyetujui sel BERUBAH. */
+  kunci: string | null
+}
+
+export type ImporGabunganRow = {
+  baris: number
+  nim: string
+  nama: string
+  valid: boolean
+  alasan: string | null
+  mahasiswa_baru: boolean
+  keterangan: string | null
+  sel: ImporGabunganSel[]
+}
+
+export type ImporGabunganPreview = {
+  token: string
+  mode: 'gabungan'
+  nama_berkas: string
+  kedaluwarsa_pada: string
+  kolom: { kolom: string; judul: string; semester: number; percobaan: number }[]
+  kolom_diabaikan: string[]
+  ringkasan: {
+    total: number
+    baris_ditolak: number
+    mahasiswa_baru: number
+    baru: number
+    sama: number
+    berubah: number
+    ditolak: number
+  }
+  baris: ImporGabunganRow[]
+}
+
 export type ImportBatch = {
   id_batch: number
   peserta: Peserta
-  /** Kosong untuk batch TOEFL dosen. */
+  /** Kosong untuk batch TOEFL dosen dan impor gabungan. */
   kode_tes: string | null
+  /** GABUNGAN = satu file berisi beberapa kolom S1-S5. */
+  mode?: 'GABUNGAN' | 'PER_TES'
   jenis_tes: string
   nama_berkas: string
   waktu: string
@@ -714,6 +761,8 @@ export type ImportBatch = {
   percobaan: number
   status: string
   jumlah_skor: number
+  /** Nilai lama yang ditimpa (impor gabungan). */
+  jumlah_diubah?: number
 }
 
 export type BatchListResponse = {
@@ -1152,10 +1201,45 @@ export const api = {
     return request<BatchListResponse>(withQuery('/batch', { peserta }))
   },
 
+  previewImportGabungan(file: File) {
+    const formData = new FormData()
+    formData.append('file', file)
+    return request<ImporGabunganPreview>('/impor/gabungan/pratinjau', {
+      method: 'POST',
+      body: formData,
+    })
+  },
+
+  confirmImportGabungan(token: string, terapkan: string[]) {
+    return request<{
+      batch: ImportBatch
+      ringkasan: {
+        disimpan: number
+        diubah: number
+        mahasiswa_baru: number
+        ditolak: number
+        baris_ditolak: number
+      }
+    }>(`/impor/gabungan/${encodeURIComponent(token)}/konfirmasi`, {
+      method: 'POST',
+      body: jsonBody({ terapkan }),
+    })
+  },
+
+  downloadTemplateGabungan() {
+    return downloadFile(
+      '/impor/gabungan/template',
+      {},
+      'template_impor_gabungan_s1_s5.xlsx',
+    )
+  },
+
   cancelBatch(idBatch: number) {
     return request<{
       batch: ImportBatch
       skor_dihapus: number
+      nilai_dikembalikan?: number
+      perubahan_dilewati?: number
     }>(`/batch/${idBatch}/batal`, { method: 'POST' })
   },
 

@@ -20,6 +20,7 @@ from flex.models import (
     JenisTes,
     LogAudit,
     Mahasiswa,
+    PerubahanSkorImpor,
     Peserta,
     Skor,
     SkorOfficeComm,
@@ -542,6 +543,8 @@ def confirm_import(token, admin):
     file_path, metadata_path, metadata = _load_preview(token, admin)
     if metadata.get('peserta', Peserta.MAHASISWA) != Peserta.MAHASISWA:
         raise APIError('Pratinjau ini bukan impor skor mahasiswa.', 400)
+    if metadata.get('mode') == 'gabungan':
+        raise APIError('Pratinjau ini impor gabungan (S1-S5).', 400)
     jenis_tes = _jenis_tes(metadata.get('kode_tes'))
     percobaan = parse_percobaan(metadata.get('percobaan'))
     parsed = _validate_workbook(file_path, jenis_tes, percobaan)
@@ -657,16 +660,24 @@ def _batch_scores(batch):
     return BATCH_MODEL[batch.peserta].objects.filter(id_batch=batch)
 
 
+def _is_gabungan(batch):
+    return batch.peserta == Peserta.MAHASISWA and not batch.kode_tes_id
+
+
 def serialize_batch(batch):
+    gabungan = _is_gabungan(batch)
+    if batch.kode_tes_id:
+        jenis = batch.kode_tes.nama
+    elif gabungan:
+        jenis = 'Gabungan (S1\u2013S5)'
+    else:
+        jenis = BATCH_JENIS.get(batch.peserta, batch.peserta)
     return {
         'id_batch': batch.id_batch,
         'peserta': batch.peserta,
         'kode_tes': batch.kode_tes_id,
-        'jenis_tes': (
-            batch.kode_tes.nama
-            if batch.kode_tes_id
-            else BATCH_JENIS.get(batch.peserta, batch.peserta)
-        ),
+        'mode': 'GABUNGAN' if gabungan else 'PER_TES',
+        'jenis_tes': jenis,
         'nama_berkas': batch.nama_berkas,
         'waktu': batch.waktu.isoformat(),
         'admin': {
@@ -678,6 +689,9 @@ def serialize_batch(batch):
         'percobaan': batch.percobaan,
         'status': batch.status,
         'jumlah_skor': _batch_scores(batch).count(),
+        'jumlah_diubah': (
+            batch.perubahan_skor.count() if gabungan else 0
+        ),
     }
 
 
@@ -707,31 +721,81 @@ def cancel_batch(batch_id, admin):
             raise APIError('Batch impor sudah dibatalkan.', 400)
 
         batch_scores = _batch_scores(batch)
+        restored_count = 0
+        skipped_count = 0
         if batch.peserta != Peserta.MAHASISWA:
             deleted_count, _ = batch_scores.delete()
         else:
             affected = list(
                 batch_scores.values_list('nim_id', 'kode_tes_id'),
             )
+            # Impor gabungan: kembalikan nilai lama yang ditimpa.
+            restored, skipped_count = _restore_changes(batch)
+            restored_count = len(restored)
+            affected.extend(restored)
             deleted_count, _ = batch_scores.delete()
             # Jika tes ke-2 dibatalkan, tes ke-1 kembali dipakai.
             refresh_dipakai(affected)
         batch.status = BatchImpor.Status.DIBATALKAN
         batch.save(update_fields=['status'])
-        log_action(
-            admin,
-            LogAudit.Aksi.BATAL_BATCH,
-            (
-                f'Membatalkan batch #{batch.id_batch} '
-                f'({batch.nama_berkas}) dan menghapus '
-                f'{deleted_count} skor.'
-            ),
+        detail = (
+            f'Membatalkan batch #{batch.id_batch} '
+            f'({batch.nama_berkas}) dan menghapus '
+            f'{deleted_count} skor.'
         )
+        if restored_count or skipped_count:
+            detail += f' {restored_count} nilai dikembalikan ke nilai lama.'
+        if skipped_count:
+            detail += (
+                f' {skipped_count} nilai tidak dikembalikan karena sudah '
+                'diubah lagi setelah impor.'
+            )
+        log_action(admin, LogAudit.Aksi.BATAL_BATCH, detail)
 
     return {
         'batch': serialize_batch(batch),
         'skor_dihapus': deleted_count,
+        'nilai_dikembalikan': restored_count,
+        'perubahan_dilewati': skipped_count,
     }
+
+
+def _restore_changes(batch):
+    """Kembalikan nilai yang ditimpa impor gabungan.
+
+    Nilai yang sudah diubah lagi setelah impor (manual atau impor lain)
+    tidak disentuh. Kembalikan ([(nim, kode_tes)], jumlah_dilewati).
+    """
+    changes = list(
+        PerubahanSkorImpor.objects.filter(
+            id_batch=batch,
+            dikembalikan=False,
+        ),
+    )
+    if not changes:
+        return [], 0
+    scores = Skor.objects.select_for_update().in_bulk(
+        [change.id_skor_id for change in changes if change.id_skor_id],
+    )
+    restored = []
+    skipped = 0
+    to_update = []
+    for change in changes:
+        skor = scores.get(change.id_skor_id)
+        if skor is None or skor.nilai != change.nilai_baru:
+            skipped += 1
+            continue
+        skor.nilai = change.nilai_lama
+        to_update.append(skor)
+        change.dikembalikan = True
+        restored.append((skor.nim_id, skor.kode_tes_id))
+    Skor.objects.bulk_update(to_update, ['nilai'], batch_size=500)
+    PerubahanSkorImpor.objects.bulk_update(
+        [change for change in changes if change.dikembalikan],
+        ['dikembalikan'],
+        batch_size=500,
+    )
+    return restored, skipped
 
 
 def _validate_manual_score(nim, kode_tes, nilai):

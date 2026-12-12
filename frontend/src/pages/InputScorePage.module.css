@@ -737,3 +737,174 @@
   accent-color: var(--green);
   margin: 0;
 }
+
+/* ---- Impor gabungan (S1-S5 dalam satu file) ---- */
+.modeHint {
+  flex: 1 1 100%;
+}
+
+.gWarn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 17px;
+  border-radius: 16px;
+  background: #fff8e1;
+  border: 1px solid #ffe082;
+  color: #6d4c00;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+.gAll {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 9999px;
+  background: #fff;
+  border: 1px solid #ffd54f;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.gAll input,
+.gUbah input {
+  accent-color: #b26a00;
+  margin: 0;
+}
+
+.gBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 21px;
+  border-bottom: 1px solid var(--line);
+}
+
+.gLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.gLegend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gLegend i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  padding: 0;
+}
+
+.gSwSama {
+  background: var(--soft);
+  border: 1px solid var(--line);
+}
+
+.gFilter {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.gFilter button {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  cursor: pointer;
+}
+
+.gFilter button.gFilterOn {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+
+.gNote {
+  margin: 0;
+  padding: 8px 21px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+
+.gTable td.reason {
+  white-space: normal;
+  min-width: 220px;
+}
+
+.gVal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  border-radius: 8px;
+  padding: 3px 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.gBaru {
+  background: var(--mint);
+  color: var(--green);
+  border: 1px solid #a5d6a7;
+}
+
+.gUbah {
+  background: #fff8e1;
+  color: #6d4c00;
+  border: 1px solid #ffd54f;
+  cursor: pointer;
+}
+
+.gUbah s {
+  color: #8d6e63;
+  font-weight: 500;
+}
+
+.gUbahOn {
+  background: #ffecb3;
+  border-color: #f9a825;
+}
+
+.gTolak {
+  background: #ffebee;
+  color: #b71c1c;
+  border: 1px solid #ffcdd2;
+}
+
+.imp td.gDim {
+  color: #93a597;
+}
+
+.cnt.gCntUbah {
+  background: #fff8e1;
+  color: #6d4c00;
+}
+
+.cnt.gCntSama {
+  background: var(--soft);
+  color: var(--muted);
+}

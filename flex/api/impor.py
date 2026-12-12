@@ -1,6 +1,11 @@
 from django.http import HttpResponse
 
 from flex.api.common import api_view, json_response, parse_body
+from flex.services.impor_gabungan_service import (
+    confirm_gabungan,
+    generate_template_gabungan,
+    preview_gabungan,
+)
 from flex.services.impor_service import (
     cancel_batch,
     cancel_preview,
@@ -13,9 +18,7 @@ from flex.services.impor_service import (
 )
 
 
-@api_view('GET')
-def template(request):
-    file_bytes, filename = generate_template(request.GET.get('kode_tes'))
+def _excel_response(file_bytes, filename):
     response = HttpResponse(
         file_bytes,
         content_type=(
@@ -27,6 +30,30 @@ def template(request):
         f'attachment; filename="{filename}"'
     )
     return response
+
+
+@api_view('GET')
+def template(request):
+    return _excel_response(*generate_template(request.GET.get('kode_tes')))
+
+
+@api_view('GET')
+def template_gabungan(request):
+    return _excel_response(*generate_template_gabungan())
+
+
+@api_view('POST')
+def pratinjau_gabungan(request):
+    uploaded_file = request.FILES.get('file') or request.FILES.get('berkas')
+    return json_response(preview_gabungan(uploaded_file, request.flex_admin))
+
+
+@api_view('POST')
+def konfirmasi_gabungan(request, token):
+    data = parse_body(request)
+    return json_response(
+        confirm_gabungan(token, request.flex_admin, data.get('terapkan')),
+    )
 
 
 @api_view('POST')

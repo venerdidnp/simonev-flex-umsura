@@ -191,6 +191,43 @@ class Skor(models.Model):
         return f'{self.nim_id} - {self.kode_tes_id}: {self.nilai}'
 
 
+class PerubahanSkorImpor(models.Model):
+    """Nilai lama yang ditimpa impor gabungan, untuk pembatalan batch.
+
+    Skor yang diubah tetap milik batch asalnya; batch gabungan hanya
+    mencatat nilai lama dan baru agar bisa dikembalikan saat dibatalkan.
+    """
+
+    id_perubahan = models.BigAutoField(primary_key=True)
+    id_batch = models.ForeignKey(
+        BatchImpor,
+        on_delete=models.CASCADE,
+        related_name='perubahan_skor',
+    )
+    # Kosong jika skornya sudah dihapus (mis. batch asalnya dibatalkan).
+    id_skor = models.ForeignKey(
+        Skor,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    nim = models.CharField(max_length=11)
+    kode_tes = models.CharField(max_length=25)
+    percobaan = models.PositiveSmallIntegerField(default=1)
+    nilai_lama = models.DecimalField(max_digits=6, decimal_places=2)
+    nilai_baru = models.DecimalField(max_digits=6, decimal_places=2)
+    dikembalikan = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name_plural = 'Perubahan Skor Impor'
+
+    def __str__(self):
+        return (
+            f'{self.nim} {self.kode_tes}: '
+            f'{self.nilai_lama} -> {self.nilai_baru}'
+        )
+
+
 class Dosen(models.Model):
     # NIDN atau NIP (8-20 digit), mana yang dimiliki dosen.
     nidn = models.CharField(max_length=20, primary_key=True)

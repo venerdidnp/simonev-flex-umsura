@@ -30,6 +30,21 @@ urlpatterns = [
     path('audit', audit.audit_list, name='audit-list'),
     path('chat', chat.chat, name='chat'),
     path('impor/template', impor.template, name='impor-template'),
+    path(
+        'impor/gabungan/template',
+        impor.template_gabungan,
+        name='impor-gabungan-template',
+    ),
+    path(
+        'impor/gabungan/pratinjau',
+        impor.pratinjau_gabungan,
+        name='impor-gabungan-pratinjau',
+    ),
+    path(
+        'impor/gabungan/<str:token>/konfirmasi',
+        impor.konfirmasi_gabungan,
+        name='impor-gabungan-konfirmasi',
+    ),
     path('impor/pratinjau', impor.pratinjau, name='impor-pratinjau'),
     path(
         'impor/pratinjau/<str:token>',

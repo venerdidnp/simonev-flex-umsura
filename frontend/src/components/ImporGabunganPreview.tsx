@@ -1,0 +1,355 @@
+import { useState } from 'react'
+
+import ScoreIcon from './ScoreIcons'
+import type {
+  ImporGabunganPreview as Preview,
+  ImporGabunganRow,
+  ImporGabunganSel,
+} from '../services/api'
+import styles from '../pages/InputScorePage.module.css'
+
+type Filter = 'semua' | 'baru' | 'berubah' | 'masalah'
+
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'semua', label: 'Semua' },
+  { key: 'baru', label: 'Ada nilai baru' },
+  { key: 'berubah', label: 'Ada perubahan' },
+  { key: 'masalah', label: 'Bermasalah' },
+]
+
+/** 65.00 -> 65, 72.50 -> 72.5 */
+function angka(value: string | null): string {
+  if (value === null) return '—'
+  return value.replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')
+}
+
+function cocok(row: ImporGabunganRow, filter: Filter): boolean {
+  switch (filter) {
+    case 'baru':
+      return row.sel.some((sel) => sel.status === 'BARU')
+    case 'berubah':
+      return row.sel.some((sel) => sel.status === 'BERUBAH')
+    case 'masalah':
+      return !row.valid || row.sel.some((sel) => sel.status === 'DITOLAK')
+    default:
+      return true
+  }
+}
+
+function keterangan(row: ImporGabunganRow): string {
+  if (!row.valid) return row.alasan ?? 'Baris ditolak'
+  const items = row.sel
+    .filter((sel) => sel.status === 'DITOLAK' && sel.alasan)
+    .map((sel) => `${sel.kolom}: ${sel.alasan}`)
+  if (row.keterangan) items.unshift(row.keterangan)
+  return items.length > 0 ? items.join(' • ') : '—'
+}
+
+function Sel({
+  row,
+  sel,
+  approved,
+  onToggle,
+}: {
+  row: ImporGabunganRow
+  sel: ImporGabunganSel
+  approved: boolean
+  onToggle: (kunci: string) => void
+}) {
+  if (!row.valid) {
+    return <td className={`${styles.n} ${styles.gDim}`}>{sel.nilai ?? '—'}</td>
+  }
+
+  switch (sel.status) {
+    case 'BARU':
+      return (
+        <td className={styles.n}>
+          <span className={`${styles.gVal} ${styles.gBaru}`} title="Nilai baru">
+            {angka(sel.nilai)}
+          </span>
+        </td>
+      )
+    case 'SAMA':
+      return (
+        <td
+          className={`${styles.n} ${styles.gDim}`}
+          title="Sama dengan data di sistem, dilewati"
+        >
+          {angka(sel.nilai)}
+        </td>
+      )
+    case 'BERUBAH':
+      return (
+        <td className={styles.n}>
+          <label
+            className={`${styles.gVal} ${styles.gUbah} ${
+              approved ? styles.gUbahOn : ''
+            }`}
+            title={
+              approved
+                ? 'Perubahan akan diterapkan'
+                : 'Belum disetujui: nilai lama tetap dipakai'
+            }
+          >
+            <input
+              type="checkbox"
+              checked={approved}
+              onChange={() => sel.kunci && onToggle(sel.kunci)}
+              aria-label={`Terapkan perubahan ${sel.kolom} ${row.nim} dari ${angka(sel.nilai_lama)} menjadi ${angka(sel.nilai)}`}
+            />
+            <s>{angka(sel.nilai_lama)}</s>
+            <span aria-hidden="true">→</span>
+            <b>{angka(sel.nilai)}</b>
+          </label>
+        </td>
+      )
+    case 'DITOLAK':
+      return (
+        <td className={styles.n}>
+          <span
+            className={`${styles.gVal} ${styles.gTolak}`}
+            title={sel.alasan ?? 'Ditolak'}
+          >
+            {sel.nilai ?? '—'}
+          </span>
+        </td>
+      )
+    default:
+      // Sel kosong: tampilkan nilai di sistem (tidak berubah) jika ada.
+      return (
+        <td
+          className={`${styles.n} ${styles.gDim}`}
+          title={sel.nilai_lama ? 'Sel kosong; nilai di sistem tetap' : undefined}
+        >
+          {sel.nilai_lama ? angka(sel.nilai_lama) : '—'}
+        </td>
+      )
+  }
+}
+
+function ImporGabunganPreview({
+  preview,
+  isSaving,
+  isCancelling,
+  onSave,
+  onCancel,
+}: {
+  preview: Preview
+  isSaving: boolean
+  isCancelling: boolean
+  onSave: (terapkan: string[]) => void
+  onCancel: () => void
+}) {
+  const [approved, setApproved] = useState<Set<string>>(() => new Set())
+  const [filter, setFilter] = useState<Filter>('semua')
+  const { ringkasan } = preview
+
+  const kunciBerubah = preview.baris.flatMap((row) =>
+    row.valid
+      ? row.sel
+          .filter((sel) => sel.status === 'BERUBAH' && sel.kunci)
+          .map((sel) => sel.kunci as string)
+      : [],
+  )
+  const semuaDisetujui =
+    kunciBerubah.length > 0 && approved.size === kunciBerubah.length
+  const ditolak = ringkasan.ditolak + ringkasan.baris_ditolak
+  const bisaSimpan = ringkasan.baru + approved.size > 0 && !isSaving
+  const rows = preview.baris.filter((row) => cocok(row, filter))
+
+  const toggle = (kunci: string) => {
+    setApproved((current) => {
+      const next = new Set(current)
+      if (next.has(kunci)) next.delete(kunci)
+      else next.add(kunci)
+      return next
+    })
+  }
+
+  const toggleAll = () => {
+    setApproved(semuaDisetujui ? new Set() : new Set(kunciBerubah))
+  }
+
+  const saveLabel = [
+    ringkasan.baru > 0 ? `${ringkasan.baru} nilai baru` : '',
+    approved.size > 0 ? `${approved.size} perubahan` : '',
+  ]
+    .filter(Boolean)
+    .join(' + ')
+
+  return (
+    <>
+      {ringkasan.berubah > 0 && (
+        <div className={styles.gWarn} role="status">
+          <div className={styles.am}>
+            <span className={styles.ms}>warning</span>
+            <span>
+              {ringkasan.berubah} nilai di file berbeda dengan data di sistem
+              (ditandai kuning). Nilai lama tetap dipakai kecuali perubahannya
+              dicentang.
+            </span>
+          </div>
+          <label className={styles.gAll}>
+            <input
+              type="checkbox"
+              checked={semuaDisetujui}
+              onChange={toggleAll}
+            />
+            Terapkan semua perubahan ({approved.size}/{kunciBerubah.length})
+          </label>
+        </div>
+      )}
+
+      <section className={`${styles.card} ${styles.prev}`}>
+        <div className={styles.pvh}>
+          <div className={styles.l}>
+            <h3>Pratinjau Impor Gabungan</h3>
+            <span className={styles.chip}>{ringkasan.total} Baris</span>
+            <span className={styles.chip}>
+              Kolom: {preview.kolom.map((kolom) => kolom.kolom).join(', ')}
+            </span>
+          </div>
+          <div className={styles.r}>
+            <span className={`${styles.cnt} ${styles.ok}`}>
+              {ringkasan.baru} Baru
+            </span>
+            <span className={`${styles.cnt} ${styles.gCntUbah}`}>
+              {ringkasan.berubah} Berubah
+            </span>
+            <span className={`${styles.cnt} ${styles.gCntSama}`}>
+              {ringkasan.sama} Sama
+            </span>
+            <span className={`${styles.cnt} ${styles.bad}`}>
+              {ditolak} Ditolak
+            </span>
+            {ringkasan.mahasiswa_baru > 0 && (
+              <span className={`${styles.cnt} ${styles.baru}`}>
+                {ringkasan.mahasiswa_baru} Mahasiswa Baru
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className={styles.gBar}>
+          <div className={styles.gLegend} aria-label="Keterangan warna">
+            <span>
+              <i className={styles.gBaru} /> Baru, disimpan
+            </span>
+            <span>
+              <i className={styles.gUbah} /> Berubah, perlu dicentang
+            </span>
+            <span>
+              <i className={styles.gSwSama} /> Sama atau kosong, dilewati
+            </span>
+            <span>
+              <i className={styles.gTolak} /> Ditolak
+            </span>
+          </div>
+          <div className={styles.gFilter} role="group" aria-label="Saring baris">
+            {FILTERS.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={filter === item.key ? styles.gFilterOn : ''}
+                aria-pressed={filter === item.key}
+                onClick={() => setFilter(item.key)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {preview.kolom_diabaikan.length > 0 && (
+          <p className={styles.gNote}>
+            Kolom yang tidak dibaca: {preview.kolom_diabaikan.join(', ')}
+          </p>
+        )}
+
+        <div className={styles.tw}>
+          <table className={`${styles.imp} ${styles.gTable}`}>
+            <thead>
+              <tr>
+                <th>Baris</th>
+                <th>NIM</th>
+                <th>Nama</th>
+                {preview.kolom.map((kolom) => (
+                  <th key={kolom.kolom} className={styles.n} title={kolom.judul}>
+                    {kolom.kolom}
+                  </th>
+                ))}
+                <th>Keterangan</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr
+                  key={`${row.baris}-${row.nim}`}
+                  className={row.valid ? undefined : styles.err}
+                >
+                  <td>{row.baris}</td>
+                  <td>{row.nim || '—'}</td>
+                  <td>
+                    {row.nama || '—'}
+                    {row.mahasiswa_baru && (
+                      <span className={styles.baruTag}>Baru</span>
+                    )}
+                  </td>
+                  {row.sel.map((sel) => (
+                    <Sel
+                      key={sel.kolom}
+                      row={row}
+                      sel={sel}
+                      approved={sel.kunci !== null && approved.has(sel.kunci)}
+                      onToggle={toggle}
+                    />
+                  ))}
+                  <td className={styles.reason}>{keterangan(row)}</td>
+                </tr>
+              ))}
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={preview.kolom.length + 4} className={styles.gDim}>
+                    Tidak ada baris untuk saringan ini.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className={styles.foot}>
+          <span className={styles.fl}>
+            <ScoreIcon name="info" />
+            Sel kosong tidak menghapus nilai lama. Perubahan bisa dibatalkan
+            lewat Riwayat Impor.
+          </span>
+          <div className={styles.footActions}>
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={isCancelling || isSaving}
+              onClick={onCancel}
+            >
+              {isCancelling ? 'Membatalkan...' : 'Batalkan Pratinjau'}
+            </button>
+            <button
+              type="button"
+              className={styles.save}
+              disabled={!bisaSimpan}
+              onClick={() => onSave([...approved])}
+            >
+              <ScoreIcon name="save" />
+              {isSaving
+                ? 'Menyimpan...'
+                : saveLabel
+                  ? `Simpan ${saveLabel}`
+                  : 'Tidak ada yang disimpan'}
+            </button>
+          </div>
+        </div>
+      </section>
+    </>
+  )
+}
+
+export default ImporGabunganPreview

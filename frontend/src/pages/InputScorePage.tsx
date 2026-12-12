@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ChangeEvent, DragEvent, FormEvent } from 'react'
 
 import AppLayout from '../components/AppLayout'
+import ImporGabunganPreview from '../components/ImporGabunganPreview'
 import ScoreIcon from '../components/ScoreIcons'
 import {
   ApiError,
@@ -10,6 +11,7 @@ import {
   getErrorMessage,
 } from '../services/api'
 import type {
+  ImporGabunganPreview as GabunganPreview,
   ImportBatch,
   ImportPreview,
   Jalur,
@@ -19,6 +21,12 @@ import type {
 import styles from './InputScorePage.module.css'
 
 type TabKey = 'excel' | 'manual' | 'riwayat'
+type ImportMode = 'gabungan' | 'per_tes'
+
+const IMPORT_MODES: { key: ImportMode; label: string }[] = [
+  { key: 'gabungan', label: 'Gabungan S1–S5 (satu file)' },
+  { key: 'per_tes', label: 'Per jenis tes' },
+]
 
 function formatDateTime(value: string): string {
   const date = new Date(value)
@@ -99,6 +107,8 @@ function AttemptPicker({
 function InputScorePage() {
   const [activeTab, setActiveTab] = useState<TabKey>('excel')
   const [references, setReferences] = useState<ReferenceData | null>(null)
+  const [mode, setMode] = useState<ImportMode>('gabungan')
+  const [gabPreview, setGabPreview] = useState<GabunganPreview | null>(null)
   const [kodeTes, setKodeTes] = useState('')
   const [percobaan, setPercobaan] = useState(1)
   const [fileName, setFileName] = useState<string | null>(null)
@@ -178,18 +188,25 @@ function InputScorePage() {
       return
     }
 
-    if (!kodeTes) {
+    if (mode === 'per_tes' && !kodeTes) {
       setError('Pilih jenis tes sebelum mengunggah berkas.')
       return
     }
 
     setFileName(file.name)
     setPreview(null)
+    setGabPreview(null)
     setError('')
     setNotice('')
     setIsUploading(true)
 
     try {
+      if (mode === 'gabungan') {
+        const response = await api.previewImportGabungan(file)
+        setGabPreview(response)
+        setFileName(response.nama_berkas)
+        return
+      }
       const response = await api.previewImport(file, kodeTes, importPercobaan)
       setPreview(response)
       setFileName(response.nama_berkas)
@@ -234,6 +251,63 @@ function InputScorePage() {
     setFileName(null)
     setNotice('')
     setError('')
+  }
+
+  const handleModeChange = (value: ImportMode) => {
+    setMode(value)
+    setPreview(null)
+    setGabPreview(null)
+    setFileName(null)
+    setNotice('')
+    setError('')
+  }
+
+  const handleSaveGabungan = async (terapkan: string[]) => {
+    if (!gabPreview) return
+
+    setIsSaving(true)
+    setError('')
+    setNotice('')
+
+    try {
+      const response = await api.confirmImportGabungan(
+        gabPreview.token,
+        terapkan,
+      )
+      const { disimpan, diubah, mahasiswa_baru: baru } = response.ringkasan
+      setNotice(
+        `Batch #${response.batch.id_batch}: ${disimpan} nilai baru disimpan` +
+          (diubah > 0 ? `, ${diubah} nilai diubah` : '') +
+          '.' +
+          (baru > 0 ? ` ${baru} mahasiswa baru didaftarkan otomatis.` : ''),
+      )
+      setGabPreview(null)
+      setFileName(null)
+      await loadBatches()
+    } catch (saveError: unknown) {
+      setError(getErrorMessage(saveError))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handleCancelGabungan = async () => {
+    if (!gabPreview) return
+
+    setIsCancelling(true)
+    setError('')
+    setNotice('')
+
+    try {
+      await api.cancelPreview(gabPreview.token)
+      setNotice('Pratinjau impor dibatalkan.')
+      setGabPreview(null)
+      setFileName(null)
+    } catch (cancelError: unknown) {
+      setError(getErrorMessage(cancelError))
+    } finally {
+      setIsCancelling(false)
+    }
   }
 
   const handleRemoveInvalid = () => {
@@ -301,6 +375,15 @@ function InputScorePage() {
   }
 
   const handleTemplate = async () => {
+    if (mode === 'gabungan') {
+      setError('')
+      try {
+        await api.downloadTemplateGabungan()
+      } catch (downloadError: unknown) {
+        setError(getErrorMessage(downloadError))
+      }
+      return
+    }
     if (!kodeTes) {
       setError('Pilih jenis tes sebelum mengunduh template.')
       return
@@ -382,8 +465,15 @@ function InputScorePage() {
 
     try {
       const response = await api.cancelBatch(batch.id_batch)
+      const restored = response.nilai_dikembalikan ?? 0
+      const skipped = response.perubahan_dilewati ?? 0
       setNotice(
-        `Batch #${batch.id_batch} dibatalkan. ${response.skor_dihapus} skor dihapus.`,
+        `Batch #${batch.id_batch} dibatalkan. ${response.skor_dihapus} skor dihapus` +
+          (restored > 0 ? `, ${restored} nilai dikembalikan ke nilai lama` : '') +
+          '.' +
+          (skipped > 0
+            ? ` ${skipped} nilai tidak dikembalikan karena sudah diubah lagi setelah impor.`
+            : ''),
       )
       await loadBatches()
     } catch (cancelError: unknown) {
@@ -462,8 +552,9 @@ function InputScorePage() {
               <div>
                 <h2>Unggah File Skor Program FLEX</h2>
                 <p>
-                  Pilih jenis tes, unduh template, lalu unggah file .xlsx untuk
-                  divalidasi sebelum disimpan.
+                  {mode === 'gabungan'
+                    ? 'Unggah satu file berisi kolom S1–S5. File yang sama boleh diunggah ulang tiap semester: nilai baru disimpan, nilai yang sama dilewati, dan nilai yang berbeda ditandai kuning.'
+                    : 'Pilih jenis tes, unduh template, lalu unggah file .xlsx untuk divalidasi sebelum disimpan.'}
                 </p>
               </div>
               <button type="button" className={styles.dl} onClick={handleTemplate}>
@@ -473,33 +564,64 @@ function InputScorePage() {
             </div>
 
             <div className={styles.config}>
-              <div className={styles.field}>
-                <label htmlFor="import-jenis-tes">Jenis Tes</label>
-                <select
-                  id="import-jenis-tes"
-                  value={kodeTes}
-                  onChange={(event) => handleKodeTesChange(event.target.value)}
-                >
-                  <option value="">Pilih jenis tes</option>
-                  <JenisTesOptions jenisTes={references?.jenis_tes} />
-                </select>
-              </div>
-              <span className={styles.cap}>
-                {selectedJenis
-                  ? `Rentang nilai ${selectedJenis.nilai_min}–${selectedJenis.nilai_maks} • khusus mahasiswa ${JALUR_LABEL[selectedJenis.jalur]}`
-                  : 'Jenis tes menentukan validasi nilai.'}
-              </span>
-              {selectedJenis?.bisa_diulang && (
-                <AttemptPicker
-                  name="import-percobaan"
-                  value={percobaan}
-                  batasLulus={selectedJenis.batas_lulus ?? ''}
-                  onChange={(value) => {
-                    setPercobaan(value)
-                    setPreview(null)
-                    setFileName(null)
-                  }}
-                />
+              <fieldset className={styles.attempt}>
+                <legend>Mode Impor</legend>
+                <div className={styles.attemptOptions}>
+                  {IMPORT_MODES.map((item) => (
+                    <label
+                      key={item.key}
+                      className={mode === item.key ? styles.attemptOn : ''}
+                    >
+                      <input
+                        type="radio"
+                        name="import-mode"
+                        value={item.key}
+                        checked={mode === item.key}
+                        onChange={() => handleModeChange(item.key)}
+                      />
+                      {item.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {mode === 'gabungan' ? (
+                <span className={`${styles.cap} ${styles.modeHint}`}>
+                  Judul kolom: S1–S5 (atau nama tes, mis. Mapping, TOEIC
+                  Pembelajaran) dan “S5 Tes 2” untuk tes ulang. Boleh hanya
+                  sebagian kolom, mis. S4 saja. Kolom diterjemahkan sesuai
+                  jalur mahasiswa (Non-FAI / FAI).
+                </span>
+              ) : (
+                <>
+                  <div className={styles.field}>
+                    <label htmlFor="import-jenis-tes">Jenis Tes</label>
+                    <select
+                      id="import-jenis-tes"
+                      value={kodeTes}
+                      onChange={(event) => handleKodeTesChange(event.target.value)}
+                    >
+                      <option value="">Pilih jenis tes</option>
+                      <JenisTesOptions jenisTes={references?.jenis_tes} />
+                    </select>
+                  </div>
+                  <span className={styles.cap}>
+                    {selectedJenis
+                      ? `Rentang nilai ${selectedJenis.nilai_min}–${selectedJenis.nilai_maks} • khusus mahasiswa ${JALUR_LABEL[selectedJenis.jalur]}`
+                      : 'Jenis tes menentukan validasi nilai.'}
+                  </span>
+                  {selectedJenis?.bisa_diulang && (
+                    <AttemptPicker
+                      name="import-percobaan"
+                      value={percobaan}
+                      batasLulus={selectedJenis.batas_lulus ?? ''}
+                      onChange={(value) => {
+                        setPercobaan(value)
+                        setPreview(null)
+                        setFileName(null)
+                      }}
+                    />
+                  )}
+                </>
               )}
             </div>
 
@@ -677,11 +799,23 @@ function InputScorePage() {
             </>
           )}
 
-          {!preview && !isUploading && (
+          {gabPreview && (
+            <ImporGabunganPreview
+              key={gabPreview.token}
+              preview={gabPreview}
+              isSaving={isSaving}
+              isCancelling={isCancelling}
+              onSave={(terapkan) => void handleSaveGabungan(terapkan)}
+              onCancel={() => void handleCancelGabungan()}
+            />
+          )}
+
+          {!preview && !gabPreview && !isUploading && (
             <section className={`${styles.card} ${styles.prev}`}>
               <div className={styles.ph}>
-                Belum ada pratinjau. Pilih jenis tes dan unggah berkas .xlsx
-                untuk memulai validasi.
+                {mode === 'gabungan'
+                  ? 'Belum ada pratinjau. Unggah file .xlsx berisi kolom S1–S5 untuk memulai validasi.'
+                  : 'Belum ada pratinjau. Pilih jenis tes dan unggah berkas .xlsx untuk memulai validasi.'}
               </div>
             </section>
           )}

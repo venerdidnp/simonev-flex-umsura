@@ -70,7 +70,7 @@ PRODI = [
 ]
 
 # Kode NIM (digit 5-6 fakultas, 7-8 prodi). Juga diisi oleh migration
-# 0005_isi_kode_nim dan 0015-0019 (kode_nim_*); diisi ulang di sini karena
+# 0005_isi_kode_nim dan 0015-0020 (kode_nim_*); diisi ulang di sini karena
 # --reset menghapus semua fakultas/prodi.
 KODE_NIM_FAKULTAS = {
     'FT': '13',
@@ -79,6 +79,7 @@ KODE_NIM_FAKULTAS = {
     'FPSI': '17',
     'FIK': '16',
     'FEB': '12',
+    'FK': '18',
 }
 # Prodi yang memakai kode fakultas berbeda di NIM (D3 FIK = 06).
 KODE_NIM_FAKULTAS_PRODI = {'D3KP': '06', 'D3TLM': '06'}
@@ -98,6 +99,7 @@ KODE_NIM_PRODI = {
     'IF': '37',
     'AK': '20',
     'MN': '21',
+    'PD': '80',
     'IH': '40',
     'PSI': '70',
     'PBSI': '10',

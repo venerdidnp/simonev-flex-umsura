@@ -16,6 +16,7 @@ PRODI_UMSURA = [
     ('PGPAUD', 'S1 Pendidikan Guru - Pendidikan Anak Usia Dini', 'FPKS'),
     ('PGSD', 'S1 Pendidikan Guru Sekolah Dasar', 'FPKS'),
     ('DKV', 'S1 Desain Komunikasi Visual', 'FPKS'),
+    ('FID', 'S1 Film & Industri Digital', 'FPKS'),
     # Fakultas Teknik
     ('TE', 'S1 Teknik Elektro', 'FT'),
     ('TM', 'S1 Teknik Mesin', 'FT'),

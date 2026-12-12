@@ -49,6 +49,7 @@ PRODI = [
     ('PGPAUD', 'S1 Pendidikan Guru - Pendidikan Anak Usia Dini', 'FPKS'),
     ('PGSD', 'S1 Pendidikan Guru Sekolah Dasar', 'FPKS'),
     ('DKV', 'S1 Desain Komunikasi Visual', 'FPKS'),
+    ('FID', 'S1 Film dan Industri Digital', 'FPKS'),
     ('TE', 'S1 Teknik Elektro', 'FT'),
     ('TM', 'S1 Teknik Mesin', 'FT'),
     ('TS', 'S1 Teknik Sipil', 'FT'),
@@ -65,6 +66,22 @@ PRODI = [
     ('FAR', 'S1 Farmasi', 'FIK'),
     ('FIS', 'S1 Fisioterapi', 'FIK'),
 ]
+
+# Kode NIM (digit 5-6 fakultas, 7-8 prodi). Juga diisi oleh migration
+# 0005_isi_kode_nim dan 0015_kode_nim_fpks; diisi ulang di sini karena
+# --reset menghapus semua fakultas/prodi.
+KODE_NIM_FAKULTAS = {'FT': '13', 'FPKS': '11'}
+KODE_NIM_PRODI = {
+    'IF': '37',
+    'PBSI': '10',
+    'PBI': '11',
+    'PMAT': '12',
+    'PBIO': '13',
+    'PGPAUD': '14',
+    'PGSD': '15',
+    'DKV': '16',
+    'FID': '17',
+}
 
 # Fakultas jalur FAI (TOAFL). Juga diatur oleh migration 0008_isi_jalur_fai.
 FAKULTAS_FAI = ('FSIP',)
@@ -271,6 +288,10 @@ class Command(BaseCommand):
                     'kode_fakultas': fakultas_by_code[fakultas_code],
                 },
             )
+        for code, kode_nim in KODE_NIM_FAKULTAS.items():
+            Fakultas.objects.filter(pk=code).update(kode_nim=kode_nim)
+        for code, kode_nim in KODE_NIM_PRODI.items():
+            Prodi.objects.filter(pk=code).update(kode_nim=kode_nim)
 
         jenis_tes_by_code = {}
         jenis_tes_by_semester = {}

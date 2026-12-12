@@ -67,10 +67,15 @@ PRODI = [
     ('KB', 'S1 Kebidanan', 'FIK'),
     ('FAR', 'S1 Farmasi', 'FIK'),
     ('FIS', 'S1 Fisioterapi', 'FIK'),
+    ('PAI', 'S1 Pendidikan Agama Islam', 'FSIP'),
+    ('HKI', 'S1 Hukum Keluarga Islam', 'FSIP'),
+    ('SAA', 'S1 Studi Agama-Agama', 'FSIP'),
+    ('PBS', 'S1 Perbankan Syariah', 'FSIP'),
+    ('PBA', 'S1 Pendidikan Bahasa Arab', 'FSIP'),
 ]
 
 # Kode NIM (digit 5-6 fakultas, 7-8 prodi). Juga diisi oleh migration
-# 0005_isi_kode_nim dan 0015-0020 (kode_nim_*); diisi ulang di sini karena
+# 0005_isi_kode_nim dan 0015-0021 (kode_nim_*); diisi ulang di sini karena
 # --reset menghapus semua fakultas/prodi.
 KODE_NIM_FAKULTAS = {
     'FT': '13',
@@ -80,6 +85,7 @@ KODE_NIM_FAKULTAS = {
     'FIK': '16',
     'FEB': '12',
     'FK': '18',
+    'FSIP': '15',
 }
 # Prodi yang memakai kode fakultas berbeda di NIM (D3 FIK = 06).
 KODE_NIM_FAKULTAS_PRODI = {'D3KP': '06', 'D3TLM': '06'}
@@ -100,6 +106,11 @@ KODE_NIM_PRODI = {
     'AK': '20',
     'MN': '21',
     'PD': '80',
+    'PAI': '50',
+    'HKI': '51',
+    'SAA': '52',
+    'PBS': '53',
+    'PBA': '56',
     'IH': '40',
     'PSI': '70',
     'PBSI': '10',
@@ -115,7 +126,7 @@ KODE_NIM_PRODI = {
 # Fakultas jalur FAI (TOAFL). Juga diatur oleh migration 0008_isi_jalur_fai.
 FAKULTAS_FAI = ('FSIP',)
 
-# Prodi contoh untuk data dummy FAI saja (prodi FSIP asli belum ditetapkan).
+# Prodi untuk mahasiswa dummy jalur FAI.
 PRODI_DUMMY_FAI = ('PAI', 'S1 Pendidikan Agama Islam', 'FSIP')
 
 JENIS_TES = [

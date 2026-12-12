@@ -45,17 +45,25 @@ class Prodi(models.Model):
     nama = models.CharField(max_length=100)
     kode_fakultas = models.ForeignKey(Fakultas, on_delete=models.CASCADE)
     # Digit ke-7 dan ke-8 NIM, mis. S1 Informatika = '37'.
-    # Unik per fakultas.
     kode_nim = models.CharField(max_length=2, null=True, blank=True)
+    # Digit ke-5 dan ke-6 NIM jika prodi ini memakai kode fakultas yang
+    # berbeda dari Fakultas.kode_nim, mis. D3 di FIK = '06' (S1 = '16').
+    # Kosong = pakai kode fakultasnya. Pasangan (kode fakultas efektif,
+    # kode_nim) harus unik; dicek oleh NimResolver.
+    kode_nim_fakultas = models.CharField(max_length=2, null=True, blank=True)
 
     class Meta:
         verbose_name_plural = 'Prodi'
         constraints = [
             models.UniqueConstraint(
-                fields=('kode_fakultas', 'kode_nim'),
-                name='unique_prodi_kode_nim_per_fakultas',
+                fields=('kode_fakultas', 'kode_nim_fakultas', 'kode_nim'),
+                name='unique_prodi_kode_nim',
             ),
         ]
+
+    @property
+    def kode_nim_fakultas_efektif(self):
+        return self.kode_nim_fakultas or self.kode_fakultas.kode_nim
 
     def __str__(self):
         return f'{self.kode_prodi} - {self.nama}'

@@ -61,6 +61,8 @@ PRODI = [
     ('AK', 'S1 Akuntansi', 'FEB'),
     ('IH', 'S1 Ilmu Hukum', 'FH'),
     ('PSI', 'S1 Psikologi', 'FPSI'),
+    ('D3KP', 'D3 Keperawatan', 'FIK'),
+    ('D3TLM', 'D3 Teknologi Laboratorium Medis', 'FIK'),
     ('KP', 'S1 Keperawatan', 'FIK'),
     ('KB', 'S1 Kebidanan', 'FIK'),
     ('FAR', 'S1 Farmasi', 'FIK'),
@@ -68,10 +70,25 @@ PRODI = [
 ]
 
 # Kode NIM (digit 5-6 fakultas, 7-8 prodi). Juga diisi oleh migration
-# 0005_isi_kode_nim, 0015_kode_nim_fpks, dan 0016_kode_nim_fh_fpsi; diisi
-# ulang di sini karena --reset menghapus semua fakultas/prodi.
-KODE_NIM_FAKULTAS = {'FT': '13', 'FPKS': '11', 'FH': '14', 'FPSI': '17'}
+# 0005_isi_kode_nim, 0015_kode_nim_fpks, 0016_kode_nim_fh_fpsi, dan
+# 0017_kode_nim_fik; diisi ulang di sini karena --reset menghapus semua
+# fakultas/prodi.
+KODE_NIM_FAKULTAS = {
+    'FT': '13',
+    'FPKS': '11',
+    'FH': '14',
+    'FPSI': '17',
+    'FIK': '16',
+}
+# Prodi yang memakai kode fakultas berbeda di NIM (D3 FIK = 06).
+KODE_NIM_FAKULTAS_PRODI = {'D3KP': '06', 'D3TLM': '06'}
 KODE_NIM_PRODI = {
+    'D3KP': '60',
+    'D3TLM': '62',
+    'KP': '60',
+    'KB': '64',
+    'FAR': '66',
+    'FIS': '68',
     'IF': '37',
     'IH': '40',
     'PSI': '70',
@@ -293,7 +310,10 @@ class Command(BaseCommand):
         for code, kode_nim in KODE_NIM_FAKULTAS.items():
             Fakultas.objects.filter(pk=code).update(kode_nim=kode_nim)
         for code, kode_nim in KODE_NIM_PRODI.items():
-            Prodi.objects.filter(pk=code).update(kode_nim=kode_nim)
+            Prodi.objects.filter(pk=code).update(
+                kode_nim=kode_nim,
+                kode_nim_fakultas=KODE_NIM_FAKULTAS_PRODI.get(code),
+            )
 
         jenis_tes_by_code = {}
         jenis_tes_by_semester = {}

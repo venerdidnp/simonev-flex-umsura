@@ -2,11 +2,15 @@
 
 Format NIM (11 digit): AAAA FF PP NNN
   AAAA = angkatan        (mis. 2024)
-  FF   = kode fakultas   (mis. 13 = Fakultas Teknik)
-  PP   = kode prodi      (mis. 37 = S1 Informatika, unik per fakultas)
+  FF   = kode fakultas   (mis. 13 = Fakultas Teknik). Satu fakultas bisa
+         punya lebih dari satu kode, mis. FIK: 16 untuk S1, 06 untuk D3
+         (Prodi.kode_nim_fakultas).
+  PP   = kode prodi      (mis. 37 = S1 Informatika). Unik bersama FF:
+         FIK 06 60 = D3 Keperawatan, FIK 16 60 = S1 Keperawatan.
   NNN  = nomor urut      (mis. 023)
 """
 
+import logging
 import re
 
 from django.conf import settings
@@ -14,6 +18,8 @@ from django.utils import timezone
 
 from flex.models import Fakultas, Prodi
 
+
+logger = logging.getLogger(__name__)
 
 NIM_PATTERN = re.compile(r'^\d{11}$')
 
@@ -43,17 +49,35 @@ class NimResolver:
     """
 
     def __init__(self):
+        # Kode FF -> fakultas (kode utama fakultas dan kode khusus prodi).
         self.fakultas_by_kode = {
             fakultas.kode_nim: fakultas
             for fakultas in Fakultas.objects.exclude(kode_nim__isnull=True)
             .exclude(kode_nim='')
         }
-        self.prodi_by_kode = {
-            (prodi.kode_fakultas_id, prodi.kode_nim): prodi
-            for prodi in Prodi.objects.select_related('kode_fakultas')
+        # (FF, PP) -> prodi.
+        self.prodi_by_kode = {}
+        for prodi in (
+            Prodi.objects.select_related('kode_fakultas')
             .exclude(kode_nim__isnull=True)
             .exclude(kode_nim='')
-        }
+        ):
+            kode_fakultas = prodi.kode_nim_fakultas_efektif
+            if not kode_fakultas:
+                continue
+            self.fakultas_by_kode.setdefault(kode_fakultas, prodi.kode_fakultas)
+            key = (kode_fakultas, prodi.kode_nim)
+            if key in self.prodi_by_kode:
+                # Data kode NIM bentrok: jangan menebak prodinya.
+                logger.warning(
+                    'Kode NIM %s%s dipakai dua prodi: %s dan %s',
+                    *key,
+                    self.prodi_by_kode[key],
+                    prodi.kode_prodi,
+                )
+                self.prodi_by_kode[key] = None
+                continue
+            self.prodi_by_kode[key] = prodi
         self.angkatan_awal, self.angkatan_akhir = angkatan_range()
 
     def resolve(self, nim):
@@ -79,13 +103,17 @@ class NimResolver:
                 'belum terdaftar'
             )
 
-        prodi = self.prodi_by_kode.get(
-            (fakultas.kode_fakultas, parts['kode_prodi']),
-        )
+        key = (parts['kode_fakultas'], parts['kode_prodi'])
+        if key in self.prodi_by_kode and self.prodi_by_kode[key] is None:
+            return None, (
+                f"Kode {parts['kode_fakultas']}{parts['kode_prodi']} pada NIM "
+                'dipakai lebih dari satu prodi; hubungi admin sistem'
+            )
+        prodi = self.prodi_by_kode.get(key)
         if prodi is None:
             return None, (
                 f"Kode prodi {parts['kode_prodi']} pada NIM belum terdaftar "
-                f'di {fakultas.nama}'
+                f"di {fakultas.nama} (kode {parts['kode_fakultas']})"
             )
 
         return {'prodi': prodi, 'angkatan': angkatan}, None

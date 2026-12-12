@@ -68,11 +68,13 @@ PRODI = [
 ]
 
 # Kode NIM (digit 5-6 fakultas, 7-8 prodi). Juga diisi oleh migration
-# 0005_isi_kode_nim dan 0015_kode_nim_fpks; diisi ulang di sini karena
-# --reset menghapus semua fakultas/prodi.
-KODE_NIM_FAKULTAS = {'FT': '13', 'FPKS': '11'}
+# 0005_isi_kode_nim, 0015_kode_nim_fpks, dan 0016_kode_nim_fh_fpsi; diisi
+# ulang di sini karena --reset menghapus semua fakultas/prodi.
+KODE_NIM_FAKULTAS = {'FT': '13', 'FPKS': '11', 'FH': '14', 'FPSI': '17'}
 KODE_NIM_PRODI = {
     'IF': '37',
+    'IH': '40',
+    'PSI': '70',
     'PBSI': '10',
     'PBI': '11',
     'PMAT': '12',

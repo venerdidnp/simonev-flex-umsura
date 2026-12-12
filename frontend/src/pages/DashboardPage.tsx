@@ -10,6 +10,7 @@ import DosenDashboard from '../components/DosenDashboard'
 import type { DosenScope } from '../components/DosenDashboard'
 import ScoreTrendChart from '../components/ScoreTrendChart'
 import TendikDashboard from '../components/TendikDashboard'
+import TerbaikKegiatan from '../components/TerbaikKegiatan'
 import type { TendikScope } from '../components/TendikDashboard'
 import { api, getErrorMessage } from '../services/api'
 import type {
@@ -239,6 +240,16 @@ function DashboardPage() {
       return
     }
 
+    try {
+      await openPreview('rekap', rekapFilters())
+    } catch (exportFailure: unknown) {
+      setExportError(getErrorMessage(exportFailure))
+    } finally {
+      setIsExporting(false)
+    }
+  }
+
+  const rekapFilters = () => {
     const filters: Record<string, string | number> = { jalur }
     if (current.level === 'fakultas' && current.kode) {
       filters.kode_fakultas = current.kode
@@ -249,9 +260,15 @@ function DashboardPage() {
     if (angkatan) {
       filters.angkatan = angkatan
     }
+    return filters
+  }
 
+  // Rekap satu kegiatan (mis. Mapping S1) tanpa menunggu S5.
+  const handleExportKegiatan = async (kodeTes: string) => {
+    setIsExporting(true)
+    setExportError('')
     try {
-      await openPreview('rekap', filters)
+      await openPreview('rekap', { ...rekapFilters(), kode_tes: kodeTes })
     } catch (exportFailure: unknown) {
       setExportError(getErrorMessage(exportFailure))
     } finally {
@@ -830,6 +847,17 @@ function DashboardPage() {
           )}
         </div>
       </section>
+
+      <TerbaikKegiatan
+        key={jalur}
+        tingkat={current.level}
+        kode={current.kode}
+        scopeLabel={scopeLabel}
+        angkatan={angkatan}
+        jalur={jalur}
+        isExporting={isExporting}
+        onExport={(kodeTes) => void handleExportKegiatan(kodeTes)}
+      />
       </>
       )}
       {previewModal}

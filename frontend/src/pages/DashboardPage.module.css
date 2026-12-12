@@ -756,3 +756,26 @@ button.sc:disabled {
   font-weight: 600;
   color: var(--green);
 }
+
+/* ---- Terbaik per kegiatan ---- */
+.kegiatanBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.kegiatanBar .selw {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.kegiatanBar .selw select {
+  max-width: 100%;
+}
+
+.dim {
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}

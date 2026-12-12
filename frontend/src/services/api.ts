@@ -480,6 +480,35 @@ export type DashboardData = {
   kelompok: DashboardGroup[]
 }
 
+export type KegiatanTes = {
+  kode_tes: string
+  semester: number
+  label: string
+  nama: string
+  nilai_min: string
+  nilai_maks: string
+  n: number
+}
+
+export type TerbaikKegiatanItem = {
+  peringkat: number
+  nim: string
+  nama: string
+  angkatan: number
+  prodi: { kode_prodi: string; nama: string }
+  fakultas: { kode_fakultas: string; nama: string }
+  nilai: string
+  percobaan: number
+}
+
+export type TerbaikKegiatanData = {
+  jenis_tes: KegiatanTes[]
+  dipilih: KegiatanTes | null
+  jumlah_maks: number
+  total: number
+  hasil: TerbaikKegiatanItem[]
+}
+
 export type ComparisonData = {
   dimensi: string
   filter: {
@@ -1023,6 +1052,18 @@ export const api = {
     jalur?: Jalur
   }) {
     return request<DashboardData>(withQuery('/dashboard', params))
+  },
+
+  getTerbaikKegiatan(params: {
+    tingkat?: string
+    kode?: string
+    angkatan?: string | number
+    kode_tes?: string
+    jalur?: Jalur
+  }) {
+    return request<TerbaikKegiatanData>(
+      withQuery('/dashboard/terbaik', params),
+    )
   },
 
   getComparison(params: {

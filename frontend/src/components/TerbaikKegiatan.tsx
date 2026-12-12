@@ -1,0 +1,187 @@
+import { useEffect, useState } from 'react'
+import chevronDownIcon from '../assets/icons/chevron-down.svg'
+import printIcon from '../assets/icons/print.svg'
+import styles from '../pages/DashboardPage.module.css'
+import { api, getErrorMessage } from '../services/api'
+import type { Jalur, TerbaikKegiatanData } from '../services/api'
+
+type TerbaikKegiatanProps = {
+  tingkat: 'universitas' | 'fakultas' | 'prodi'
+  kode: string | null
+  scopeLabel: string
+  angkatan: string
+  jalur: Jalur
+  isExporting: boolean
+  onExport: (kodeTes: string) => void
+}
+
+type Loaded = {
+  key: string
+  data: TerbaikKegiatanData | null
+  error: string
+}
+
+function formatNilai(value: string) {
+  const number = Number(value)
+  return Number.isFinite(number)
+    ? number.toLocaleString('id-ID', { maximumFractionDigits: 2 })
+    : value
+}
+
+/**
+ * Peringkat per kegiatan (tes satu semester): muncul begitu nilai tes itu
+ * diimpor, tanpa menunggu S5 atau status RECOMMENDED.
+ */
+function TerbaikKegiatan({
+  tingkat,
+  kode,
+  scopeLabel,
+  angkatan,
+  jalur,
+  isExporting,
+  onExport,
+}: TerbaikKegiatanProps) {
+  // '' berarti otomatis: tes semester terakhir yang sudah punya nilai.
+  const [kodeTes, setKodeTes] = useState('')
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const requestKey = [tingkat, kode, angkatan, jalur, kodeTes].join('|')
+
+  useEffect(() => {
+    let active = true
+    api
+      .getTerbaikKegiatan({
+        tingkat,
+        kode: kode ?? undefined,
+        angkatan: angkatan || undefined,
+        jalur,
+        kode_tes: kodeTes || undefined,
+      })
+      .then((data) => {
+        if (active) setLoaded({ key: requestKey, data, error: '' })
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setLoaded({
+            key: requestKey,
+            data: null,
+            error: getErrorMessage(loadError),
+          })
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [angkatan, jalur, kode, kodeTes, requestKey, tingkat])
+
+  const isLoading = loaded?.key !== requestKey
+  const data = loaded?.data ?? null
+  const dipilih = data?.dipilih ?? null
+  const selected = kodeTes || dipilih?.kode_tes || ''
+  const shown = data ? Math.min(data.total, data.jumlah_maks) : 0
+
+  return (
+    <section className={`${styles.card} ${styles.cands}`}>
+      <div className={styles.row}>
+        <div>
+          <h2 className={styles.h2}>Terbaik per Kegiatan</h2>
+          <p className={styles.muted}>
+            {isLoading && !data
+              ? 'Memuat peringkat...'
+              : dipilih
+                ? `Menampilkan ${shown} dari ${data?.total ?? 0} mahasiswa yang sudah mengikuti ${dipilih.label} ${dipilih.nama} di ${scopeLabel}, diurutkan dari nilai tertinggi. Tidak menunggu S5.`
+                : 'Belum ada jenis tes untuk jalur ini.'}
+          </p>
+        </div>
+        <span className={`${styles.chip} ${styles.chipOk}`}>
+          {data?.jumlah_maks ?? '—'} Terbaik • {dipilih?.label ?? '—'}
+        </span>
+      </div>
+
+      <div className={styles.kegiatanBar}>
+        <div className={styles.selw}>
+          <select
+            aria-label="Pilih kegiatan"
+            value={selected}
+            onChange={(event) => setKodeTes(event.target.value)}
+            disabled={!data}
+          >
+            {(data?.jenis_tes ?? []).map((jenis) => (
+              <option key={jenis.kode_tes} value={jenis.kode_tes}>
+                {jenis.label} • {jenis.nama} ({jenis.n} nilai)
+              </option>
+            ))}
+          </select>
+          <img
+            className={styles.sel}
+            src={chevronDownIcon}
+            alt=""
+            aria-hidden="true"
+          />
+        </div>
+        <button
+          type="button"
+          className={styles.pillbtn}
+          onClick={() => selected && onExport(selected)}
+          disabled={!selected || isExporting}
+        >
+          <img src={printIcon} alt="" aria-hidden="true" />
+          {isExporting ? 'Menyiapkan...' : `Ekspor PDF ${dipilih?.label ?? ''}`}
+        </button>
+      </div>
+
+      {loaded?.error && loaded.key === requestKey ? (
+        <p className={styles.state} role="alert">
+          {loaded.error}
+        </p>
+      ) : (
+        <div
+          className={`${styles.candList} ${isLoading ? styles.dim : ''}`}
+          tabIndex={0}
+          aria-label="Daftar peringkat per kegiatan"
+          aria-busy={isLoading}
+        >
+          {data && data.hasil.length === 0 ? (
+            <p className={styles.state}>
+              Belum ada nilai {dipilih?.label} {dipilih?.nama} pada lingkup ini.
+            </p>
+          ) : (
+            data?.hasil.map((item) => (
+              <div key={item.nim} className={styles.cand}>
+                <div className={styles.candL}>
+                  <span
+                    className={`${styles.rank} ${
+                      item.peringkat <= 3 ? styles.rankTop : ''
+                    }`}
+                  >
+                    #{item.peringkat}
+                  </span>
+                  <div className={styles.candInfo}>
+                    <b>
+                      {item.nama}{' '}
+                      <span className={styles.cap}>• {item.nim}</span>
+                    </b>
+                    <span className={styles.cap}>
+                      {item.prodi.nama} • Angkatan {item.angkatan}
+                    </span>
+                  </div>
+                </div>
+                <div className={styles.candR}>
+                  <span className={styles.dpill}>
+                    {dipilih?.label}: {formatNilai(item.nilai)}
+                  </span>
+                  {item.percobaan > 1 && (
+                    <span className={styles.recBadge}>
+                      Tes ke-{item.percobaan}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+export default TerbaikKegiatan

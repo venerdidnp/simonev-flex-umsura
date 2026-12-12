@@ -592,6 +592,110 @@ def get_dashboard(filters):
     }
 
 
+def _jenis_tes_label(jenis_tes):
+    return {
+        'kode_tes': jenis_tes.kode_tes,
+        'semester': jenis_tes.semester,
+        'label': semester_label(jenis_tes.semester),
+        'nama': jenis_tes.nama,
+        'nilai_min': format_decimal(jenis_tes.nilai_min),
+        'nilai_maks': format_decimal(jenis_tes.nilai_maks),
+    }
+
+
+def get_terbaik_kegiatan(filters):
+    """Peringkat mahasiswa untuk satu kegiatan (tes satu semester).
+
+    Tidak menunggu S5 dan tidak mensyaratkan status RECOMMENDED: cukup
+    nilai tes itu (nilai yang dipakai, yaitu tertinggi bila tes diulang).
+    Jumlah yang ditampilkan mengikuti tingkat: 20 universitas, 10
+    fakultas, 5 prodi. Tanpa kode_tes, dipilih tes semester terakhir yang
+    sudah punya nilai di lingkup ini.
+    """
+    tingkat = (filters.get('tingkat') or 'universitas').lower()
+    if tingkat not in JUMLAH_KANDIDAT:
+        raise APIError(
+            'Tingkat harus universitas, fakultas, atau prodi.',
+            400,
+        )
+    kode = (filters.get('kode') or '').strip() or None
+    angkatan = _parse_angkatan(filters.get('angkatan'))
+    jalur = parse_jalur(filters.get('jalur'))
+
+    students_queryset, _ = _scope_queryset(tingkat, kode, angkatan)
+    students_queryset = _filter_jalur(students_queryset, jalur)
+    jenis_list = list(_jenis_tes_queryset(jalur))
+    skor_scope = Skor.objects.filter(
+        nim_id__in=students_queryset.values('nim'),
+        dipakai=True,
+    )
+    jumlah_per_tes = dict(
+        skor_scope.filter(kode_tes__in=jenis_list)
+        .values('kode_tes')
+        .annotate(n=Count('id_skor'))
+        .values_list('kode_tes', 'n'),
+    )
+
+    dipilih = _parse_jenis_tes(filters.get('kode_tes'))
+    if dipilih is not None and dipilih.jalur != jalur:
+        raise APIError('Jenis tes tidak sesuai dengan jalur.', 400)
+    if dipilih is None:
+        sudah_ada = [
+            jenis for jenis in jenis_list if jumlah_per_tes.get(jenis.kode_tes)
+        ]
+        if sudah_ada:
+            dipilih = sudah_ada[-1]
+        elif jenis_list:
+            dipilih = jenis_list[0]
+
+    jumlah = JUMLAH_KANDIDAT[tingkat]
+    hasil = []
+    total = 0
+    if dipilih is not None:
+        skor_tes = skor_scope.filter(kode_tes=dipilih)
+        total = skor_tes.count()
+        teratas = skor_tes.select_related(
+            'nim__kode_prodi__kode_fakultas',
+        ).order_by('-nilai', 'nim_id')[:jumlah]
+        for peringkat, skor in enumerate(teratas, start=1):
+            mahasiswa = _serialize_mahasiswa(skor.nim)
+            hasil.append(
+                {
+                    'peringkat': peringkat,
+                    **mahasiswa,
+                    'nilai': format_decimal(skor.nilai),
+                    'percobaan': skor.percobaan,
+                },
+            )
+
+    return {
+        'filter': {
+            'tingkat': tingkat,
+            'kode': kode,
+            'angkatan': angkatan,
+            'jalur': jalur,
+        },
+        'jenis_tes': [
+            {
+                **_jenis_tes_label(jenis),
+                'n': jumlah_per_tes.get(jenis.kode_tes, 0),
+            }
+            for jenis in jenis_list
+        ],
+        'dipilih': (
+            {
+                **_jenis_tes_label(dipilih),
+                'n': jumlah_per_tes.get(dipilih.kode_tes, 0),
+            }
+            if dipilih is not None
+            else None
+        ),
+        'jumlah_maks': jumlah,
+        'total': total,
+        'hasil': hasil,
+    }
+
+
 def get_comparison(filters):
     dimensi = (filters.get('dimensi') or filters.get('tingkat')
                or 'fakultas').lower()

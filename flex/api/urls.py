@@ -124,6 +124,11 @@ urlpatterns = [
     path('tendik/<str:nip>', tendik.tendik_detail, name='tendik-detail'),
     path('dashboard', dashboard.dashboard, name='dashboard'),
     path(
+        'dashboard/terbaik',
+        dashboard.terbaik,
+        name='dashboard-terbaik',
+    ),
+    path(
         'dashboard/perbandingan',
         dashboard.perbandingan,
         name='dashboard-perbandingan',

@@ -13,12 +13,14 @@ from flex.models import (
     LogAudit,
     Mahasiswa,
     Prodi,
+    Skor,
 )
 from flex.services import dosen_service, tendik_service
 from flex.services.audit_logger import audit_queryset, log_action
 from flex.services.errors import APIError
 from flex.services.rekomendasi_service import parse_jalur
 from flex.services.skor_service import get_profile
+from flex.services.utils import format_decimal, semester_label
 
 
 def _now_label():
@@ -154,9 +156,27 @@ def _readable_filters(filters):
     return '; '.join(parts)
 
 
+def _jenis_kegiatan(filters):
+    """Jenis tes untuk rekap per kegiatan, atau None untuk rekap S1-S5."""
+    kode_tes = str(filters.get('kode_tes') or '').strip()
+    if not kode_tes:
+        return None
+    jenis_tes = JenisTes.objects.filter(pk=kode_tes).first()
+    if jenis_tes is None:
+        raise APIError('Jenis tes tidak ditemukan.', 404)
+    jalur = _jalur_filter(filters)
+    if jalur is not None and jenis_tes.jalur != jalur:
+        raise APIError('Jenis tes tidak sesuai dengan jalur.', 400)
+    return jenis_tes
+
+
 def _rekap_filename(filters):
     scope = _scope(filters)
-    parts = ['Rekap', scope['nama']]
+    parts = ['Rekap']
+    jenis_tes = _jenis_kegiatan(filters)
+    if jenis_tes is not None:
+        parts.append(f'{jenis_tes.nama} {semester_label(jenis_tes.semester)}')
+    parts.append(scope['nama'])
     if scope['angkatan']:
         parts.append(f"Angkatan {scope['angkatan']}")
 
@@ -469,6 +489,87 @@ def _table(headers, rows, center=(), numbered=True):
     }
 
 
+def _rekap_kegiatan(filters, jenis_tes):
+    """Rekap satu kegiatan (mis. Mapping S1) tanpa menunggu S5.
+
+    Diurutkan dari nilai tertinggi; mahasiswa yang belum mengikuti tes
+    tetap dicantumkan di bawah, urut NIM.
+    """
+    scope = _scope(filters)
+    include_prodi = not str(filters.get('prodi') or '').strip()
+    students = list(_filtered_students(filters))
+    nilai = dict(
+        Skor.objects.filter(
+            nim_id__in=[mahasiswa.nim for mahasiswa in students],
+            kode_tes=jenis_tes,
+            dipakai=True,
+        ).values_list('nim_id', 'nilai'),
+    )
+    sudah = sorted(
+        (mahasiswa for mahasiswa in students if mahasiswa.nim in nilai),
+        key=lambda mahasiswa: (-nilai[mahasiswa.nim], mahasiswa.nim),
+    )
+    belum = [mahasiswa for mahasiswa in students if mahasiswa.nim not in nilai]
+
+    rows = []
+    for peringkat, mahasiswa in enumerate(sudah + belum, start=1):
+        values = [
+            peringkat if mahasiswa.nim in nilai else '\u2014',
+            mahasiswa.nim,
+            mahasiswa.nama,
+        ]
+        if include_prodi:
+            values.append(mahasiswa.kode_prodi.nama)
+        values.append(mahasiswa.angkatan)
+        values.append(
+            format_decimal(nilai[mahasiswa.nim])
+            if mahasiswa.nim in nilai
+            else '\u2014',
+        )
+        rows.append(values)
+
+    headers = ['Peringkat', 'NIM', 'Nama']
+    if include_prodi:
+        headers.append('Prodi')
+    headers.extend(['Angkatan', 'Nilai'])
+    label = semester_label(jenis_tes.semester)
+    kegiatan = (
+        f'{label} \u2022 {jenis_tes.nama} (skala '
+        f'{jenis_tes.nilai_min.normalize():f}\u2013'
+        f'{jenis_tes.nilai_maks.normalize():f})'
+    )
+    daftar_nilai = [nilai[mahasiswa.nim] for mahasiswa in sudah]
+    info = scope['rows'] + [
+        ['Kegiatan', kegiatan],
+        ['Jumlah Mahasiswa', len(students)],
+        ['Sudah Mengikuti Tes', len(sudah)],
+        ['Belum Mengikuti Tes', len(belum)],
+    ]
+    if daftar_nilai:
+        info.extend(
+            [
+                [
+                    'Rata-rata Nilai',
+                    format_decimal(sum(daftar_nilai) / len(daftar_nilai)),
+                ],
+                ['Nilai Tertinggi', format_decimal(max(daftar_nilai))],
+            ],
+        )
+    return {
+        'title': f'Rekap Skor {jenis_tes.nama} ({label})',
+        'subtitle': scope['judul'],
+        'header': f"{jenis_tes.nama} {label} \u2022 {scope['judul']}",
+        'info': info,
+        'legend': False,
+        'table': _table(
+            headers,
+            rows,
+            center=(0, len(headers) - 2, len(headers) - 1),
+            numbered=False,
+        ),
+    }
+
+
 def _build_data(jenis, filters):
     """Isi dokumen: judul, keterangan, dan tabel untuk setiap jenis PDF."""
     if jenis == 'profil':
@@ -496,6 +597,9 @@ def _build_data(jenis, filters):
         }
 
     if jenis == 'rekap':
+        jenis_tes = _jenis_kegiatan(filters)
+        if jenis_tes is not None:
+            return _rekap_kegiatan(filters, jenis_tes)
         scope = _scope(filters)
         # Kolom Prodi tidak perlu kalau rekapnya untuk satu prodi.
         include_prodi = not str(filters.get('prodi') or '').strip()

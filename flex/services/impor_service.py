@@ -28,7 +28,11 @@ from flex.models import (
 )
 from flex.services.audit_logger import log_action
 from flex.services.errors import APIError
-from flex.services.nim_service import NIM_PATTERN, NimResolver
+from flex.services.nim_service import (
+    NIM_PATTERN,
+    PESAN_FORMAT_NIM,
+    NimResolver,
+)
 from flex.services.periode_service import (
     HEADER_TANGGAL,
     info_tanggal,
@@ -136,7 +140,8 @@ def generate_template(kode_tes):
     info['A6'] = 'Format NIM'
     info['B6'] = (
         '11 digit: angkatan (4) + kode fakultas (2) + kode prodi (2) '
-        '+ nomor urut (3), mis. 20251337023'
+        '+ nomor urut (3), mis. 20251337023. FKG 12 digit (kode '
+        'fakultas 3 digit), mis. 202511090020'
     )
     info['A7'] = 'Mahasiswa baru'
     info['B7'] = (
@@ -378,7 +383,7 @@ def _validate_workbook(file_path, jenis_tes, percobaan=1, tanggal_tes=None):
             if not raw_nim:
                 alasan = 'NIM kosong'
             elif not NIM_PATTERN.match(raw_nim):
-                alasan = 'NIM harus 11 digit angka'
+                alasan = PESAN_FORMAT_NIM
             elif raw_nim not in mahasiswa_map:
                 if percobaan > 1:
                     # Tes ulang butuh tes ke-1, jadi NIM pasti sudah ada.

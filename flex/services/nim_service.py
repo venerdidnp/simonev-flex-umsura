@@ -1,13 +1,18 @@
 """Membaca struktur NIM UMSURA.
 
-Format NIM (11 digit): AAAA FF PP NNN
+Format NIM: AAAA FF PP NNN (11 digit) atau AAAA FFF PP NNN (12 digit)
   AAAA = angkatan        (mis. 2024)
-  FF   = kode fakultas   (mis. 13 = Fakultas Teknik). Satu fakultas bisa
-         punya lebih dari satu kode, mis. FIK: 16 untuk S1, 06 untuk D3
-         (Prodi.kode_nim_fakultas).
-  PP   = kode prodi      (mis. 37 = S1 Informatika). Unik bersama FF:
-         FIK 06 60 = D3 Keperawatan, FIK 16 60 = S1 Keperawatan.
-  NNN  = nomor urut      (mis. 023)
+  FF   = kode fakultas   (mis. 13 = Fakultas Teknik). Umumnya 2 digit; FKG
+         memakai 3 digit (110), sehingga NIM-nya 12 digit, mis.
+         2025 110 90 020. Satu fakultas bisa punya lebih dari satu kode,
+         mis. FIK: 16 untuk S1, 06 untuk D3 (Prodi.kode_nim_fakultas).
+  PP   = kode prodi      (mis. 37 = S1 Informatika). Selalu 2 digit tepat
+         sebelum nomor urut. Unik bersama FF: FIK 06 60 = D3 Keperawatan,
+         FIK 16 60 = S1 Keperawatan.
+  NNN  = nomor urut      (mis. 023), selalu 3 digit terakhir.
+
+Panjang NIM menentukan panjang FF, jadi kode 2 dan 3 digit tidak bisa
+tertukar: NIM 11 digit hanya cocok dengan kode fakultas 2 digit.
 """
 
 import logging
@@ -21,7 +26,8 @@ from flex.models import Fakultas, Prodi
 
 logger = logging.getLogger(__name__)
 
-NIM_PATTERN = re.compile(r'^\d{11}$')
+NIM_PATTERN = re.compile(r'^\d{11,12}$')
+PESAN_FORMAT_NIM = 'NIM harus 11 digit angka (12 digit untuk FKG)'
 
 
 def parse_nim(nim):
@@ -31,9 +37,9 @@ def parse_nim(nim):
         return None
     return {
         'angkatan': int(nim[0:4]),
-        'kode_fakultas': nim[4:6],
-        'kode_prodi': nim[6:8],
-        'nomor': nim[8:11],
+        'kode_fakultas': nim[4:-5],
+        'kode_prodi': nim[-5:-3],
+        'nomor': nim[-3:],
     }
 
 
@@ -87,7 +93,7 @@ class NimResolver:
         """
         parts = parse_nim(nim)
         if parts is None:
-            return None, 'NIM harus 11 digit angka'
+            return None, PESAN_FORMAT_NIM
 
         angkatan = parts['angkatan']
         if not (self.angkatan_awal <= angkatan <= self.angkatan_akhir):

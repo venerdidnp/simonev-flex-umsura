@@ -27,6 +27,9 @@ import {
 } from '../services/periodeS5'
 import styles from './InputScorePage.module.css'
 
+// NIM 11 digit; FKG 12 digit (kode fakultas 3 digit, mis. 202511090020).
+const NIM_POLA = /^\d{11,12}$/
+
 type TabKey = 'excel' | 'manual' | 'riwayat'
 type ImportMode = 'gabungan' | 'per_tes'
 
@@ -275,7 +278,7 @@ function InputScorePage() {
     const jenis = references?.jenis_tes.find(
       (item) => item.kode_tes === manualKodeTes,
     )
-    if (!jenis?.bisa_diulang || !/^\d{11}$/.test(nim)) return
+    if (!jenis?.bisa_diulang || !NIM_POLA.test(nim)) return
     let cancelled = false
     const timer = window.setTimeout(() => {
       api
@@ -1108,7 +1111,7 @@ function InputScorePage() {
                 id="manual-nim"
                 type="text"
                 inputMode="numeric"
-                maxLength={11}
+                maxLength={12}
                 placeholder="00000000001"
                 value={manualNim}
                 onChange={(event) => {
@@ -1178,7 +1181,7 @@ function InputScorePage() {
                   }`}
                   aria-live="polite"
                 >
-                  {!/^\d{11}$/.test(manualNimTrim)
+                  {!NIM_POLA.test(manualNimTrim)
                     ? 'Isi NIM untuk melihat semester tes.'
                     : manualMhs === undefined
                       ? 'Mengecek NIM...'

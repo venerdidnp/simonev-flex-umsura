@@ -86,6 +86,8 @@ KODE_NIM_FAKULTAS = {
     'FEB': '12',
     'FK': '18',
     'FSIP': '15',
+    # FKG 3 digit: NIM-nya 12 digit, mis. 2025 110 90 020.
+    'FKG': '110',
 }
 # Prodi yang memakai kode fakultas berbeda di NIM (D3 FIK = 06).
 KODE_NIM_FAKULTAS_PRODI = {'D3KP': '06', 'D3TLM': '06'}
@@ -106,6 +108,7 @@ KODE_NIM_PRODI = {
     'AK': '20',
     'MN': '21',
     'PD': '80',
+    'PDG': '90',
     'PAI': '50',
     'HKI': '51',
     'SAA': '52',

@@ -25,9 +25,10 @@ class Fakultas(models.Model):
         choices=Jalur.choices,
         default=Jalur.NON_FAI,
     )
-    # Digit ke-5 dan ke-6 NIM, mis. Fakultas Teknik = '13'.
+    # Kode fakultas di NIM (setelah 4 digit angkatan), mis. Fakultas
+    # Teknik = '13'. Umumnya 2 digit; FKG 3 digit ('110', NIM 12 digit).
     kode_nim = models.CharField(
-        max_length=2,
+        max_length=3,
         unique=True,
         null=True,
         blank=True,
@@ -44,13 +45,14 @@ class Prodi(models.Model):
     kode_prodi = models.CharField(max_length=10, primary_key=True)
     nama = models.CharField(max_length=100)
     kode_fakultas = models.ForeignKey(Fakultas, on_delete=models.CASCADE)
-    # Digit ke-7 dan ke-8 NIM, mis. S1 Informatika = '37'.
+    # Kode prodi di NIM (2 digit sebelum nomor urut), mis. S1 Informatika
+    # = '37'.
     kode_nim = models.CharField(max_length=2, null=True, blank=True)
-    # Digit ke-5 dan ke-6 NIM jika prodi ini memakai kode fakultas yang
-    # berbeda dari Fakultas.kode_nim, mis. D3 di FIK = '06' (S1 = '16').
+    # Kode fakultas di NIM jika prodi ini memakai kode yang berbeda dari
+    # Fakultas.kode_nim, mis. D3 di FIK = '06' (S1 = '16').
     # Kosong = pakai kode fakultasnya. Pasangan (kode fakultas efektif,
     # kode_nim) harus unik; dicek oleh NimResolver.
-    kode_nim_fakultas = models.CharField(max_length=2, null=True, blank=True)
+    kode_nim_fakultas = models.CharField(max_length=3, null=True, blank=True)
 
     class Meta:
         verbose_name_plural = 'Prodi'
@@ -70,7 +72,8 @@ class Prodi(models.Model):
 
 
 class Mahasiswa(models.Model):
-    nim = models.CharField(max_length=11, primary_key=True)
+    # 11 digit (AAAA FF PP NNN), atau 12 digit untuk FKG (AAAA FFF PP NNN).
+    nim = models.CharField(max_length=12, primary_key=True)
     nama = models.CharField(max_length=100, db_index=True)
     kode_prodi = models.ForeignKey(Prodi, on_delete=models.CASCADE)
     angkatan = models.SmallIntegerField()
@@ -231,7 +234,7 @@ class PerubahanSkorImpor(models.Model):
         null=True,
         blank=True,
     )
-    nim = models.CharField(max_length=11)
+    nim = models.CharField(max_length=12)
     kode_tes = models.CharField(max_length=25)
     percobaan = models.PositiveSmallIntegerField(default=1)
     nilai_lama = models.DecimalField(max_digits=6, decimal_places=2)

@@ -51,7 +51,11 @@ from flex.services.impor_service import (
     _write_metadata,
     serialize_batch,
 )
-from flex.services.nim_service import NIM_PATTERN, NimResolver
+from flex.services.nim_service import (
+    NIM_PATTERN,
+    PESAN_FORMAT_NIM,
+    NimResolver,
+)
 from flex.services.periode_service import (
     HEADER_TANGGAL,
     info_tanggal,
@@ -360,7 +364,7 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None):
         if not raw_nim:
             alasan = 'NIM kosong'
         elif not NIM_PATTERN.match(raw_nim):
-            alasan = 'NIM harus 11 digit angka'
+            alasan = PESAN_FORMAT_NIM
         elif nim_counts.get(raw_nim, 0) > 1:
             alasan = 'NIM muncul lebih dari sekali di file'
         elif mahasiswa is None:
@@ -879,7 +883,8 @@ def generate_template_gabungan():
         '(mis. Mapping, TOEIC Pembelajaran).',
         'Kolom diterjemahkan sesuai jalur mahasiswa (Non-FAI / FAI).',
         'NIM 11 digit: angkatan (4) + kode fakultas (2) + kode prodi (2) + '
-        'nomor urut (3). NIM baru didaftarkan otomatis; kolom Nama wajib.',
+        'nomor urut (3); FKG 12 digit (kode fakultas 3 digit, mis. '
+        '202511090020). NIM baru didaftarkan otomatis; kolom Nama wajib.',
         'Untuk mendaftarkan mahasiswa sebelum ada nilai, cukup isi NIM dan '
         'Nama dan biarkan kolom nilai kosong (atau hapus kolom S1-S5).',
         'Tanggal tes S5 (TOEIC public test) diisi di form unggah dan berlaku '

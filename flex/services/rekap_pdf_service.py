@@ -18,6 +18,14 @@ from flex.models import (
 from flex.services import dosen_service, tendik_service
 from flex.services.audit_logger import audit_queryset, log_action
 from flex.services.errors import APIError
+from flex.services.percobaan_service import aturan_kelulusan
+from flex.services.periode_service import (
+    STATUS_LABEL as STATUS_S5_LABEL,
+    info_tanggal,
+    semester_maks,
+    semester_mulai,
+    status_s5,
+)
 from flex.services.rekomendasi_service import parse_jalur
 from flex.services.skor_service import get_profile
 from flex.services.utils import format_decimal, semester_label
@@ -397,6 +405,60 @@ def _semester_legend_html():
     )
 
 
+def _tanggal_pendek(value):
+    """'2028-03-15' atau date -> '15-03-2028'."""
+    if not value:
+        return None
+    text = value.isoformat() if hasattr(value, 'isoformat') else str(value)
+    tahun, bulan, hari = text[:10].split('-')
+    return f'{hari}-{bulan}-{tahun}'
+
+
+def _ringkasan_status_s5(statuses):
+    """'Lulus 10 • Perlu tes ulang 2 • ...' untuk daftar kode status S5."""
+    hitung = {}
+    for status in statuses:
+        hitung[status] = hitung.get(status, 0) + 1
+    teks = ' \u2022 '.join(
+        f'{label} {hitung[status]}'
+        for status, label in STATUS_S5_LABEL.items()
+        if hitung.get(status)
+    )
+    return teks or '\u2014'
+
+
+def _info_status_s5(statuses):
+    return [
+        [
+            f'Status Tes S5 (semester {semester_mulai()}\u2013{semester_maks()})',
+            _ringkasan_status_s5(statuses),
+        ],
+    ]
+
+
+def _waktu_tes_s5(profile):
+    """'semester 6 (15-03-2028); tes ke-2: semester 7 (...)' atau None."""
+    kode_tes = profile['tes_ulang']['kode_tes']
+    baris = next(
+        (row for row in profile['semester'] if row['kode_tes'] == kode_tes),
+        None,
+    )
+    if baris is None:
+        return None
+    bagian = []
+    for item in baris.get('percobaan', []):
+        if item.get('semester_tes') is None:
+            continue
+        teks = (
+            f"semester {item['semester_tes']} "
+            f"({_tanggal_pendek(item['tanggal_tes'])})"
+        )
+        if item['percobaan'] > 1:
+            teks = f'tes ke-{item["percobaan"]}: {teks}'
+        bagian.append(teks)
+    return '; '.join(bagian) or None
+
+
 def _student_rows(profiles, include_prodi=True):
     rows = []
     for profile in profiles:
@@ -443,7 +505,29 @@ def _profile_info(profile):
         ],
         ['Kategori', profile['kategori']],
         ['Status Rekomendasi', _status_label(profile['status_rekomendasi'])],
-    ]
+    ] + _info_s5_profil(profile)
+
+
+def _info_s5_profil(profile):
+    status = profile.get('status_s5')
+    if not status:
+        return []
+    rows = []
+    if status['semester_sekarang'] > 0:
+        rows.append(['Semester Saat Ini', status['semester_sekarang']])
+    rows.append(
+        [
+            'Status Tes S5',
+            (
+                f"{status['label']} (syarat ijazah, boleh semester "
+                f"{status['semester_mulai']}\u2013{status['semester_maks']})"
+            ),
+        ],
+    )
+    waktu = _waktu_tes_s5(profile)
+    if waktu:
+        rows.append(['Tes S5 Diambil', waktu])
+    return rows
 
 
 def _latest_results(filters):
@@ -511,6 +595,20 @@ def _rekap_kegiatan(filters, jenis_tes):
     )
     belum = [mahasiswa for mahasiswa in students if mahasiswa.nim not in nilai]
 
+    # Tes kelulusan (S5): tampilkan semester saat tes diambil dan status S5.
+    kode_lulus, batas_lulus = aturan_kelulusan(jenis_tes.jalur)
+    kelulusan = jenis_tes.kode_tes == kode_lulus
+    tanggal = {}
+    percobaan = {}
+    if kelulusan:
+        for nim, ke, nilai_tes, tanggal_tes, dipakai in Skor.objects.filter(
+            nim_id__in=[mahasiswa.nim for mahasiswa in students],
+            kode_tes=jenis_tes,
+        ).values_list('nim_id', 'percobaan', 'nilai', 'tanggal_tes', 'dipakai'):
+            percobaan.setdefault(nim, {})[ke] = nilai_tes
+            if dipakai:
+                tanggal[nim] = tanggal_tes
+
     rows = []
     for peringkat, mahasiswa in enumerate(sudah + belum, start=1):
         values = [
@@ -526,12 +624,20 @@ def _rekap_kegiatan(filters, jenis_tes):
             if mahasiswa.nim in nilai
             else '\u2014',
         )
+        if kelulusan:
+            semester_tes, _ = info_tanggal(
+                mahasiswa.angkatan,
+                tanggal.get(mahasiswa.nim),
+            )
+            values.append(semester_tes if semester_tes is not None else '\u2014')
         rows.append(values)
 
     headers = ['Peringkat', 'NIM', 'Nama']
     if include_prodi:
         headers.append('Prodi')
     headers.extend(['Angkatan', 'Nilai'])
+    if kelulusan:
+        headers.append('Smt Tes')
     label = semester_label(jenis_tes.semester)
     kegiatan = (
         f'{label} \u2022 {jenis_tes.nama} (skala '
@@ -555,6 +661,17 @@ def _rekap_kegiatan(filters, jenis_tes):
                 ['Nilai Tertinggi', format_decimal(max(daftar_nilai))],
             ],
         )
+    if kelulusan:
+        info.extend(
+            _info_status_s5(
+                status_s5(
+                    mahasiswa.angkatan,
+                    percobaan.get(mahasiswa.nim, {}),
+                    batas_lulus,
+                )
+                for mahasiswa in students
+            ),
+        )
     return {
         'title': f'Rekap Skor {jenis_tes.nama} ({label})',
         'subtitle': scope['judul'],
@@ -564,7 +681,9 @@ def _rekap_kegiatan(filters, jenis_tes):
         'table': _table(
             headers,
             rows,
-            center=(0, len(headers) - 2, len(headers) - 1),
+            center=(0, len(headers) - 3, len(headers) - 2, len(headers) - 1)
+            if kelulusan
+            else (0, len(headers) - 2, len(headers) - 1),
             numbered=False,
         ),
     }
@@ -618,7 +737,13 @@ def _build_data(jenis, filters):
             'title': 'Rekap Skor Program FLEX',
             'subtitle': scope['judul'],
             'header': scope['judul'],
-            'info': scope['rows'] + [['Jumlah Mahasiswa', len(profiles)]],
+            'info': scope['rows']
+            + [['Jumlah Mahasiswa', len(profiles)]]
+            + _info_status_s5(
+                profile['status_s5']['status']
+                for profile in profiles
+                if profile.get('status_s5')
+            ),
             'legend': True,
             'table': _table(
                 headers,

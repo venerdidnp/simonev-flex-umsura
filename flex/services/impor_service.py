@@ -143,6 +143,14 @@ def generate_template(kode_tes):
         'NIM yang belum terdaftar didaftarkan otomatis saat impor '
         'dikonfirmasi. Kolom Nama wajib diisi.'
     )
+    if _is_kelulusan(jenis_tes):
+        info['A8'] = 'Tanggal tes'
+        info['B8'] = (
+            'Isi Tanggal Tes S5 di form unggah (berlaku untuk semua baris). '
+            'Jika tanggalnya berbeda per mahasiswa, tambahkan kolom '
+            '"Tanggal Tes" (DD/MM/YYYY). Tes S5 boleh diambil semester 5 '
+            'sampai 14; semester tes dihitung otomatis dari angkatan.'
+        )
     info.column_dimensions['A'].width = 16
     info.column_dimensions['B'].width = 90
 

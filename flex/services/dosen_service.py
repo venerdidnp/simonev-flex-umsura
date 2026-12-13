@@ -4,7 +4,7 @@ Skor TOEFL ITP terdiri dari tiga komponen (Listening, Structure/Grammar,
 Reading). Skor final = (L + S + R) x 10 / 3, dibulatkan, rentang 310-677.
 
 Capaian dosen memakai nilai tertinggi: dosen dihitung mencapai batas
-(default 450) sejak tahun pertama ia meraihnya, walaupun tes berikutnya
+(default 500) sejak tahun pertama ia meraihnya, walaupun tes berikutnya
 lebih rendah.
 """
 

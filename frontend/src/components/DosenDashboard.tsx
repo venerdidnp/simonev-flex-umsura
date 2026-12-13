@@ -104,7 +104,7 @@ function DosenDashboard({
   }
 
   const aturan = data?.aturan
-  const batas = aturan?.batas_lulus ?? 450
+  const batas = aturan?.batas_lulus ?? 500
   const target = aturan?.target_persen ?? 50
   const targetYear = aturan?.target_tahun ?? 2029
   const summary = data?.ringkasan

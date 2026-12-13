@@ -221,8 +221,8 @@ FLEX_BULAN_MULAI_GENAP = 3
 # Default aturan dosen & tendik, dipakai sampai admin menyimpan aturan di
 # halaman Aturan (setelah itu nilai dari database yang berlaku).
 # TOEFL dosen: skor final minimal dan target persentase dosen yang
-# mencapainya pada tahun target.
-FLEX_DOSEN_BATAS_LULUS = 450
+# mencapainya pada tahun target (dikonfirmasi atasan: 500, 50% pada 2029).
+FLEX_DOSEN_BATAS_LULUS = 500
 FLEX_DOSEN_TARGET_PERSEN = 50
 FLEX_DOSEN_TARGET_TAHUN = 2029
 # Office Communication tendik: nilai akhir minimal dan target persentase

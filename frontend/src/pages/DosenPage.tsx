@@ -126,7 +126,7 @@ function DosenPage() {
   )
 
   const aturan = references?.dosen
-  const batas = aturan?.batas_lulus ?? 450
+  const batas = aturan?.batas_lulus ?? 500
   const komponen = aturan?.komponen ?? KOMPONEN_DEFAULT
   const fakultasList = references?.fakultas ?? []
   const totalPages = list ? Math.max(1, Math.ceil(list.count / PAGE_SIZE)) : 1

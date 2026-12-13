@@ -241,6 +241,8 @@ function DashboardPage() {
   const [error, setError] = useState('')
   const [exportError, setExportError] = useState('')
   const [isExporting, setIsExporting] = useState(false)
+  // '' = rekap semua semester (S1–S5); selain itu kode tes satu semester.
+  const [exportTes, setExportTes] = useState('')
   const { openPreview, previewModal } = usePdfPreview()
 
   const current = trail[trail.length - 1]
@@ -368,13 +370,28 @@ function DashboardPage() {
     }
 
     try {
-      await openPreview('rekap', rekapFilters())
+      await openPreview(
+        'rekap',
+        exportTesAktif
+          ? { ...rekapFilters(), kode_tes: exportTesAktif }
+          : rekapFilters(),
+      )
     } catch (exportFailure: unknown) {
       setExportError(getErrorMessage(exportFailure))
     } finally {
       setIsExporting(false)
     }
   }
+
+  // Pilihan semester ekspor hanya berlaku bila tes itu ada di jalur aktif.
+  const opsiExportTes = (references?.jenis_tes ?? [])
+    .filter((jenis) => jenis.jalur === jalur)
+    .sort((a, b) => a.semester - b.semester)
+  const exportTesAktif = opsiExportTes.some(
+    (jenis) => jenis.kode_tes === exportTes,
+  )
+    ? exportTes
+    : ''
 
   const rekapFilters = () => {
     const filters: Record<string, string | number> = { jalur }
@@ -516,6 +533,28 @@ function DashboardPage() {
             />
           </div>
           </>
+          )}
+          {peserta === 'MAHASISWA' && (
+            <div className={styles.selw}>
+              <select
+                aria-label="Isi rekap PDF"
+                value={exportTesAktif}
+                onChange={(event) => setExportTes(event.target.value)}
+              >
+                <option value="">Ekspor: Semua (S1–S5)</option>
+                {opsiExportTes.map((jenis) => (
+                  <option key={jenis.kode_tes} value={jenis.kode_tes}>
+                    Ekspor: S{jenis.semester} saja • {jenis.nama}
+                  </option>
+                ))}
+              </select>
+              <img
+                className={styles.sel}
+                src={chevronDownIcon}
+                alt=""
+                aria-hidden="true"
+              />
+            </div>
           )}
           <button
             type="button"

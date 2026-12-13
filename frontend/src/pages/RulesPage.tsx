@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import AppLayout from '../components/AppLayout'
+import KonfirmasiAturanDialog from '../components/KonfirmasiAturanDialog'
+import type { PerubahanAturan } from '../components/KonfirmasiAturanDialog'
 import PesertaRulePanel from '../components/PesertaRulePanel'
 import RuleIcon from '../components/RuleIcons'
 import ScoreIcon from '../components/ScoreIcons'
@@ -117,6 +119,11 @@ function RulesPage() {
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
+  // Aturan yang menunggu konfirmasi "Ya, simpan" dari admin.
+  const [pending, setPending] = useState<{
+    parameter: RuleParameter
+    perubahan: PerubahanAturan[]
+  } | null>(null)
   const toastTimer = useRef<number | null>(null)
 
   useEffect(
@@ -266,17 +273,68 @@ function RulesPage() {
       },
     }
 
+    const lama = activeRule?.parameter
+    const belumAda = '—'
+    const semuaPerubahan: PerubahanAturan[] = [
+      {
+        label: 'Nama aturan',
+        dari: lama ? (lama.nama ?? DEFAULT_NAME[jalur]) : belumAda,
+        ke: parameter.nama ?? DEFAULT_NAME[jalur],
+      },
+      {
+        label: `Nilai minimal lulus ${testName}`,
+        dari: lama ? String(lama.nilai_min_kelulusan ?? 0) : belumAda,
+        ke: String(thresholdNumber),
+      },
+      {
+        label: 'Batas Sangat Bagus',
+        dari: lama
+          ? String(
+              lama.kategori?.['Sangat Bagus']?.min ??
+                Number(lama.nilai_min_kelulusan ?? 0) + 60,
+            )
+          : belumAda,
+        ke: String(veryGoodNumber),
+      },
+      {
+        label: 'Semester wajib',
+        dari: lama
+          ? (lama.semester_wajib ?? [1, 2, 3, 4, 5])
+              .map((item) => `S${item}`)
+              .join(', ')
+          : belumAda,
+        ke: (parameter.semester_wajib ?? []).map((item) => `S${item}`).join(', '),
+      },
+    ]
+    const perubahan = lama
+      ? semuaPerubahan.filter((item) => item.dari !== item.ke)
+      : semuaPerubahan
+
+    // Tanpa perubahan, tidak ada versi baru (mencegah versi dobel).
+    if (lama && perubahan.length === 0) {
+      setError('')
+      showToast('Tidak ada perubahan yang perlu disimpan')
+      return
+    }
+
+    setError('')
+    setPending({ parameter, perubahan })
+  }
+
+  const handleConfirmSave = async () => {
+    if (!pending) return
     setIsSaving(true)
     setError('')
 
     try {
-      await api.saveRule(TUJUAN_JALUR[jalur], parameter)
+      await api.saveRule(TUJUAN_JALUR[jalur], pending.parameter)
       await loadRules(jalur)
       showToast('Perubahan aturan disimpan')
     } catch (saveError: unknown) {
       setError(getErrorMessage(saveError))
     } finally {
       setIsSaving(false)
+      setPending(null)
     }
   }
 
@@ -559,6 +617,15 @@ function RulesPage() {
       </div>
 
       {toastElement}
+      {pending && (
+        <KonfirmasiAturanDialog
+          judul={`Aturan ${JALUR_LABEL[jalur]}`}
+          perubahan={pending.perubahan}
+          isSaving={isSaving}
+          onCancel={() => setPending(null)}
+          onConfirm={() => void handleConfirmSave()}
+        />
+      )}
     </AppLayout>
   )
 }

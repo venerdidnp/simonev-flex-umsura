@@ -162,6 +162,17 @@ def save_rule(tujuan, parameter, admin):
             )
 
     with transaction.atomic():
+        # Isi sama dengan aturan aktif: tidak perlu versi baru (mencegah
+        # versi kembar karena klik ganda atau permintaan berulang).
+        aktif = (
+            AturanRekomendasi.objects.select_for_update()
+            .filter(tujuan=tujuan, aktif=True)
+            .order_by('-berlaku_sejak', '-versi')
+            .first()
+        )
+        if aktif is not None and aktif.parameter == parameter:
+            return serialize_rule(aktif)
+
         AturanRekomendasi.objects.filter(
             tujuan=tujuan,
             aktif=True,

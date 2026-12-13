@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { TUJUAN_PESERTA, api, getErrorMessage } from '../services/api'
 import type { PesertaAturan, Rule, RuleParameter } from '../services/api'
 import styles from '../pages/RulesPage.module.css'
+import KonfirmasiAturanDialog from './KonfirmasiAturanDialog'
+import type { PerubahanAturan } from './KonfirmasiAturanDialog'
 import RuleIcon from './RuleIcons'
 import ScoreIcon from './ScoreIcons'
 
@@ -76,6 +78,11 @@ function PesertaRulePanel({ peserta, onSaved }: Props) {
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState('')
   const [tahunIni] = useState(currentYear)
+  // Aturan yang menunggu konfirmasi "Ya, simpan" dari admin.
+  const [pending, setPending] = useState<{
+    parameter: RuleParameter
+    perubahan: PerubahanAturan[]
+  } | null>(null)
 
   const applyParameter = (parameter: RuleParameter) => {
     setName(parameter.nama ?? '')
@@ -149,16 +156,61 @@ function PesertaRulePanel({ peserta, onSaved }: Props) {
       ...(config.withYear ? { target_tahun: tahunNumber } : {}),
     }
 
+    // Pembanding: aturan aktif, atau default bila belum pernah disimpan.
+    const lama = activeRule?.parameter ?? defaults
+    const tandaDefault = activeRule ? '' : ' (default)'
+    const semuaPerubahan: PerubahanAturan[] = [
+      {
+        label: 'Nama aturan',
+        dari: `${lama.nama ?? ''}${tandaDefault}`,
+        ke: parameter.nama ?? String(defaults.nama ?? ''),
+      },
+      {
+        label: config.batasLabel,
+        dari: `${lama.batas_lulus ?? '—'}${tandaDefault}`,
+        ke: String(batasNumber),
+      },
+      {
+        label: `Target ${config.satuan} lulus`,
+        dari: `${lama.target_persen ?? '—'}%${tandaDefault}`,
+        ke: `${targetNumber}%`,
+      },
+      ...(config.withYear
+        ? [
+            {
+              label: 'Tahun target',
+              dari: `${lama.target_tahun ?? '—'}${tandaDefault}`,
+              ke: String(tahunNumber),
+            },
+          ]
+        : []),
+    ]
+    const perubahan = semuaPerubahan.filter((item) => item.dari !== item.ke)
+
+    // Tanpa perubahan, tidak ada versi baru (mencegah versi dobel).
+    if (activeRule && perubahan.length === 0) {
+      setError('')
+      onSaved('Tidak ada perubahan yang perlu disimpan')
+      return
+    }
+
+    setError('')
+    setPending({ parameter, perubahan })
+  }
+
+  const handleConfirmSave = async () => {
+    if (!pending) return
     setIsSaving(true)
     setError('')
     try {
-      await api.saveRule(tujuan, parameter)
+      await api.saveRule(tujuan, pending.parameter)
       await load()
       onSaved(`Aturan ${config.title} disimpan`)
     } catch (saveError: unknown) {
       setError(getErrorMessage(saveError))
     } finally {
       setIsSaving(false)
+      setPending(null)
     }
   }
 
@@ -343,6 +395,15 @@ function PesertaRulePanel({ peserta, onSaved }: Props) {
           </div>
         </section>
       </div>
+      {pending && (
+        <KonfirmasiAturanDialog
+          judul={`Aturan ${config.title}`}
+          perubahan={pending.perubahan}
+          isSaving={isSaving}
+          onCancel={() => setPending(null)}
+          onConfirm={() => void handleConfirmSave()}
+        />
+      )}
     </>
   )
 }

@@ -50,9 +50,10 @@
 }
 
 .logo {
+  flex: 1;
   display: flex;
   justify-content: center;
-  padding-top: 8px;
+  align-items: center;
   position: relative;
 }
 

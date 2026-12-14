@@ -816,6 +816,8 @@ export type ImporGabunganSel = {
 
 export type ImporGabunganRow = {
   baris: number
+  /** Nama sheet asal (file laporan berisi beberapa sheet fakultas). */
+  sheet?: string
   nim: string
   nama: string
   valid: boolean
@@ -834,6 +836,10 @@ export type ImporGabunganPreview = {
   kolom_diabaikan: string[]
   tanggal_tes?: string | null
   ada_kolom_tanggal?: boolean
+  /** Sheet yang dibaca atau dilewati (bukan daftar skor). */
+  sheet?: { nama: string; dibaca: boolean; baris: number; alasan: string | null }[]
+  /** Semester yang dipakai untuk kolom "Total" (null = tidak dipilih). */
+  kegiatan_total?: number | null
   ringkasan: {
     total: number
     baris_ditolak: number
@@ -845,6 +851,8 @@ export type ImporGabunganPreview = {
     /** Nilai Public Test baru yang belum punya tanggal tes. */
     s5_tanpa_tanggal?: number
     peringatan?: number
+    /** Total 0 (komponen kosong) dianggap tidak hadir. */
+    tidak_hadir?: number
   }
   baris: ImporGabunganRow[]
 }
@@ -1348,10 +1356,11 @@ export const api = {
     return request<BatchListResponse>(withQuery('/batch', { peserta }))
   },
 
-  previewImportGabungan(file: File, tanggalTes = '') {
+  previewImportGabungan(file: File, tanggalTes = '', kegiatanTotal = '') {
     const formData = new FormData()
     formData.append('file', file)
     if (tanggalTes) formData.append('tanggal_tes', tanggalTes)
+    if (kegiatanTotal) formData.append('kegiatan_total', kegiatanTotal)
     return request<ImporGabunganPreview>('/impor/gabungan/pratinjau', {
       method: 'POST',
       body: formData,

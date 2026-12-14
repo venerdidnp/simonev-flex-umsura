@@ -184,6 +184,9 @@ function ImporGabunganPreview({
   const semuaDisetujui =
     kunciBerubah.length > 0 && approved.size === kunciBerubah.length
   const ditolak = ringkasan.ditolak + ringkasan.baris_ditolak
+  const sheetDibaca = (preview.sheet ?? []).filter((item) => item.dibaca)
+  const sheetDilewati = (preview.sheet ?? []).filter((item) => !item.dibaca)
+  const banyakSheet = sheetDibaca.length > 1
   const bisaSimpan =
     ringkasan.baru + approved.size + ringkasan.mahasiswa_baru > 0 && !isSaving
   const rows = preview.baris.filter((row) => cocok(row, filter))
@@ -317,6 +320,21 @@ function ImporGabunganPreview({
             ))}
           </div>
         </div>
+        {sheetDibaca.length > 0 && (
+          <p className={styles.gNote}>
+            Sheet dibaca: {sheetDibaca.map((item) => `${item.nama} (${item.baris})`).join(', ')}
+            {sheetDilewati.length > 0 &&
+              ` • dilewati (bukan daftar skor): ${sheetDilewati
+                .map((item) => item.nama)
+                .join(', ')}`}
+          </p>
+        )}
+        {(ringkasan.tidak_hadir ?? 0) > 0 && (
+          <p className={styles.gNote}>
+            {ringkasan.tidak_hadir} mahasiswa tidak hadir (Total 0): tidak
+            disimpan, nilainya tetap kosong.
+          </p>
+        )}
         {preview.kolom_diabaikan.length > 0 && (
           <p className={styles.gNote}>
             Kolom yang tidak dibaca: {preview.kolom_diabaikan.join(', ')}
@@ -341,10 +359,13 @@ function ImporGabunganPreview({
             <tbody>
               {rows.map((row) => (
                 <tr
-                  key={`${row.baris}-${row.nim}`}
+                  key={`${row.sheet ?? ''}-${row.baris}-${row.nim}`}
                   className={row.valid ? undefined : styles.err}
                 >
-                  <td>{row.baris}</td>
+                  <td>
+                    {banyakSheet && row.sheet ? `${row.sheet} \u00b7 ` : ''}
+                    {row.baris}
+                  </td>
                   <td>{row.nim || '—'}</td>
                   <td>
                     {row.nama || '—'}

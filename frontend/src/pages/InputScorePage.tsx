@@ -234,6 +234,8 @@ function InputScorePage() {
   const [isManualSaving, setIsManualSaving] = useState(false)
   // Tanggal Public Test: impor (opsional, satu untuk satu file) dan manual.
   const [tanggalTes, setTanggalTes] = useState('')
+  // Laporan Pusat Bahasa: kolom "Total" = nilai kegiatan ini (semester).
+  const [kegiatanTotal, setKegiatanTotal] = useState('')
   const [manualTanggal, setManualTanggal] = useState(todayIso())
   // Hasil cek NIM di form manual (untuk menghitung semester Public Test).
   const [manualLookup, setManualLookup] = useState<{
@@ -307,6 +309,20 @@ function InputScorePage() {
 
   const selectedJenis =
     references?.jenis_tes.find((item) => item.kode_tes === kodeTes) ?? null
+  // Pilihan kegiatan untuk kolom Total: per semester, nama tes Non-FAI / FAI.
+  const opsiKegiatanTotal = Array.from(
+    new Set((references?.jenis_tes ?? []).map((item) => item.semester)),
+  )
+    .sort((first, second) => first - second)
+    .map((semester) => ({
+      semester,
+      label: `${semester === 5 ? 'Public Test' : `S${semester}`} – ${(
+        references?.jenis_tes ?? []
+      )
+        .filter((item) => item.semester === semester)
+        .map((item) => item.nama)
+        .join(' / ')}`,
+    }))
   const badCount = preview?.baris.filter((row) => !row.valid).length ?? 0
   const validCount = preview?.baris.filter((row) => row.valid).length ?? 0
   const dibawahCount =
@@ -343,7 +359,11 @@ function InputScorePage() {
 
     try {
       if (mode === 'gabungan') {
-        const response = await api.previewImportGabungan(file, tanggalTes)
+        const response = await api.previewImportGabungan(
+          file,
+          tanggalTes,
+          kegiatanTotal,
+        )
         setGabPreview(response)
         setFileName(response.nama_berkas)
         return
@@ -786,6 +806,35 @@ function InputScorePage() {
                   onChange={handleTanggalTesChange}
                   hint="Opsional, untuk nilai Public Test baru di file. Semester tes dihitung otomatis per mahasiswa. Kosongkan jika file tidak berisi Public Test."
                 />
+              )}
+              {mode === 'gabungan' && (
+                <div className={styles.field}>
+                  <label htmlFor="import-kegiatan-total">
+                    Kolom “Total” untuk kegiatan
+                  </label>
+                  <select
+                    id="import-kegiatan-total"
+                    value={kegiatanTotal}
+                    onChange={(event) => {
+                      setKegiatanTotal(event.target.value)
+                      setGabPreview(null)
+                      setFileName(null)
+                    }}
+                  >
+                    <option value="">Tidak ada kolom Total</option>
+                    {opsiKegiatanTotal.map((item) => (
+                      <option key={item.semester} value={item.semester}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                  <span className={styles.cap}>
+                    Untuk file laporan Pusat Bahasa (Skor Listening, Skor
+                    Reading, Total): hanya kolom Total yang dibaca, komponen
+                    diabaikan, Total 0 dianggap tidak hadir. Semua sheet
+                    fakultas dibaca sekaligus; FAI otomatis ke tes Arab.
+                  </span>
+                </div>
               )}
               {mode === 'gabungan' ? (
                 <span className={`${styles.cap} ${styles.modeHint}`}>

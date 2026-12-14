@@ -6,6 +6,11 @@ nama atau kode tes; "S5" tetap diterima untuk Public Test), lalu dipetakan
 ke jenis tes sesuai jalur mahasiswa (Non-FAI / FAI). File boleh berisi
 semua kolom atau hanya satu. Tidak ada tes ulang (kolom "Tes 2" ditolak).
 
+Laporan Pusat Bahasa (Skor Listening, Skor Reading, Total) juga bisa
+langsung diunggah: admin memilih kegiatan untuk kolom "Total", komponen
+diabaikan, dan Total 0 dianggap tidak hadir. Semua sheet yang baris
+pertamanya berisi kolom NIM dibaca; sheet lain (jadwal, grafik) dilewati.
+
 Setiap sel dibandingkan dengan data di sistem:
   BARU     belum ada di sistem          -> disimpan
   SAMA     sama dengan di sistem        -> dilewati
@@ -88,6 +93,10 @@ KOSONG = 'KOSONG'
 TEKS_KOSONG = {'', '-', '--', '–', '—'}
 HEADER_NIM = {'nim', 'no nim', 'nomor induk mahasiswa'}
 HEADER_NAMA = {'nama', 'nama mahasiswa'}
+# Kolom nilai akhir di laporan Pusat Bahasa (komponen Listening/Reading
+# diabaikan); dipetakan ke kegiatan yang dipilih admin.
+# ("Nilai Total" / "Nilai Akhir" jadi "total" / "akhir" setelah awalan "nilai" dibuang.)
+HEADER_TOTAL = {'total', 'total skor', 'skor total', 'akhir'}
 TES_2 = re.compile(r'\s+(?:tes\s*(?:ke\s*)?2|ulang|remedial|percobaan\s*2)$')
 TES_1 = re.compile(r'\s+(?:tes\s*(?:ke\s*)?1|percobaan\s*1)$')
 SEMESTER = re.compile(r'^(?:s|sem|smt|semester)\s*([1-9])(?:\s|$)')
@@ -144,14 +153,29 @@ def _referensi():
     return jenis_by, alias, lulus, semester_lulus
 
 
-def _kolom_tes(header_cells, alias, semester_valid, semester_lulus):
-    """Kenali kolom NIM, Nama, dan kolom nilai dari baris judul."""
+class _SheetDilewati(Exception):
+    """Sheet bukan daftar skor (dilewati, tidak menggagalkan impor)."""
+
+
+def _kolom_tes(
+    header_cells,
+    alias,
+    semester_valid,
+    semester_lulus,
+    kegiatan_total=None,
+):
+    """Kenali kolom NIM, Nama, dan kolom nilai dari baris judul.
+
+    kegiatan_total: semester untuk kolom "Total" (laporan Pusat Bahasa:
+    Skor Listening, Skor Reading, Total). Tanpa ini kolom Total dilewati.
+    """
     nim_col = None
     nama_col = None
     tanggal_col = None
     kolom = []
     diabaikan = []
     dipakai = {}
+    ada_total = False
     for index, cell in enumerate(header_cells):
         judul = str(cell.value).strip() if cell.value is not None else ''
         h = _norm_header(judul)
@@ -179,8 +203,16 @@ def _kolom_tes(header_cells, alias, semester_valid, semester_lulus):
         if h.startswith('nilai '):
             h = h[len('nilai '):]
 
-        cocok = SEMESTER.match(h)
-        semester = int(cocok.group(1)) if cocok else alias.get(h)
+        total = h in HEADER_TOTAL
+        if total:
+            ada_total = True
+            if kegiatan_total is None or 'total' in {k.get('jenis') for k in kolom}:
+                diabaikan.append(judul)
+                continue
+            semester = kegiatan_total
+        else:
+            cocok = SEMESTER.match(h)
+            semester = int(cocok.group(1)) if cocok else alias.get(h)
         if semester is None or semester not in semester_valid:
             diabaikan.append(judul)
             continue
@@ -209,25 +241,18 @@ def _kolom_tes(header_cells, alias, semester_valid, semester_lulus):
                 'semester': semester,
                 'percobaan': percobaan,
                 'kolom': _label_kolom(semester, percobaan),
+                # Kolom Total: nilai 0 = tidak hadir (komponen kosong).
+                'jenis': 'total' if total else 'tes',
             },
         )
 
     if nim_col is None:
-        raise APIError('Template tidak valid: kolom NIM wajib ada.', 400)
+        raise _SheetDilewati('tidak ada kolom NIM di baris pertama')
     # Tanpa kolom nilai, file hanya mendaftarkan mahasiswa (NIM + Nama).
     if not kolom and nama_col is None:
-        raise APIError(
-            (
-                'Tidak ada kolom nilai yang dikenali. Gunakan judul kolom '
-                'S1-S4 dan "Public Test" (atau nama tes, mis. Mapping, '
-                'TOEIC Pembelajaran), atau kolom NIM dan Nama saja '
-                'untuk mendaftarkan mahasiswa. File dengan satu kolom "Nilai" '
-                'diimpor lewat mode Per Jenis Tes.'
-            ),
-            400,
-        )
+        raise _SheetDilewati('tidak ada kolom Nama maupun kolom nilai')
     kolom.sort(key=lambda item: (item['semester'], item['percobaan']))
-    return nim_col, nama_col, tanggal_col, kolom, diabaikan
+    return nim_col, nama_col, tanggal_col, kolom, diabaikan, ada_total
 
 
 def _baca_nilai(value):
@@ -251,12 +276,14 @@ def _teks_sel(value):
     return text[:20] if text else None
 
 
-def _baca_baris(worksheet, nim_col, nama_col, tanggal_col, kolom):
+def _baca_baris(worksheet, sheet, nim_col, nama_col, tanggal_col, kolom, urutan):
+    """Baris data satu sheet; sel disejajarkan dengan urutan kolom gabungan."""
     raw_rows = []
     max_col = max(
         [nim_col, nama_col or 0, tanggal_col or 0]
         + [k['index'] for k in kolom],
     )
+    per_kunci = {(k['semester'], k['percobaan']): k for k in kolom}
     for row_number, row in enumerate(
         worksheet.iter_rows(min_row=2, values_only=True),
         start=2,
@@ -264,15 +291,143 @@ def _baca_baris(worksheet, nim_col, nama_col, tanggal_col, kolom):
         values = list(row)
         while len(values) <= max_col:
             values.append(None)
+        # Baris judul yang diulang per blok prodi (NIM, NAMA, ...) dilewati.
+        if _norm_header(values[nim_col]) in HEADER_NIM:
+            continue
         raw_nim = _normalize_nim(values[nim_col])
         raw_nama = _normalize_name(values[nama_col]) if nama_col is not None else ''
-        sel = [values[k['index']] for k in kolom]
+        sel = []
+        total = []
+        for key in urutan:
+            k = per_kunci.get(key)
+            sel.append(values[k['index']] if k else None)
+            total.append(bool(k and k['jenis'] == 'total'))
         tanggal = values[tanggal_col] if tanggal_col is not None else None
         if raw_nim == '' and raw_nama == '' and all(
             v is None or str(v).strip() == '' for v in sel
         ):
             continue
-        raw_rows.append((row_number, raw_nim, raw_nama, sel, tanggal))
+        raw_rows.append(
+            {
+                'baris': row_number,
+                'sheet': sheet,
+                'nim': raw_nim,
+                'nama': raw_nama,
+                'sel': sel,
+                'total': total,
+                'tanggal': tanggal,
+            },
+        )
+    return raw_rows
+
+
+def _baca_file(workbook, kegiatan_total, alias, semester_valid, semester_lulus):
+    """Baca semua sheet yang berisi daftar skor (baris 1 punya kolom NIM).
+
+    Sheet lain (jadwal, rekap, grafik) dilewati dan dilaporkan di pratinjau.
+    """
+    dibaca = []
+    sheet_info = []
+    ada_total = False
+    for worksheet in workbook.worksheets:
+        try:
+            header_cells = next(worksheet.iter_rows(min_row=1, max_row=1))
+        except StopIteration:
+            sheet_info.append(
+                {
+                    'nama': worksheet.title,
+                    'dibaca': False,
+                    'baris': 0,
+                    'alasan': 'sheet kosong',
+                },
+            )
+            continue
+        try:
+            hasil = _kolom_tes(
+                header_cells,
+                alias,
+                semester_valid,
+                semester_lulus,
+                kegiatan_total,
+            )
+        except _SheetDilewati as alasan:
+            sheet_info.append(
+                {
+                    'nama': worksheet.title,
+                    'dibaca': False,
+                    'baris': 0,
+                    'alasan': str(alasan),
+                },
+            )
+            continue
+        except APIError as error:
+            raise APIError(
+                f'Sheet "{worksheet.title}": {error.detail}',
+                400,
+            ) from error
+        ada_total = ada_total or hasil[5]
+        dibaca.append((worksheet, hasil))
+
+    if not dibaca:
+        raise APIError(
+            (
+                'Tidak ada sheet berisi daftar skor. Baris pertama sheet harus '
+                'berisi judul kolom NIM, Nama, dan kolom nilai (S1-S4, '
+                '"Public Test", nama tes, atau "Total").'
+            ),
+            400,
+        )
+
+    # Gabungan kolom nilai dari semua sheet, urut S1..Public Test.
+    gabungan = {}
+    diabaikan = []
+    ada_tanggal = False
+    for _, (_, _, tanggal_col, kolom, abaikan, _) in dibaca:
+        ada_tanggal = ada_tanggal or tanggal_col is not None
+        for judul in abaikan:
+            if judul not in diabaikan:
+                diabaikan.append(judul)
+        for k in kolom:
+            key = (k['semester'], k['percobaan'])
+            item = gabungan.setdefault(key, {**k, 'judul_list': []})
+            if k['judul'] not in item['judul_list']:
+                item['judul_list'].append(k['judul'])
+    urutan = sorted(gabungan)
+    kolom_gabungan = [
+        {**gabungan[key], 'judul': ' / '.join(gabungan[key]['judul_list'])}
+        for key in urutan
+    ]
+
+    if not kolom_gabungan and ada_total and kegiatan_total is None:
+        raise APIError(
+            (
+                'Kolom "Total" ditemukan tetapi belum dipilih kegiatannya. '
+                'Pilih "Kolom Total untuk kegiatan" (mis. S1 Mapping) lalu '
+                'unggah ulang.'
+            ),
+            400,
+        )
+
+    raw_rows = []
+    for worksheet, (nim_col, nama_col, tanggal_col, kolom, _, _) in dibaca:
+        rows = _baca_baris(
+            worksheet,
+            worksheet.title,
+            nim_col,
+            nama_col,
+            tanggal_col,
+            kolom,
+            urutan,
+        )
+        sheet_info.append(
+            {
+                'nama': worksheet.title,
+                'dibaca': True,
+                'baris': len(rows),
+                'alasan': None,
+            },
+        )
+        raw_rows.extend(rows)
         if len(raw_rows) > settings.FLEX_IMPORT_MAX_ROWS:
             raise APIError(
                 (
@@ -283,7 +438,9 @@ def _baca_baris(worksheet, nim_col, nama_col, tanggal_col, kolom):
             )
     if not raw_rows:
         raise APIError('File tidak berisi data mahasiswa.', 400)
-    return raw_rows
+    urut_sheet = {ws.title: i for i, ws in enumerate(workbook.worksheets)}
+    sheet_info.sort(key=lambda item: urut_sheet.get(item['nama'], 0))
+    return kolom_gabungan, diabaikan, ada_tanggal, raw_rows, sheet_info
 
 
 def _skor_sistem(nims):
@@ -297,13 +454,14 @@ def _skor_sistem(nims):
     return result
 
 
-def _validasi(file_path, terapkan=None, tanggal_tes=None):
+def _validasi(file_path, terapkan=None, tanggal_tes=None, kegiatan_total=None):
     """Baca dan bandingkan isi file dengan data di sistem.
 
     terapkan: kumpulan kunci sel BERUBAH yang disetujui admin, atau None
     (pratinjau: anggap semua perubahan akan diterapkan).
     tanggal_tes: tanggal Public Test untuk nilai Public Test baru; kolom
     "Tanggal Tes" di file (jika ada) mengalahkannya per baris.
+    kegiatan_total: semester untuk kolom "Total" (laporan Pusat Bahasa).
     """
     try:
         workbook = load_workbook(
@@ -316,34 +474,27 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None):
         raise APIError('Berkas Excel tidak valid.', 400) from error
 
     try:
-        worksheet = workbook.active
-        if worksheet is None:
-            raise APIError('Berkas Excel tidak memiliki lembar kerja.', 400)
-        try:
-            header_cells = next(worksheet.iter_rows(min_row=1, max_row=1))
-        except StopIteration as error:
-            raise APIError('Berkas Excel tidak memiliki header.', 400) from error
-
         jenis_by, alias, lulus, semester_lulus = _referensi()
         semester_valid = {semester for _, semester in jenis_by}
-        nim_col, nama_col, tanggal_col, kolom, diabaikan = _kolom_tes(
-            header_cells,
+        if kegiatan_total is not None and kegiatan_total not in semester_valid:
+            raise APIError('Kegiatan untuk kolom Total tidak valid.', 400)
+        kolom, diabaikan, ada_tanggal, raw_rows, sheet_info = _baca_file(
+            workbook,
+            kegiatan_total,
             alias,
             semester_valid,
             semester_lulus,
-        )
-        raw_rows = _baca_baris(
-            worksheet, nim_col, nama_col, tanggal_col, kolom,
         )
     finally:
         workbook.close()
 
     nim_counts = {}
-    for _, raw_nim, _, _, _ in raw_rows:
+    for raw in raw_rows:
+        raw_nim = raw['nim']
         if raw_nim:
             nim_counts[raw_nim] = nim_counts.get(raw_nim, 0) + 1
     valid_nims = {
-        nim for _, nim, _, _, _ in raw_rows if NIM_PATTERN.match(nim)
+        raw['nim'] for raw in raw_rows if NIM_PATTERN.match(raw['nim'])
     }
     mahasiswa_map = {
         mahasiswa.nim: mahasiswa
@@ -364,13 +515,16 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None):
         DITOLAK: 0,
         's5_tanpa_tanggal': 0,
         'peringatan': 0,
+        'tidak_hadir': 0,
     }
     rows = []
     simpan = []
     ubah = []
     mahasiswa_baru = {}
 
-    for row_number, raw_nim, raw_nama, sel_mentah, tanggal_mentah in raw_rows:
+    for raw in raw_rows:
+        row_number, raw_nim, raw_nama = raw['baris'], raw['nim'], raw['nama']
+        sel_mentah, tanggal_mentah = raw['sel'], raw['tanggal']
         alasan = None
         info_baru = None
         mahasiswa = mahasiswa_map.get(raw_nim)
@@ -387,6 +541,7 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None):
         nama = raw_nama or (mahasiswa.nama if mahasiswa else '')
         row_payload = {
             'baris': row_number,
+            'sheet': raw['sheet'],
             'nim': raw_nim,
             'nama': nama,
             'valid': alasan is None,
@@ -435,7 +590,7 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None):
 
         ada_simpan = False
 
-        for k, value in zip(kolom, sel_mentah):
+        for k, value, dari_total in zip(kolom, sel_mentah, raw['total']):
             semester, percobaan = k['semester'], k['percobaan']
             jenis = jenis_by.get((jalur, semester)) if jalur else None
             cell = {
@@ -453,6 +608,11 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None):
             }
             row_payload['sel'].append(cell)
             nilai, alasan_nilai = _baca_nilai(value)
+            # Laporan Pusat Bahasa: Total 0 (komponen kosong) = tidak hadir.
+            if dari_total and nilai is not None and nilai == 0:
+                nilai = None
+                cell['alasan'] = 'Tidak hadir (Total 0)'
+                ringkasan['tidak_hadir'] += 1
             lama = (
                 sistem.get((raw_nim, jenis.kode_tes, percobaan))
                 if jenis
@@ -554,7 +714,11 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None):
                 'angkatan': info_baru['angkatan'],
             }
         elif all(cell['status'] == KOSONG for cell in row_payload['sel']):
-            row_payload['keterangan'] = 'Sudah terdaftar, tidak ada nilai di file'
+            row_payload['keterangan'] = (
+                'Tidak hadir (Total 0)'
+                if any(cell['alasan'] for cell in row_payload['sel'])
+                else 'Sudah terdaftar, tidak ada nilai di file'
+            )
         rows.append(row_payload)
 
     return {
@@ -578,8 +742,10 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None):
             'ditolak': ringkasan[DITOLAK],
             's5_tanpa_tanggal': ringkasan['s5_tanpa_tanggal'],
             'peringatan': ringkasan['peringatan'],
+            'tidak_hadir': ringkasan['tidak_hadir'],
         },
-        'ada_kolom_tanggal': tanggal_col is not None,
+        'ada_kolom_tanggal': ada_tanggal,
+        'sheet': sheet_info,
         'rows': rows,
         'simpan': simpan,
         'ubah': ubah,
@@ -587,7 +753,17 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None):
     }
 
 
-def preview_gabungan(uploaded_file, admin, tanggal_tes=None):
+def _parse_kegiatan_total(value):
+    """Semester untuk kolom Total (1-5), atau None bila tidak dipilih."""
+    if value in (None, ''):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError) as error:
+        raise APIError('Kegiatan untuk kolom Total tidak valid.', 400) from error
+
+
+def preview_gabungan(uploaded_file, admin, tanggal_tes=None, kegiatan_total=None):
     if uploaded_file is None:
         raise APIError('Berkas Excel wajib diunggah.', 400)
     filename = Path(uploaded_file.name or '').name
@@ -597,12 +773,17 @@ def preview_gabungan(uploaded_file, admin, tanggal_tes=None):
         raise APIError('Ukuran berkas maksimal 5 MB.', 400)
 
     tanggal = parse_tanggal(tanggal_tes)
+    kegiatan_total = _parse_kegiatan_total(kegiatan_total)
     token = _token()
     file_path, metadata_path = _paths_for_token(token)
     created_at = time.time()
     try:
         _save_upload(uploaded_file, file_path)
-        parsed = _validasi(file_path, tanggal_tes=tanggal)
+        parsed = _validasi(
+            file_path,
+            tanggal_tes=tanggal,
+            kegiatan_total=kegiatan_total,
+        )
         _write_metadata(
             metadata_path,
             {
@@ -610,6 +791,7 @@ def preview_gabungan(uploaded_file, admin, tanggal_tes=None):
                 'mode': MODE,
                 'tanggal_tes': tanggal.isoformat() if tanggal else None,
                 'peserta': Peserta.MAHASISWA,
+                'kegiatan_total': kegiatan_total,
                 'nama_berkas': filename[:255],
                 'created_at': created_at,
                 'admin_id': admin.pk,
@@ -635,6 +817,8 @@ def preview_gabungan(uploaded_file, admin, tanggal_tes=None):
         'kolom_diabaikan': parsed['kolom_diabaikan'],
         'tanggal_tes': tanggal.isoformat() if tanggal else None,
         'ada_kolom_tanggal': parsed['ada_kolom_tanggal'],
+        'sheet': parsed['sheet'],
+        'kegiatan_total': kegiatan_total,
         'ringkasan': parsed['ringkasan'],
         'baris': parsed['rows'],
     }
@@ -686,6 +870,7 @@ def confirm_gabungan(token, admin, terapkan=None):
         file_path,
         _parse_terapkan(terapkan),
         date.fromisoformat(tanggal) if tanggal else None,
+        metadata.get('kegiatan_total'),
     )
     simpan = parsed['simpan']
     ubah = parsed['ubah']

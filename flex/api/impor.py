@@ -50,6 +50,7 @@ def pratinjau_gabungan(request):
             uploaded_file,
             request.flex_admin,
             tanggal_tes=request.POST.get('tanggal_tes'),
+            kegiatan_total=request.POST.get('kegiatan_total'),
         ),
     )
 

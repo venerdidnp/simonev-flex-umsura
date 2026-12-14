@@ -923,7 +923,7 @@ function DosenPage() {
               </>
             )}
 
-            {fakultasPilihanProdi && editingId === null && (
+            {(lookupState === 'new' || fakultasPilihanProdi) && editingId === null && (
               <div className={styles.field}>
                 <label htmlFor="toefl-prodi">
                   Prodi{lookupState === 'found' ? ' (lengkapi, belum ada)' : ''}
@@ -931,10 +931,15 @@ function DosenPage() {
                 <select
                   id="toefl-prodi"
                   value={kodeProdi}
+                  disabled={!fakultasPilihanProdi}
                   onChange={(event) => setKodeProdi(event.target.value)}
                 >
                   <option value="">
-                    {lookupState === 'found' ? 'Biarkan kosong' : 'Belum ada prodi'}
+                    {!fakultasPilihanProdi
+                      ? 'Pilih fakultas dulu'
+                      : lookupState === 'found'
+                        ? 'Biarkan kosong'
+                        : 'Belum ada prodi'}
                   </option>
                   {prodiDi(fakultasPilihanProdi).map((item) => (
                     <option key={item.kode_prodi} value={item.kode_prodi}>

@@ -27,7 +27,7 @@ from flex.models import (
 )
 from flex.services.dosen_service import KOMPONEN, hitung_skor_final
 from flex.services.rekomendasi_service import (
-    KATEGORI_TOAFL_SEMENTARA,
+    KATEGORI_TOAFL,
     KATEGORI_TOEIC,
     _category_for,
 )
@@ -157,8 +157,7 @@ RULE_PARAMETER_FAI = {
     'kode_tes_kelulusan': 'TOAFL_PUBLIC',
     'nilai_min_kelulusan': 400,
     'semester_wajib': [1, 2, 3, 4, 5],
-    'kategori': KATEGORI_TOAFL_SEMENTARA,
-    'kategori_sementara': True,
+    'kategori': KATEGORI_TOAFL,
 }
 
 # Mahasiswa dummy FAI: (angkatan, S1, S2, S3, S4, S5).

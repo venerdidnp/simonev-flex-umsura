@@ -273,13 +273,6 @@
   color: var(--muted, #5f6b66);
 }
 
-.note[role='note'] {
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: rgba(254, 243, 199, 0.6);
-  color: #78350f;
-}
-
 @media (max-width: 720px) {
   .rg5,
   .levelInputs {

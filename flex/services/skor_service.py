@@ -24,7 +24,7 @@ from flex.services.dosen_service import referensi_dosen
 from flex.services.errors import APIError
 from flex.services.percobaan_service import aturan_kelulusan
 from flex.services.rekomendasi_service import (
-    LEVEL_KATEGORI,
+    level_jalur,
     TUJUAN_JALUR,
     active_rule_parameter,
     evaluate_student,
@@ -481,7 +481,7 @@ def _groups_for_scope(
     return groups
 
 
-def _category_distribution(students_queryset):
+def _category_distribution(students_queryset, jalur):
     counts = Counter()
     seen_nims = set()
     hasil_queryset = (
@@ -498,7 +498,7 @@ def _category_distribution(students_queryset):
         seen_nims.add(hasil['nim_id'])
         counts[hasil['kategori'] or 'Belum Lengkap'] += 1
 
-    labels = [*reversed(LEVEL_KATEGORI), 'Belum Lengkap']
+    labels = [*reversed(level_jalur(jalur)), 'Belum Lengkap']
     return [
         {
             'kategori': label,
@@ -587,7 +587,7 @@ def get_dashboard(filters):
                 selected_jenis,
                 jalur,
             ),
-            'kategori': _category_distribution(students_queryset),
+            'kategori': _category_distribution(students_queryset, jalur),
         },
         'kelompok': [
             {

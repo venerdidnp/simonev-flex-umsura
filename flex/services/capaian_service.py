@@ -34,7 +34,7 @@ from flex.services.periode_service import (
     status_s5,
 )
 from flex.services.rekomendasi_service import (
-    LEVEL_KATEGORI,
+    kategori_level,
     _category_for,
     _final_threshold,
     active_rule_parameter,
@@ -43,7 +43,6 @@ from flex.services.rekomendasi_service import (
 from flex.services.utils import format_decimal, semester_label
 
 
-KATEGORI_LABELS = LEVEL_KATEGORI
 
 # Jumlah kandidat terbaik yang ditampilkan per tingkat.
 JUMLAH_KANDIDAT = {'universitas': 20, 'fakultas': 10, 'prodi': 5}
@@ -235,7 +234,7 @@ class CapaianContext:
             },
             'kategori': [
                 {'kategori': label, 'jumlah': kategori.get(label, 0)}
-                for label in KATEGORI_LABELS
+                for label in kategori_level(self.parameter)[0]
             ],
             'peningkatan': {
                 'n': len(selisih),

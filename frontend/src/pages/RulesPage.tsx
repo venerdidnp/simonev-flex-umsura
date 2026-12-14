@@ -9,7 +9,7 @@ import RuleIcon from '../components/RuleIcons'
 import ScoreIcon from '../components/ScoreIcons'
 import {
   JALUR_LABEL,
-  LEVEL_KATEGORI,
+  LEVEL_JALUR,
   TUJUAN_JALUR,
   api,
   getErrorMessage,
@@ -17,7 +17,6 @@ import {
 import type {
   Jalur,
   JenisTes,
-  LevelKategori,
   PesertaAturan,
   Rule,
   RuleParameter,
@@ -110,29 +109,24 @@ function descriptionFor(rule: Rule, testName: string): string {
   return `${testName} ≥ ${threshold} • Kelengkapan ${semestersText}`
 }
 
-const LEVEL_KOSONG: Record<LevelKategori, string> = {
-  Elementary: '0',
-  Intermediate: '',
-  'Upper Intermediate': '',
-  Advanced: '',
-  Expert: '',
-}
-
-/** True jika parameter sudah memakai 5 level (bukan kategori lama). */
-function levelLengkap(parameter: RuleParameter): boolean {
+/** True jika parameter sudah memakai level jalurnya (bukan kategori lama). */
+function levelLengkap(parameter: RuleParameter, jalur: Jalur): boolean {
   const kategori = parameter.kategori ?? {}
-  return LEVEL_KATEGORI.every((level) => kategori[level] !== undefined)
+  return LEVEL_JALUR[jalur].every((level) => kategori[level] !== undefined)
 }
 
 /** Batas bawah tiap level sebagai teks untuk isian. */
-function levelDari(parameter: RuleParameter): Record<LevelKategori, string> {
+function levelDari(
+  parameter: RuleParameter,
+  jalur: Jalur,
+): Record<string, string> {
   const kategori = parameter.kategori ?? {}
   return Object.fromEntries(
-    LEVEL_KATEGORI.map((level) => [
+    LEVEL_JALUR[jalur].map((level) => [
       level,
       kategori[level] !== undefined ? String(kategori[level].min) : '',
     ]),
-  ) as Record<LevelKategori, string>
+  )
 }
 
 function RulesPage() {
@@ -142,12 +136,8 @@ function RulesPage() {
   const [jenisTes, setJenisTes] = useState<JenisTes[]>([])
   const [name, setName] = useState(DEFAULT_NAME.NON_FAI)
   const [threshold, setThreshold] = useState('')
-  // Batas bawah tiap level (Elementary selalu mulai dari 0).
-  const [levelMin, setLevelMin] = useState<Record<LevelKategori, string>>(
-    LEVEL_KOSONG,
-  )
-  // True selama rentang level masih angka sementara (mis. TOAFL).
-  const [kategoriSementara, setKategoriSementara] = useState(false)
+  // Batas bawah tiap level; level terendah selalu mulai dari 0.
+  const [levelMin, setLevelMin] = useState<Record<string, string>>({})
   const [selectedSemesters, setSelectedSemesters] = useState<number[]>([])
   const [baseParameter, setBaseParameter] = useState<RuleParameter>({})
   const [defaultParameter, setDefaultParameter] = useState<RuleParameter>({})
@@ -201,12 +191,11 @@ function RulesPage() {
   ) => {
     const thresholdValue = Number(parameter.nilai_min_kelulusan ?? 0)
     // Aturan lama (Sangat Bagus/Bagus/Cukup) memakai rentang level default.
-    const sumber = levelLengkap(parameter) ? parameter : fallback
+    const sumber = levelLengkap(parameter, nextJalur) ? parameter : fallback
     setBaseParameter(parameter)
     setName(parameter.nama ?? DEFAULT_NAME[nextJalur])
     setThreshold(String(thresholdValue))
-    setLevelMin(levelDari(sumber))
-    setKategoriSementara(Boolean(sumber.kategori_sementara))
+    setLevelMin(levelDari(sumber, nextJalur))
     setSelectedSemesters(parameter.semester_wajib ?? [1, 2, 3, 4, 5])
   }
 
@@ -276,11 +265,13 @@ function RulesPage() {
 
   const selectedCount = selectedSemesters.length
   const thresholdNumber = Number.parseInt(threshold, 10)
-  const levelAngka = LEVEL_KATEGORI.map((level) =>
-    level === 'Elementary' ? 0 : Number.parseInt(levelMin[level], 10),
+  const levels = LEVEL_JALUR[jalur]
+  const levelTerendah = levels[0]
+  const levelAngka = levels.map((level, index) =>
+    index === 0 ? 0 : Number.parseInt(levelMin[level] ?? '', 10),
   )
-  // Rentang tiap level untuk ditampilkan: [min, maks] atau null.
-  const rentangLevel = LEVEL_KATEGORI.map((level, index) => {
+  // Rentang tiap level untuk ditampilkan dan disimpan.
+  const rentangLevel = levels.map((level, index) => {
     const min = levelAngka[index]
     const maks =
       index + 1 < levelAngka.length ? levelAngka[index + 1] - 1 : scaleMax
@@ -302,12 +293,12 @@ function RulesPage() {
       return
     }
 
-    for (let index = 1; index < LEVEL_KATEGORI.length; index += 1) {
+    for (let index = 1; index < levels.length; index += 1) {
       const nilai = levelAngka[index]
       const sebelumnya = levelAngka[index - 1]
       if (Number.isNaN(nilai) || nilai <= sebelumnya || nilai > scaleMax) {
         setError(
-          `Batas ${LEVEL_KATEGORI[index]} harus di atas ${
+          `Batas ${levels[index]} harus di atas ${
             Number.isNaN(sebelumnya) ? 'level sebelumnya' : sebelumnya
           } dan paling tinggi ${scaleMax}.`,
         )
@@ -328,14 +319,15 @@ function RulesPage() {
       kategori: Object.fromEntries(
         rentangLevel.map((item) => [item.level, { min: item.min, maks: item.maks }]),
       ),
-      kategori_sementara: kategoriSementara,
     }
+    delete parameter.kategori_sementara
 
     const lama = activeRule?.parameter
     const belumAda = '—'
+    const lamaLengkap = lama ? levelLengkap(lama, jalur) : false
     // Batas level aturan lama; aturan versi lama memakai default.
     const levelLama = lama
-      ? levelDari(levelLengkap(lama) ? lama : defaultParameter)
+      ? levelDari(lamaLengkap ? lama : defaultParameter, jalur)
       : null
     const semuaPerubahan: PerubahanAturan[] = [
       {
@@ -348,24 +340,20 @@ function RulesPage() {
         dari: lama ? String(lama.nilai_min_kelulusan ?? 0) : belumAda,
         ke: String(thresholdNumber),
       },
-      ...LEVEL_KATEGORI.filter((level) => level !== 'Elementary').map(
-        (level) => ({
-          label: `${level} mulai dari`,
-          dari: levelLama ? levelLama[level] : belumAda,
-          ke: String(Number.parseInt(levelMin[level], 10)),
-        }),
-      ),
-      ...(lama && levelLengkap(lama)
-        ? []
-        : lama
-          ? [
-              {
-                label: 'Kategori',
-                dari: 'Sangat Bagus / Bagus / Cukup',
-                ke: 'Elementary – Expert',
-              },
-            ]
-          : []),
+      ...levels.slice(1).map((level) => ({
+        label: `${level} mulai dari`,
+        dari: levelLama ? levelLama[level] : belumAda,
+        ke: String(Number.parseInt(levelMin[level] ?? '', 10)),
+      })),
+      ...(lama && !lamaLengkap
+        ? [
+            {
+              label: 'Kategori',
+              dari: 'Kategori lama',
+              ke: `${levels[0]} – ${levels[levels.length - 1]}`,
+            },
+          ]
+        : []),
       {
         label: 'Semester wajib',
         dari: lama
@@ -586,38 +574,28 @@ function RulesPage() {
           <div>
             <div className={styles.sh}>
               <b>Level Capaian {testName}</b>
-              {kategoriSementara && <span>Rentang sementara</span>}
+              <span>{levelTerendah} mulai dari 0</span>
             </div>
-            {kategoriSementara && (
-              <p className={styles.note} role="note">
-                Rentang skor {testName} untuk tiap level belum resmi. Angka ini
-                konversi proporsional dari rentang TOEIC dan perlu diganti
-                setelah rentang resmi diterima.
-              </p>
-            )}
             <div className={styles.levelInputs}>
-              {LEVEL_KATEGORI.filter((level) => level !== 'Elementary').map(
-                (level) => {
-                  const id = `rule-level-${level.toLowerCase().replace(/\s+/g, '-')}`
-                  return (
-                    <div key={level} className={styles.f}>
-                      <label htmlFor={id}>{level} mulai dari</label>
-                      <input
-                        id={id}
-                        type="number"
-                        min={scaleMin}
-                        max={scaleMax}
-                        value={levelMin[level]}
-                        onChange={(event) => {
-                          const value = event.target.value
-                          setLevelMin((current) => ({ ...current, [level]: value }))
-                          setKategoriSementara(false)
-                        }}
-                      />
-                    </div>
-                  )
-                },
-              )}
+              {levels.slice(1).map((level, index) => {
+                const id = `rule-level-${index + 1}`
+                return (
+                  <div key={level} className={styles.f}>
+                    <label htmlFor={id}>{level} mulai dari</label>
+                    <input
+                      id={id}
+                      type="number"
+                      min={scaleMin}
+                      max={scaleMax}
+                      value={levelMin[level] ?? ''}
+                      onChange={(event) => {
+                        const value = event.target.value
+                        setLevelMin((current) => ({ ...current, [level]: value }))
+                      }}
+                    />
+                  </div>
+                )
+              })}
             </div>
             <div className={`${styles.rg} ${styles.rg5}`}>
               {rentangLevel.map((item, index) => {
@@ -626,7 +604,7 @@ function RulesPage() {
                   <div
                     key={item.level}
                     className={`${styles.rc} ${
-                      index === LEVEL_KATEGORI.length - 1
+                      index === levels.length - 1
                         ? styles.g
                         : index === 0
                           ? styles.y

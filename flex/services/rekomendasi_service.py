@@ -25,18 +25,16 @@ from flex.services.errors import APIError
 from flex.services.utils import format_decimal, to_decimal
 
 
-# Level capaian Public Test, dari terendah ke tertinggi. Sama untuk TOEIC
-# (Non-FAI) dan TOAFL (FAI); yang berbeda hanya rentang skornya.
-LEVEL_KATEGORI = (
+# Level capaian Public Test per jalur, dari terendah ke tertinggi
+# (dikonfirmasi user 2026-12-14).
+# TOEIC (Non-FAI): <440, 440-604, 605-784, 785-904, 905-990.
+LEVEL_TOEIC = (
     'Elementary',
     'Intermediate',
     'Upper Intermediate',
     'Advanced',
     'Expert',
 )
-
-# TOEIC (dikonfirmasi user 2026-12-14): <440, 440-604, 605-784, 785-904,
-# 905-990.
 KATEGORI_TOEIC = {
     'Elementary': {'min': 0, 'maks': 439},
     'Intermediate': {'min': 440, 'maks': 604},
@@ -45,15 +43,20 @@ KATEGORI_TOEIC = {
     'Expert': {'min': 905, 'maks': 990},
 }
 
-# TOAFL (310-677): SEMENTARA. Rentang resmi belum ada; ini konversi
-# proporsional dari batas TOEIC (10-990) ke skala TOAFL, dibulatkan.
-# Ganti di halaman Aturan setelah rentang resmi diterima.
-KATEGORI_TOAFL_SEMENTARA = {
-    'Elementary': {'min': 0, 'maks': 470},
-    'Intermediate': {'min': 471, 'maks': 532},
-    'Upper Intermediate': {'min': 533, 'maks': 599},
-    'Advanced': {'min': 600, 'maks': 644},
-    'Expert': {'min': 645, 'maks': 677},
+# TOAFL (FAI): <400, 400-449, 450-499, 500-599, 600-677.
+LEVEL_TOAFL = (
+    "Dha'if (Dasar)",
+    'Maqbul (Diterima)',
+    'Jayyid (Baik)',
+    'Jayyid Jiddan (Baik Sekali)',
+    'Mumtaz (Istimewa)',
+)
+KATEGORI_TOAFL = {
+    "Dha'if (Dasar)": {'min': 0, 'maks': 399},
+    'Maqbul (Diterima)': {'min': 400, 'maks': 449},
+    'Jayyid (Baik)': {'min': 450, 'maks': 499},
+    'Jayyid Jiddan (Baik Sekali)': {'min': 500, 'maks': 599},
+    'Mumtaz (Istimewa)': {'min': 600, 'maks': 677},
 }
 
 DEFAULT_PARAMETER = {
@@ -63,15 +66,13 @@ DEFAULT_PARAMETER = {
     'kategori': KATEGORI_TOEIC,
 }
 
-# Default jalur FAI (TOAFL 310-677). Batas lulus dan rentang level masih
-# sementara, menunggu konfirmasi Kepala Pusat Bahasa.
+# Default jalur FAI (TOAFL 310-677). Batas lulus 400 = awal level Maqbul.
 DEFAULT_PARAMETER_FAI = {
     'nama': 'Standar Kelulusan Program FLEX FAI',
     'kode_tes_kelulusan': 'TOAFL_PUBLIC',
     'nilai_min_kelulusan': 400,
     'semester_wajib': [1, 2, 3, 4, 5],
-    'kategori': KATEGORI_TOAFL_SEMENTARA,
-    'kategori_sementara': True,
+    'kategori': KATEGORI_TOAFL,
 }
 
 TUJUAN_JALUR = {
@@ -82,6 +83,15 @@ DEFAULT_PARAMETER_JALUR = {
     Jalur.NON_FAI: DEFAULT_PARAMETER,
     Jalur.FAI: DEFAULT_PARAMETER_FAI,
 }
+LEVEL_JALUR = {
+    Jalur.NON_FAI: LEVEL_TOEIC,
+    Jalur.FAI: LEVEL_TOAFL,
+}
+
+
+def level_jalur(jalur):
+    """Nama level (terendah ke tertinggi) untuk jalur."""
+    return LEVEL_JALUR[parse_jalur(jalur)]
 
 
 def parse_jalur(value, default=Jalur.NON_FAI):
@@ -189,7 +199,10 @@ def save_rule(tujuan, parameter, admin):
             parameter['kategori'] = validasi_kategori(
                 parameter['kategori'],
                 int(jenis_kelulusan.nilai_maks),
+                LEVEL_JALUR[jalur],
             )
+        # Rentang level sudah resmi untuk kedua jalur.
+        parameter.pop('kategori_sementara', None)
 
     with transaction.atomic():
         # Isi sama dengan aturan aktif: tidak perlu versi baru (mencegah
@@ -255,37 +268,39 @@ def _jalur_parameter(parameter):
 
 
 def kategori_level(parameter):
-    """Rentang level dari parameter aturan.
+    """(nama level, rentang level) dari parameter aturan.
 
-    Aturan lama (Sangat Bagus/Bagus/Cukup) atau yang tidak lengkap memakai
+    Aturan lama (Sangat Bagus/Bagus/Cukup, atau level jalur lain) memakai
     rentang default jalurnya, sampai admin menyimpan aturan baru.
     """
+    jalur = _jalur_parameter(parameter)
+    levels = LEVEL_JALUR[jalur]
     kategori = (parameter or {}).get('kategori')
-    if isinstance(kategori, dict) and set(kategori) == set(LEVEL_KATEGORI):
-        return kategori
-    return default_parameter(_jalur_parameter(parameter))['kategori']
+    if isinstance(kategori, dict) and set(kategori) == set(levels):
+        return levels, kategori
+    return levels, default_parameter(jalur)['kategori']
 
 
 def _category_for(nilai, parameter):
     """Level tertinggi yang batas bawahnya <= nilai."""
-    kategori = kategori_level(parameter)
-    hasil = LEVEL_KATEGORI[0]
-    for level in LEVEL_KATEGORI:
+    levels, kategori = kategori_level(parameter)
+    hasil = levels[0]
+    for level in levels:
         if nilai >= Decimal(str(kategori[level]['min'])):
             hasil = level
     return hasil
 
 
-def validasi_kategori(kategori, nilai_maks):
-    """Pastikan 5 level lengkap dan batas bawahnya naik berurutan."""
-    if not isinstance(kategori, dict) or set(kategori) != set(LEVEL_KATEGORI):
+def validasi_kategori(kategori, nilai_maks, levels):
+    """Pastikan semua level jalur ada dan batas bawahnya naik berurutan."""
+    if not isinstance(kategori, dict) or set(kategori) != set(levels):
         raise APIError(
-            f'Kategori harus berisi level: {", ".join(LEVEL_KATEGORI)}.',
+            f'Kategori harus berisi level: {", ".join(levels)}.',
             400,
         )
     sebelumnya = None
     hasil = {}
-    for index, level in enumerate(LEVEL_KATEGORI):
+    for index, level in enumerate(levels):
         try:
             minimum = int(kategori[level]['min'])
         except (KeyError, TypeError, ValueError) as error:
@@ -295,7 +310,7 @@ def validasi_kategori(kategori, nilai_maks):
         elif sebelumnya is not None and minimum <= sebelumnya:
             raise APIError(
                 f'Batas {level} harus lebih tinggi dari '
-                f'{LEVEL_KATEGORI[index - 1]}.',
+                f'{levels[index - 1]}.',
                 400,
             )
         if minimum > nilai_maks:
@@ -305,9 +320,9 @@ def validasi_kategori(kategori, nilai_maks):
             )
         hasil[level] = {'min': minimum}
         sebelumnya = minimum
-    for index, level in enumerate(LEVEL_KATEGORI):
-        if index + 1 < len(LEVEL_KATEGORI):
-            hasil[level]['maks'] = hasil[LEVEL_KATEGORI[index + 1]]['min'] - 1
+    for index, level in enumerate(levels):
+        if index + 1 < len(levels):
+            hasil[level]['maks'] = hasil[levels[index + 1]]['min'] - 1
         else:
             hasil[level]['maks'] = nilai_maks
     return hasil

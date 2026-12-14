@@ -52,6 +52,11 @@ const CATEGORY_SHORT: Record<string, string> = {
   'Upper Intermediate': 'Upper',
   Advanced: 'Adv',
   Expert: 'Exp',
+  "Dha'if (Dasar)": "Dha'if",
+  'Maqbul (Diterima)': 'Maqbul',
+  'Jayyid (Baik)': 'Jayyid',
+  'Jayyid Jiddan (Baik Sekali)': 'J. Jiddan',
+  'Mumtaz (Istimewa)': 'Mumtaz',
 }
 
 function semesterOf(

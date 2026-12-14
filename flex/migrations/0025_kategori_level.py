@@ -3,7 +3,7 @@
 Hasil rekomendasi yang sudah tersimpan dihitung ulang kategorinya dari
 nilai akhir (rincian.nilai_akhir) memakai rentang default jalurnya:
 - TOEIC (Non-FAI): <440, 440-604, 605-784, 785-904, 905-990.
-- TOAFL (FAI): rentang SEMENTARA (konversi proporsional dari TOEIC).
+- TOAFL (FAI): rentang sementara; diganti level resmi di migrasi 0026.
 Aturan lama yang masih memakai nama kategori lama otomatis memakai rentang
 default ini sampai admin menyimpan aturan baru (lihat kategori_level()).
 Angka di sini disalin, bukan diimpor, supaya migrasi tidak berubah bila

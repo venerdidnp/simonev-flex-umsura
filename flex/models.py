@@ -256,6 +256,15 @@ class Dosen(models.Model):
     nidn = models.CharField(max_length=20, primary_key=True)
     nama = models.CharField(max_length=100, db_index=True)
     kode_fakultas = models.ForeignKey(Fakultas, on_delete=models.PROTECT)
+    # Homebase prodi; harus di fakultas yang sama. Kosong untuk dosen lama
+    # yang belum dilengkapi (atau dosen tanpa prodi).
+    kode_prodi = models.ForeignKey(
+        Prodi,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='dosen',
+    )
 
     class Meta:
         verbose_name_plural = 'Dosen'

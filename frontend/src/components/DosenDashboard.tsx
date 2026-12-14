@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 import chevronRightIcon from '../assets/icons/chevron-right.svg'
 import styles from '../pages/DashboardPage.module.css'
-import { api, getErrorMessage } from '../services/api'
+import { DOSEN_TANPA_PRODI, api, getErrorMessage } from '../services/api'
 import type {
   DosenDashboardData,
   DosenItem,
@@ -11,9 +11,12 @@ import type {
 } from '../services/api'
 import ScoreTrendChart from './ScoreTrendChart'
 
+type Lingkup = { kode: string; nama: string }
+
+/** null = universitas; fakultas saja = tingkat fakultas; + prodi = tingkat prodi. */
 export type DosenScope = {
-  kode: string
-  nama: string
+  fakultas: Lingkup
+  prodi?: Lingkup
 } | null
 
 const STATUS_TEXT: Record<DosenStatus, string> = {
@@ -78,7 +81,7 @@ function DosenDashboard({
   useEffect(() => {
     let active = true
     api
-      .getDosenDashboard(scope?.kode)
+      .getDosenDashboard(scope?.fakultas.kode, scope?.prodi?.kode)
       .then((response) => {
         if (active) setData(response)
       })
@@ -94,10 +97,12 @@ function DosenDashboard({
     return () => {
       active = false
     }
-  }, [scope?.kode])
+  }, [scope?.fakultas.kode, scope?.prodi?.kode])
 
   const changeScope = (next: DosenScope) => {
-    if ((next?.kode ?? null) === (scope?.kode ?? null)) return
+    const key = (value: DosenScope) =>
+      value ? `${value.fakultas.kode}/${value.prodi?.kode ?? ''}` : ''
+    if (key(next) === key(scope)) return
     setIsLoading(true)
     setError('')
     onScopeChange(next)
@@ -120,7 +125,19 @@ function DosenDashboard({
   const groups = data?.kelompok ?? []
   const lecturers = data?.dosen ?? []
   const isFaculty = scope !== null
-  const scopeName = scope?.nama ?? 'Tingkat Universitas'
+  // Tingkat prodi: daftar dosen. Tingkat fakultas: kelompok per prodi.
+  const isProdi = Boolean(scope?.prodi)
+  const scopeName =
+    scope?.prodi?.nama ?? scope?.fakultas.nama ?? 'Tingkat Universitas'
+  const prodiTerisi = groups.filter(
+    (group) => group.kode !== DOSEN_TANPA_PRODI && group.jumlah_dosen > 0,
+  ).length
+  const tanpaProdi = groups.find((group) => group.kode === DOSEN_TANPA_PRODI)
+  const groupScope = (group: { kode: string; nama: string }): DosenScope =>
+    scope
+      ? { fakultas: scope.fakultas, prodi: { kode: group.kode, nama: group.nama } }
+      : { fakultas: { kode: group.kode, nama: group.nama } }
+  const groupBadge = (kode: string) => (kode === DOSEN_TANPA_PRODI ? '—' : kode)
   const rankedGroups = [...groups].sort(
     (first, second) =>
       (numberValue(second.persen_tercapai) ?? -1) -
@@ -197,8 +214,25 @@ function DosenDashboard({
                   alt=""
                   aria-hidden="true"
                 />
+                <button
+                  type="button"
+                  className={`${styles.cb} ${!isProdi ? styles.on : ''}`}
+                  onClick={() => changeScope({ fakultas: scope.fakultas })}
+                >
+                  {scope.fakultas.nama}
+                </button>
+              </>
+            )}
+            {scope?.prodi && (
+              <>
+                <img
+                  className={styles.crumb}
+                  src={chevronRightIcon}
+                  alt=""
+                  aria-hidden="true"
+                />
                 <button type="button" className={`${styles.cb} ${styles.on}`}>
-                  {scope.nama}
+                  {scope.prodi.nama}
                 </button>
               </>
             )}
@@ -221,9 +255,13 @@ function DosenDashboard({
               </span>
             </div>
             <div className={styles.ksub}>
-              {isFaculty
+              {isProdi
                 ? `${summary?.belum_tes ?? 0} dosen belum tes`
-                : `${groups.length} Fakultas • Evaluasi TOEFL`}
+                : isFaculty
+                  ? `${prodiTerisi} Prodi • ${summary?.belum_tes ?? 0} belum tes${
+                      tanpaProdi ? ` • ${tanpaProdi.jumlah_dosen} belum ada prodi` : ''
+                    }`
+                  : `${groups.length} Fakultas • Evaluasi TOEFL`}
             </div>
           </div>
           <div className={styles.kpi}>
@@ -289,12 +327,14 @@ function DosenDashboard({
         <div>
           <div className={styles.secH}>
             <h2 className={styles.h2}>
-              {isFaculty
+              {isProdi
                 ? `Daftar Dosen ${scopeName}`
-                : 'Ringkasan Capaian TOEFL Dosen per Fakultas'}
+                : isFaculty
+                  ? `Ringkasan Capaian TOEFL Dosen per Prodi • ${scopeName}`
+                  : 'Ringkasan Capaian TOEFL Dosen per Fakultas'}
             </h2>
             <span className={styles.cap}>
-              {isFaculty
+              {isProdi
                 ? 'Urut dari skor final tertinggi'
                 : '3 Komponen (Listening, Structure/Grammar, Reading) + Skor Final • klik untuk melihat dosen'}
             </span>
@@ -302,15 +342,17 @@ function DosenDashboard({
           <div className={styles.rows}>
             {isLoading && !data ? (
               <p className={styles.state}>Memuat data dosen...</p>
-            ) : isFaculty ? (
+            ) : isProdi ? (
               lecturers.length === 0 ? (
-                <p className={styles.state}>Belum ada dosen di fakultas ini.</p>
+                <p className={styles.state}>Belum ada dosen di prodi ini.</p>
               ) : (
                 lecturers.map(dosenRow)
               )
             ) : groups.length === 0 ? (
               <p className={styles.state}>
-                Belum ada data dosen. Tambahkan lewat menu Data Dosen.
+                {isFaculty
+                  ? 'Belum ada prodi atau dosen di fakultas ini.'
+                  : 'Belum ada data dosen. Tambahkan lewat menu Data Dosen.'}
               </p>
             ) : (
               groups.map((group) => (
@@ -318,11 +360,9 @@ function DosenDashboard({
                   key={group.kode}
                   type="button"
                   className={styles.frow}
-                  onClick={() =>
-                    changeScope({ kode: group.kode, nama: group.nama })
-                  }
+                  onClick={() => changeScope(groupScope(group))}
                 >
-                  <div className={styles.ava}>{group.kode}</div>
+                  <div className={styles.ava}>{groupBadge(group.kode)}</div>
                   <div className={styles.fname}>
                     <b>{group.nama}</b>
                     <span className={styles.cap}>
@@ -381,6 +421,11 @@ function DosenDashboard({
                         • {item.terbaik?.tahun}
                       </span>
                     </div>
+                    {!isProdi && (
+                      <span className={styles.muted}>
+                        {item.prodi?.nama ?? 'Belum ada prodi'}
+                      </span>
+                    )}
                     <div className={styles.tags}>
                       <span className={index === 0 ? styles.t1 : styles.t3}>
                         L {item.terbaik?.listening} • S{' '}
@@ -406,7 +451,7 @@ function DosenDashboard({
                       featured ? styles.featured : ''
                     }`}
                     onClick={() =>
-                      changeScope({ kode: group.kode, nama: group.nama })
+                      changeScope(groupScope(group))
                     }
                   >
                     <div className={styles.row}>

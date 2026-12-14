@@ -541,12 +541,24 @@ class Command(BaseCommand):
         rng = random.Random(2029)
         nomor = 0
         for kode_fakultas, jumlah in DOSEN_PER_FAKULTAS.items():
-            for _ in range(jumlah):
+            daftar_prodi = list(
+                Prodi.objects.filter(kode_fakultas_id=kode_fakultas).order_by(
+                    'kode_prodi',
+                ),
+            )
+            for urutan in range(jumlah):
                 nomor += 1
+                # Prodi bergiliran; 1 dari 8 dosen belum punya prodi.
+                prodi = (
+                    daftar_prodi[urutan % len(daftar_prodi)]
+                    if daftar_prodi and nomor % 8 != 0
+                    else None
+                )
                 dosen = Dosen.objects.create(
                     nidn=f'00001000{nomor:02d}',
                     nama=f'Dosen Dummy {nomor:02d}',
                     kode_fakultas=fakultas_by_code[kode_fakultas],
+                    kode_prodi=prodi,
                 )
                 # 1 dari 6 dosen belum pernah tes.
                 if nomor % 6 == 0:

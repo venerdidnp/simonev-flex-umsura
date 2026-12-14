@@ -908,14 +908,24 @@ def _build_data(jenis, filters):
 
 def _dosen_data(filters):
     kode_fakultas = str(filters.get('kode_fakultas') or '').strip() or None
-    data, daftar = dosen_service.rekap_rows(kode_fakultas)
+    kode_prodi = str(filters.get('kode_prodi') or '').strip() or None
+    data, daftar = dosen_service.rekap_rows(kode_fakultas, kode_prodi)
     aturan = data['aturan']
     ringkasan = data['ringkasan']
-    lingkup = (
-        _nama_fakultas(data['filter']['nama'])
-        if kode_fakultas
-        else 'Universitas'
-    )
+    lingkup_filter = data['filter']
+    if lingkup_filter['tingkat'] == 'prodi':
+        lingkup = (
+            f"{lingkup_filter['nama']} - "
+            f"{_nama_fakultas(lingkup_filter['fakultas']['nama'])}"
+        )
+    elif lingkup_filter['tingkat'] == 'fakultas':
+        lingkup = _nama_fakultas(lingkup_filter['nama'])
+    else:
+        lingkup = 'Universitas'
+    per_prodi = lingkup_filter['tingkat'] == 'prodi'
+    kode_fakultas = kode_fakultas or (
+        lingkup_filter['fakultas'] or {}
+    ).get('kode')
     status_label = {
         'TERCAPAI': f"Capai \u2265 {aturan['batas_lulus']}",
         'PENDAMPINGAN': 'Pendampingan',
@@ -928,6 +938,8 @@ def _dosen_data(filters):
         row = [item['nidn'], item['nama']]
         if not kode_fakultas:
             row.append(item['fakultas']['kode'])
+        if not per_prodi:
+            row.append((item['prodi'] or {}).get('nama', '—'))
         row += [
             terbaik.get('tahun', '\u2014'),
             terbaik.get('listening', '\u2014'),
@@ -940,6 +952,8 @@ def _dosen_data(filters):
     headers = ['NIDN/NIP', 'Nama']
     if not kode_fakultas:
         headers.append('Fakultas')
+    if not per_prodi:
+        headers.append('Prodi')
     first_number = len(headers)
     headers += ['Tahun', 'L', 'S', 'R', 'Skor Final', 'Status']
     return {

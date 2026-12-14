@@ -91,6 +91,9 @@ export type SkorToefl = {
   id_batch: number | null
 }
 
+/** Filter kode_prodi untuk dosen yang belum punya prodi (sama dengan backend). */
+export const DOSEN_TANPA_PRODI = 'TANPA_PRODI'
+
 /** TERCAPAI = nilai tertinggi ≥ batas, PENDAMPINGAN = sudah tes tapi < batas. */
 export type DosenStatus = 'TERCAPAI' | 'PENDAMPINGAN' | 'BELUM_TES'
 
@@ -101,6 +104,8 @@ export type DosenItem = {
     kode: string
     nama: string
   }
+  /** Null untuk dosen yang belum dilengkapi prodinya. */
+  prodi: { kode: string; nama: string } | null
   skor: SkorToefl[]
   terbaik: SkorToefl | null
   status: DosenStatus
@@ -134,9 +139,11 @@ export type DosenYear = {
 
 export type DosenDashboardData = {
   filter: {
-    tingkat: 'universitas' | 'fakultas'
+    tingkat: 'universitas' | 'fakultas' | 'prodi'
     kode: string | null
     nama: string
+    /** Fakultas induk, hanya di tingkat prodi. */
+    fakultas: { kode: string; nama: string } | null
   }
   aturan: {
     batas_lulus: number
@@ -161,6 +168,7 @@ export type DosenImportRow = {
   nidn: string
   nama: string
   kode_fakultas: string
+  kode_prodi: string
   tahun: number | null
   listening: number | null
   structure: number | null
@@ -183,6 +191,7 @@ export type DosenImportPreview = {
     valid: number
     ditolak: number
     dosen_baru: number
+    prodi_dilengkapi: number
   }
   baris: DosenImportRow[]
 }
@@ -191,6 +200,8 @@ export type ToeflScoreInput = {
   nidn: string
   nama?: string
   kode_fakultas?: string
+  /** Dosen baru, atau dosen lama yang belum punya prodi. */
+  kode_prodi?: string
   tahun: number | string
   listening: number | string
   structure: number | string
@@ -1406,6 +1417,7 @@ export const api = {
   getDosenList(params: {
     q?: string
     kode_fakultas?: string
+    kode_prodi?: string
     page?: number
     page_size?: number
   }) {
@@ -1416,9 +1428,12 @@ export const api = {
     return request<DosenItem>(`/dosen/${encodeURIComponent(nidn)}`)
   },
 
-  getDosenDashboard(kodeFakultas?: string) {
+  getDosenDashboard(kodeFakultas?: string, kodeProdi?: string) {
     return request<DosenDashboardData>(
-      withQuery('/dosen/dashboard', { kode_fakultas: kodeFakultas }),
+      withQuery('/dosen/dashboard', {
+        kode_fakultas: kodeFakultas,
+        kode_prodi: kodeProdi,
+      }),
     )
   },
 

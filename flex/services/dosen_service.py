@@ -23,6 +23,7 @@ from flex.models import (
     Fakultas,
     LogAudit,
     Peserta,
+    Prodi,
     Skor,
     SkorToefl,
 )
@@ -60,6 +61,7 @@ KOLOM_IMPOR = {
     'nidn': ('nidn/nip', 'nidn', 'nip', 'nidn / nip'),
     'nama': ('nama', 'nama dosen'),
     'fakultas': ('kode fakultas', 'fakultas', 'kode_fakultas'),
+    'prodi': ('kode prodi', 'prodi', 'kode_prodi'),
     'tahun': ('tahun', 'tahun tes'),
     'listening': ('listening',),
     'structure': (
@@ -183,6 +185,11 @@ def _serialize_dosen(dosen, scores, batas):
             'kode': dosen.kode_fakultas_id,
             'nama': dosen.kode_fakultas.nama,
         },
+        'prodi': (
+            {'kode': dosen.kode_prodi_id, 'nama': dosen.kode_prodi.nama}
+            if dosen.kode_prodi_id
+            else None
+        ),
         'skor': [_serialize_score(item, batas) for item in scores],
         'terbaik': _serialize_score(terbaik, batas) if terbaik else None,
         'status': _status(terbaik, batas),
@@ -205,16 +212,74 @@ def _fakultas_or_404(kode_fakultas):
     return fakultas
 
 
+# Nilai filter kode_prodi untuk dosen yang belum punya prodi.
+TANPA_PRODI = 'TANPA_PRODI'
+LABEL_TANPA_PRODI = 'Belum ada prodi'
+
+
+def _lingkup(kode_fakultas=None, kode_prodi=None):
+    """(fakultas, prodi, tanpa_prodi) dari filter; prodi menentukan fakultas."""
+    kode_fakultas = str(kode_fakultas or '').strip() or None
+    kode_prodi = str(kode_prodi or '').strip() or None
+    tanpa_prodi = kode_prodi == TANPA_PRODI
+    prodi = None
+    if kode_prodi and not tanpa_prodi:
+        prodi = (
+            Prodi.objects.select_related('kode_fakultas')
+            .filter(pk=kode_prodi)
+            .first()
+        )
+        if prodi is None:
+            raise APIError('Prodi tidak ditemukan.', 404)
+        if kode_fakultas and kode_fakultas != prodi.kode_fakultas_id:
+            raise APIError('Prodi tidak berada di fakultas yang dipilih.', 400)
+        kode_fakultas = prodi.kode_fakultas_id
+    if tanpa_prodi and not kode_fakultas:
+        raise APIError('Pilih fakultas untuk dosen yang belum ada prodi.', 400)
+    fakultas = _fakultas_or_404(kode_fakultas) if kode_fakultas else None
+    return fakultas, prodi, tanpa_prodi
+
+
+def _filter_lingkup(queryset, fakultas, prodi, tanpa_prodi):
+    if fakultas is not None:
+        queryset = queryset.filter(kode_fakultas=fakultas)
+    if prodi is not None:
+        queryset = queryset.filter(kode_prodi=prodi)
+    elif tanpa_prodi:
+        queryset = queryset.filter(kode_prodi__isnull=True)
+    return queryset
+
+
+def _prodi_dosen(kode_prodi, fakultas):
+    """Prodi untuk dosen di fakultas; None jika kosong. Kembalikan (prodi, alasan)."""
+    kode_prodi = str(kode_prodi or '').strip().upper()
+    if not kode_prodi:
+        return None, None
+    prodi = next(
+        (
+            item
+            for item in Prodi.objects.filter(kode_fakultas=fakultas)
+            if item.kode_prodi.upper() == kode_prodi
+        ),
+        None,
+    )
+    if prodi is None:
+        return None, f'Kode prodi {kode_prodi} tidak ada di {fakultas.nama}'
+    return prodi, None
+
+
 def list_dosen(params):
     batas = aturan_dosen()['batas_lulus']
-    queryset = Dosen.objects.select_related('kode_fakultas').order_by('nama')
+    queryset = Dosen.objects.select_related('kode_fakultas', 'kode_prodi').order_by('nama')
 
     q = str(params.get('q') or '').strip()
     if q:
         queryset = queryset.filter(Q(nama__icontains=q) | Q(nidn__startswith=q))
-    kode_fakultas = str(params.get('kode_fakultas') or '').strip()
-    if kode_fakultas:
-        queryset = queryset.filter(kode_fakultas_id=kode_fakultas)
+    fakultas, prodi, tanpa_prodi = _lingkup(
+        params.get('kode_fakultas'),
+        params.get('kode_prodi'),
+    )
+    queryset = _filter_lingkup(queryset, fakultas, prodi, tanpa_prodi)
 
     try:
         page = max(1, int(params.get('page') or 1))
@@ -238,7 +303,7 @@ def list_dosen(params):
 
 def get_dosen(nidn):
     dosen = (
-        Dosen.objects.select_related('kode_fakultas')
+        Dosen.objects.select_related('kode_fakultas', 'kode_prodi')
         .filter(pk=_normalisasi_nidn(nidn))
         .first()
     )
@@ -280,8 +345,9 @@ def create_toefl_score(admin, data):
             extra={'id_skor': existing.id_skor},
         )
 
-    dosen = Dosen.objects.filter(pk=nidn).first()
+    dosen = Dosen.objects.select_related('kode_fakultas').filter(pk=nidn).first()
     dosen_baru = dosen is None
+    prodi = None
     if dosen_baru:
         nama = str(data.get('nama') or '').strip()
         kode_fakultas = str(data.get('kode_fakultas') or '').strip()
@@ -295,6 +361,15 @@ def create_toefl_score(admin, data):
         fakultas = Fakultas.objects.filter(pk=kode_fakultas).first()
         if fakultas is None:
             raise APIError('Fakultas tidak valid.', 400)
+        prodi, alasan = _prodi_dosen(data.get('kode_prodi'), fakultas)
+        if alasan:
+            raise APIError(f'{alasan}.', 400)
+    elif dosen.kode_prodi_id is None:
+        # Dosen lama yang belum punya prodi boleh dilengkapi sekalian.
+        prodi, alasan = _prodi_dosen(data.get('kode_prodi'), dosen.kode_fakultas)
+        if alasan:
+            raise APIError(f'{alasan}.', 400)
+    lengkapi_prodi = not dosen_baru and prodi is not None
 
     try:
         with transaction.atomic():
@@ -303,7 +378,11 @@ def create_toefl_score(admin, data):
                     nidn=nidn,
                     nama=nama,
                     kode_fakultas=fakultas,
+                    kode_prodi=prodi,
                 )
+            elif lengkapi_prodi:
+                dosen.kode_prodi = prodi
+                dosen.save(update_fields=['kode_prodi'])
             skor = SkorToefl.objects.create(
                 nidn=dosen,
                 tahun=tahun,
@@ -317,7 +396,8 @@ def create_toefl_score(admin, data):
                 (
                     f'Menambah skor TOEFL dosen {nidn} tahun {tahun}: '
                     f'{_komponen_text(skor)}'
-                    f'{" (dosen baru didaftarkan)" if dosen_baru else ""}.'
+                    f'{" (dosen baru didaftarkan)" if dosen_baru else ""}'
+                    f'{f" (prodi dilengkapi: {prodi.nama})" if lengkapi_prodi else ""}.'
                 ),
             )
     except IntegrityError as error:
@@ -388,6 +468,7 @@ def generate_template():
         'NIDN/NIP',
         'Nama',
         'Kode Fakultas',
+        'Kode Prodi',
         'Tahun',
         'Listening',
         'Structure',
@@ -399,7 +480,7 @@ def generate_template():
         cell.font = Font(bold=True)
         cell.fill = header_fill
         cell.alignment = Alignment(horizontal='center')
-    for letter, width in zip('ABCDEFG', (22, 32, 15, 10, 12, 12, 12)):
+    for letter, width in zip('ABCDEFGH', (22, 32, 15, 13, 10, 12, 12, 12)):
         worksheet.column_dimensions[letter].width = width
     worksheet['A2'].number_format = '@'
     worksheet.freeze_panes = 'A2'
@@ -413,6 +494,12 @@ def generate_template():
             'Dosen baru',
             'NIDN/NIP yang belum terdaftar didaftarkan otomatis saat impor '
             'dikonfirmasi. Kolom Nama dan Kode Fakultas wajib diisi.',
+        ),
+        (
+            'Kode Prodi',
+            'Prodi homebase dosen, harus di fakultas yang sama (daftar di '
+            'bawah). Boleh kosong. Untuk dosen terdaftar yang belum punya '
+            'prodi, kode ini melengkapi datanya.',
         ),
         ('Tahun', 'Tahun tes. Satu skor per dosen per tahun.'),
     ]
@@ -437,6 +524,11 @@ def generate_template():
     rows += [
         (fakultas.kode_fakultas, fakultas.nama)
         for fakultas in Fakultas.objects.order_by('kode_fakultas')
+    ]
+    rows += [('', ''), ('Kode Prodi', 'Nama Prodi (Kode Fakultas)')]
+    rows += [
+        (prodi.kode_prodi, f'{prodi.nama} ({prodi.kode_fakultas_id})')
+        for prodi in Prodi.objects.order_by('kode_fakultas_id', 'kode_prodi')
     ]
     for index, (label, value) in enumerate(rows, start=1):
         info.cell(row=index, column=1, value=label)
@@ -467,6 +559,7 @@ def _validate_workbook(file_path):
         dosen.nidn: dosen
         for dosen in Dosen.objects.filter(nidn__in=nidn_list).select_related(
             'kode_fakultas',
+            'kode_prodi',
         )
     }
     existing = set(
@@ -479,15 +572,26 @@ def _validate_workbook(file_path):
         fakultas.kode_fakultas.upper(): fakultas
         for fakultas in Fakultas.objects.all()
     }
+    prodi_map = {
+        prodi.kode_prodi.upper(): prodi
+        for prodi in Prodi.objects.select_related('kode_fakultas')
+    }
 
     seen = set()
     dosen_baru = {}
+    # NIDN dosen terdaftar tanpa prodi -> kode prodi dari berkas.
+    lengkapi_prodi = {}
     rows = []
     valid_rows = []
     for row_number, item in raw_rows:
         nidn = _normalisasi_nidn(item['nidn'])
         nama = str(item.get('nama') or '').strip()
         kode_fakultas = str(item.get('fakultas') or '').strip().upper()
+        kode_prodi = str(item.get('prodi') or '').strip().upper()
+        prodi = prodi_map.get(kode_prodi)
+        # Kode Fakultas boleh kosong bila Kode Prodi diisi.
+        if not kode_fakultas and prodi is not None:
+            kode_fakultas = prodi.kode_fakultas_id.upper()
         tahun = _bilangan_bulat(item['tahun'])
         komponen = {
             kode: _bilangan_bulat(item[kode]) for kode, *_ in KOMPONEN
@@ -531,24 +635,62 @@ def _validate_workbook(file_path):
                     'NIDN/NIP belum terdaftar: Kode Fakultas wajib diisi '
                     'dengan kode yang valid'
                 )
+            elif kode_prodi and prodi is None:
+                alasan = f'Kode Prodi {kode_prodi} tidak dikenal'
+            elif (
+                prodi is not None
+                and prodi.kode_fakultas_id.upper() != kode_fakultas
+            ):
+                alasan = (
+                    f'Prodi {prodi.nama} tidak berada di fakultas '
+                    f'{kode_fakultas}'
+                )
             else:
                 baru = True
+                fakultas = fakultas_map[kode_fakultas]
                 dosen_baru[nidn] = {
                     'nama': nama,
-                    'kode_fakultas': fakultas_map[kode_fakultas].kode_fakultas,
+                    'kode_fakultas': fakultas.kode_fakultas,
+                    'kode_prodi': prodi.kode_prodi if prodi else None,
                 }
                 keterangan = (
-                    'Dosen baru, didaftarkan ke '
-                    f'{fakultas_map[kode_fakultas].nama}'
+                    f'Dosen baru, didaftarkan ke {fakultas.nama}'
+                    f'{f" / {prodi.nama}" if prodi else ""}'
                 )
-        if alasan is None and dosen is not None:
-            nama = dosen.nama
+        if dosen is not None and _alasan_nidn(nidn) is None:
+            catatan = []
             if kode_fakultas and kode_fakultas != dosen.kode_fakultas_id.upper():
-                keterangan = (
+                catatan.append(
                     f'Kode fakultas di berkas ({kode_fakultas}) diabaikan; '
-                    f'dosen terdaftar di {dosen.kode_fakultas_id}'
+                    f'dosen terdaftar di {dosen.kode_fakultas_id}',
                 )
+            if kode_prodi and dosen.kode_prodi_id:
+                if kode_prodi != dosen.kode_prodi_id.upper():
+                    catatan.append(
+                        f'Kode prodi di berkas ({kode_prodi}) diabaikan; '
+                        f'dosen terdaftar di {dosen.kode_prodi.nama}',
+                    )
+            elif kode_prodi:
+                # Dosen terdaftar tanpa prodi: lengkapi dari berkas, walau
+                # skornya sendiri ditolak (mis. sudah ada).
+                if prodi is None:
+                    catatan.append(f'Kode Prodi {kode_prodi} tidak dikenal, diabaikan')
+                elif prodi.kode_fakultas_id != dosen.kode_fakultas_id:
+                    catatan.append(
+                        f'Prodi {prodi.nama} tidak di fakultas dosen, diabaikan',
+                    )
+                elif lengkapi_prodi.get(nidn, prodi.kode_prodi) != prodi.kode_prodi:
+                    catatan.append(
+                        'Kode prodi berbeda dengan baris sebelumnya, diabaikan',
+                    )
+                else:
+                    lengkapi_prodi[nidn] = prodi.kode_prodi
+                    catatan.append(f'Prodi dilengkapi: {prodi.nama}')
+            if catatan:
+                keterangan = '; '.join(catatan)
+            nama = dosen.nama
             kode_fakultas = dosen.kode_fakultas_id
+            kode_prodi = dosen.kode_prodi_id or lengkapi_prodi.get(nidn, '')
 
         valid = alasan is None
         if valid:
@@ -567,6 +709,7 @@ def _validate_workbook(file_path):
                 'nidn': nidn,
                 'nama': nama,
                 'kode_fakultas': kode_fakultas,
+                'kode_prodi': kode_prodi,
                 'tahun': tahun,
                 **komponen,
                 'skor_final': skor_final,
@@ -584,6 +727,7 @@ def _validate_workbook(file_path):
         'valid': len(valid_rows),
         'ditolak': len(rows) - len(valid_rows),
         'dosen_baru': dosen_baru,
+        'lengkapi_prodi': lengkapi_prodi,
         'rows': rows,
         'valid_rows': valid_rows,
     }
@@ -595,6 +739,7 @@ def _ringkasan(parsed):
         'valid': parsed['valid'],
         'ditolak': parsed['ditolak'],
         'dosen_baru': len(parsed['dosen_baru']),
+        'prodi_dilengkapi': len(parsed['lengkapi_prodi']),
     }
 
 
@@ -622,7 +767,7 @@ def confirm_import(token, admin):
         'TOEFL dosen',
     )
     parsed = _validate_workbook(file_path)
-    if not parsed['valid_rows']:
+    if not parsed['valid_rows'] and not parsed['lengkapi_prodi']:
         raise APIError(
             'Tidak ada baris valid yang dapat disimpan.',
             400,
@@ -646,6 +791,7 @@ def confirm_import(token, admin):
                         nidn=nidn,
                         nama=data['nama'],
                         kode_fakultas_id=data['kode_fakultas'],
+                        kode_prodi_id=data['kode_prodi'],
                     )
                     for nidn, data in parsed['dosen_baru'].items()
                 ],
@@ -667,6 +813,11 @@ def confirm_import(token, admin):
                 ],
                 batch_size=500,
             )
+            # Hanya dosen yang prodinya masih kosong (tidak menimpa).
+            for nidn, kode_prodi in parsed['lengkapi_prodi'].items():
+                Dosen.objects.filter(nidn=nidn, kode_prodi__isnull=True).update(
+                    kode_prodi_id=kode_prodi,
+                )
             log_action(
                 admin,
                 LogAudit.Aksi.IMPOR,
@@ -674,7 +825,8 @@ def confirm_import(token, admin):
                     f'Impor batch #{batch.id_batch} ({batch.nama_berkas}) '
                     f'untuk TOEFL Dosen: {parsed["valid"]} valid, '
                     f'{parsed["ditolak"]} ditolak, '
-                    f'{len(parsed["dosen_baru"])} dosen baru didaftarkan.'
+                    f'{len(parsed["dosen_baru"])} dosen baru didaftarkan, '
+                    f'{len(parsed["lengkapi_prodi"])} prodi dosen dilengkapi.'
                 ),
             )
     except IntegrityError as error:
@@ -783,15 +935,41 @@ def _proyeksi(tahunan, aturan):
     }
 
 
-def get_dashboard(kode_fakultas=None):
+def _filter_dashboard(fakultas, prodi, tanpa_prodi):
+    if prodi is not None or tanpa_prodi:
+        return {
+            'tingkat': 'prodi',
+            'kode': prodi.kode_prodi if prodi else TANPA_PRODI,
+            'nama': prodi.nama if prodi else LABEL_TANPA_PRODI,
+            'fakultas': {'kode': fakultas.kode_fakultas, 'nama': fakultas.nama},
+        }
+    if fakultas is not None:
+        return {
+            'tingkat': 'fakultas',
+            'kode': fakultas.kode_fakultas,
+            'nama': fakultas.nama,
+            'fakultas': None,
+        }
+    return {
+        'tingkat': 'universitas',
+        'kode': None,
+        'nama': 'Universitas',
+        'fakultas': None,
+    }
+
+
+def get_dashboard(kode_fakultas=None, kode_prodi=None):
+    """Universitas -> per fakultas; fakultas -> per prodi + dosen; prodi -> dosen."""
     aturan = aturan_dosen()
     batas = aturan['batas_lulus']
-    kode_fakultas = str(kode_fakultas or '').strip() or None
-    fakultas = _fakultas_or_404(kode_fakultas) if kode_fakultas else None
+    fakultas, prodi, tanpa_prodi = _lingkup(kode_fakultas, kode_prodi)
 
-    dosen_qs = Dosen.objects.select_related('kode_fakultas').order_by('nama')
-    if fakultas is not None:
-        dosen_qs = dosen_qs.filter(kode_fakultas=fakultas)
+    dosen_qs = _filter_lingkup(
+        Dosen.objects.select_related('kode_fakultas', 'kode_prodi').order_by('nama'),
+        fakultas,
+        prodi,
+        tanpa_prodi,
+    )
     dosen_list = list(dosen_qs)
     nidn_list = [dosen.nidn for dosen in dosen_list]
     scores = _scores_by_dosen(nidn_list)
@@ -804,11 +982,7 @@ def get_dashboard(kode_fakultas=None):
     )
 
     data = {
-        'filter': {
-            'tingkat': 'fakultas' if fakultas else 'universitas',
-            'kode': kode_fakultas,
-            'nama': fakultas.nama if fakultas else 'Universitas',
-        },
+        'filter': _filter_dashboard(fakultas, prodi, tanpa_prodi),
         'aturan': aturan,
         'ringkasan': ringkasan,
         'tahunan': tahunan,
@@ -833,6 +1007,34 @@ def get_dashboard(kode_fakultas=None):
             )
         ]
     else:
+        if prodi is None and not tanpa_prodi:
+            # Semua prodi fakultas ini (yang belum ada dosennya juga), lalu
+            # dosen yang belum punya prodi.
+            per_prodi = {}
+            tanpa = []
+            for dosen in dosen_list:
+                if dosen.kode_prodi_id:
+                    per_prodi.setdefault(dosen.kode_prodi_id, []).append(dosen.nidn)
+                else:
+                    tanpa.append(dosen.nidn)
+            data['kelompok'] = [
+                {
+                    'kode': item.kode_prodi,
+                    'nama': item.nama,
+                    **_stats(per_prodi.get(item.kode_prodi, []), scores, batas),
+                }
+                for item in Prodi.objects.filter(kode_fakultas=fakultas).order_by(
+                    'nama',
+                )
+            ]
+            if tanpa:
+                data['kelompok'].append(
+                    {
+                        'kode': TANPA_PRODI,
+                        'nama': LABEL_TANPA_PRODI,
+                        **_stats(tanpa, scores, batas),
+                    },
+                )
         daftar = [
             _serialize_dosen(dosen, scores.get(dosen.nidn, []), batas)
             for dosen in dosen_list
@@ -849,16 +1051,21 @@ def get_dashboard(kode_fakultas=None):
     return data
 
 
-def rekap_rows(kode_fakultas=None):
+def rekap_rows(kode_fakultas=None, kode_prodi=None):
     """Data untuk PDF rekap TOEFL dosen."""
-    data = get_dashboard(kode_fakultas)
+    data = get_dashboard(kode_fakultas, kode_prodi)
     batas = data['aturan']['batas_lulus']
-    dosen_qs = Dosen.objects.select_related('kode_fakultas').order_by(
-        'kode_fakultas_id',
-        'nama',
+    fakultas, prodi, tanpa_prodi = _lingkup(kode_fakultas, kode_prodi)
+    dosen_qs = _filter_lingkup(
+        Dosen.objects.select_related('kode_fakultas', 'kode_prodi').order_by(
+            'kode_fakultas_id',
+            'kode_prodi__nama',
+            'nama',
+        ),
+        fakultas,
+        prodi,
+        tanpa_prodi,
     )
-    if kode_fakultas:
-        dosen_qs = dosen_qs.filter(kode_fakultas_id=kode_fakultas)
     dosen_list = list(dosen_qs)
     scores = _scores_by_dosen([dosen.nidn for dosen in dosen_list])
     return data, [

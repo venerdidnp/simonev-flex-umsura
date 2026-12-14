@@ -74,6 +74,7 @@ def _ringkas_dosen(item):
         'nidn': item['nidn'],
         'nama': item['nama'],
         'fakultas': item['fakultas']['nama'],
+        'prodi': (item.get('prodi') or {}).get('nama'),
         'status': STATUS_DOSEN.get(item['status'], item['status']),
         'skor_terbaik': (
             {
@@ -202,9 +203,10 @@ def _statistik_dosen(nama):
         'proyeksi': data['proyeksi'],
     }
     if data['kelompok']:
-        hasil['per_fakultas'] = [
+        kunci = 'per_fakultas' if data['filter']['tingkat'] == 'universitas' else 'per_prodi'
+        hasil[kunci] = [
             {
-                'fakultas': item['nama'],
+                'nama': item['nama'],
                 'jumlah_dosen': item['jumlah_dosen'],
                 'tercapai': item['tercapai'],
                 'persen_tercapai': item['persen_tercapai'],

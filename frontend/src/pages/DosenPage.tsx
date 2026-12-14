@@ -3,7 +3,12 @@ import type { ChangeEvent, DragEvent, FormEvent, ReactNode } from 'react'
 
 import AppLayout from '../components/AppLayout'
 import ScoreIcon from '../components/ScoreIcons'
-import { ApiError, api, getErrorMessage } from '../services/api'
+import {
+  ApiError,
+  DOSEN_TANPA_PRODI,
+  api,
+  getErrorMessage,
+} from '../services/api'
 import type {
   DosenImportPreview,
   DosenItem,
@@ -92,6 +97,7 @@ function DosenPage() {
   // Daftar dosen
   const [query, setQuery] = useState('')
   const [fakultas, setFakultas] = useState('')
+  const [prodiFilter, setProdiFilter] = useState('')
   const [page, setPage] = useState(1)
   const [list, setList] = useState<DosenListResponse | null>(null)
   const [isListLoading, setIsListLoading] = useState(true)
@@ -113,6 +119,7 @@ function DosenPage() {
   >('idle')
   const [nama, setNama] = useState('')
   const [kodeFakultas, setKodeFakultas] = useState('')
+  const [kodeProdi, setKodeProdi] = useState('')
   const [tahun, setTahun] = useState(currentYear)
   const [scores, setScores] = useState(EMPTY_SCORES)
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -129,6 +136,16 @@ function DosenPage() {
   const batas = aturan?.batas_lulus ?? 500
   const komponen = aturan?.komponen ?? KOMPONEN_DEFAULT
   const fakultasList = references?.fakultas ?? []
+  const prodiList = references?.prodi ?? []
+  const prodiDi = (kode: string) =>
+    prodiList.filter((item) => item.kode_fakultas === kode)
+  // Prodi bisa dipilih untuk dosen baru, atau dosen lama yang belum punya prodi.
+  const fakultasPilihanProdi =
+    lookupState === 'new'
+      ? kodeFakultas
+      : lookupState === 'found' && lookup && !lookup.prodi
+        ? lookup.fakultas.kode
+        : ''
   const totalPages = list ? Math.max(1, Math.ceil(list.count / PAGE_SIZE)) : 1
   const previewValid = preview?.baris.filter((row) => row.valid).length ?? 0
   const previewBad = preview ? preview.baris.length - previewValid : 0
@@ -148,6 +165,7 @@ function DosenPage() {
         .getDosenList({
           q: query.trim() || undefined,
           kode_fakultas: fakultas || undefined,
+          kode_prodi: prodiFilter || undefined,
           page,
           page_size: PAGE_SIZE,
         })
@@ -165,7 +183,7 @@ function DosenPage() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [query, fakultas, page, reloadKey])
+  }, [query, fakultas, prodiFilter, page, reloadKey])
 
   const reloadList = () => {
     setIsListLoading(true)
@@ -205,11 +223,13 @@ function DosenPage() {
     setLookupState('idle')
     setNama('')
     setKodeFakultas('')
+    setKodeProdi('')
     resetScoreForm()
   }
 
   const checkNidn = async (value: string) => {
     const cleaned = value.replace(/[\s.-]+/g, '')
+    setKodeProdi('')
     if (!/^\d{8,20}$/.test(cleaned)) {
       setLookup(null)
       setLookupState('idle')
@@ -275,6 +295,7 @@ function DosenPage() {
               nidn,
               nama: lookupState === 'new' ? nama.trim() : undefined,
               kode_fakultas: lookupState === 'new' ? kodeFakultas : undefined,
+              kode_prodi: (fakultasPilihanProdi && kodeProdi) || undefined,
               ...values,
             })
       const saved = response.skor.find(
@@ -286,10 +307,13 @@ function DosenPage() {
         }: skor final ${saved?.skor_final ?? manualFinal}.` +
           ('dosen_baru' in response && response.dosen_baru
             ? ' Dosen baru didaftarkan.'
-            : ''),
+            : lookup && !lookup.prodi && response.prodi
+              ? ` Prodi dilengkapi: ${response.prodi.nama}.`
+              : ''),
       )
       setLookup(response)
       setLookupState('found')
+      setKodeProdi('')
       resetScoreForm()
       reloadList()
     } catch (saveError: unknown) {
@@ -364,6 +388,9 @@ function DosenPage() {
         `${response.ringkasan.valid} skor TOEFL disimpan ke batch #${response.batch.id_batch}.` +
           (response.ringkasan.dosen_baru > 0
             ? ` ${response.ringkasan.dosen_baru} dosen baru didaftarkan.`
+            : '') +
+          (response.ringkasan.prodi_dilengkapi > 0
+            ? ` Prodi ${response.ringkasan.prodi_dilengkapi} dosen dilengkapi.`
             : ''),
       )
       setPreview(null)
@@ -505,6 +532,7 @@ function DosenPage() {
                   onChange={(event) => {
                     setIsListLoading(true)
                     setFakultas(event.target.value)
+                    setProdiFilter('')
                     setPage(1)
                   }}
                 >
@@ -514,6 +542,30 @@ function DosenPage() {
                       {item.nama}
                     </option>
                   ))}
+                </select>
+              </div>
+              <div className={styles.field}>
+                <label htmlFor="dosen-prodi">Prodi</label>
+                <select
+                  id="dosen-prodi"
+                  value={prodiFilter}
+                  disabled={!fakultas}
+                  title={fakultas ? undefined : 'Pilih fakultas dulu'}
+                  onChange={(event) => {
+                    setIsListLoading(true)
+                    setProdiFilter(event.target.value)
+                    setPage(1)
+                  }}
+                >
+                  <option value="">Semua Prodi</option>
+                  {prodiDi(fakultas).map((item) => (
+                    <option key={item.kode_prodi} value={item.kode_prodi}>
+                      {item.nama}
+                    </option>
+                  ))}
+                  {fakultas && (
+                    <option value={DOSEN_TANPA_PRODI}>Belum ada prodi</option>
+                  )}
                 </select>
               </div>
               <span className={styles.cap}>
@@ -528,6 +580,7 @@ function DosenPage() {
                     <th>NIDN/NIP</th>
                     <th>Nama</th>
                     <th>Fakultas</th>
+                    <th>Prodi</th>
                     <th className={styles.n}>Tes</th>
                     <th className={styles.n}>Tahun</th>
                     <th className={styles.n}>L</th>
@@ -541,7 +594,7 @@ function DosenPage() {
                 <tbody>
                   {!list || list.results.length === 0 ? (
                     <tr>
-                      <td colSpan={11}>
+                      <td colSpan={12}>
                         <span className={styles.reason}>
                           {isListLoading
                             ? 'Memuat data dosen...'
@@ -555,6 +608,13 @@ function DosenPage() {
                         <td>{dosen.nidn}</td>
                         <td>{dosen.nama}</td>
                         <td>{dosen.fakultas.kode}</td>
+                        <td>
+                          {dosen.prodi ? (
+                            dosen.prodi.nama
+                          ) : (
+                            <span className={styles.reason}>Belum ada</span>
+                          )}
+                        </td>
                         <td className={styles.n}>{dosen.skor.length}</td>
                         <td className={styles.n}>{dosen.terbaik?.tahun ?? '—'}</td>
                         <td className={styles.n}>{dosen.terbaik?.listening ?? '—'}</td>
@@ -629,9 +689,10 @@ function DosenPage() {
               <div>
                 <h2>Unggah Skor TOEFL Dosen</h2>
                 <p>
-                  Kolom: NIDN/NIP, Nama, Kode Fakultas, Tahun, Listening,
-                  Structure, Reading. Skor final dihitung otomatis; dosen baru
-                  didaftarkan saat impor dikonfirmasi.
+                  Kolom: NIDN/NIP, Nama, Kode Fakultas, Kode Prodi, Tahun,
+                  Listening, Structure, Reading. Skor final dihitung otomatis;
+                  dosen baru didaftarkan saat impor dikonfirmasi. Kode Prodi
+                  juga melengkapi dosen terdaftar yang belum punya prodi.
                 </p>
               </div>
               <button type="button" className={styles.dl} onClick={handleTemplate}>
@@ -689,6 +750,11 @@ function DosenPage() {
                       {preview.ringkasan.dosen_baru} Dosen Baru
                     </span>
                   )}
+                  {preview.ringkasan.prodi_dilengkapi > 0 && (
+                    <span className={`${styles.cnt} ${styles.baru}`}>
+                      {preview.ringkasan.prodi_dilengkapi} Prodi Dilengkapi
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -700,6 +766,7 @@ function DosenPage() {
                       <th>NIDN/NIP</th>
                       <th>Nama</th>
                       <th>Fak.</th>
+                      <th>Prodi</th>
                       <th className={styles.n}>Tahun</th>
                       <th className={styles.n}>L</th>
                       <th className={styles.n}>S</th>
@@ -719,6 +786,7 @@ function DosenPage() {
                         <td>{row.nidn || '—'}</td>
                         <td>{row.nama || '—'}</td>
                         <td>{row.kode_fakultas || '—'}</td>
+                        <td>{row.kode_prodi || '—'}</td>
                         <td className={styles.n}>{row.tahun ?? '—'}</td>
                         <td className={styles.n}>{row.listening ?? '—'}</td>
                         <td className={styles.n}>{row.structure ?? '—'}</td>
@@ -839,7 +907,10 @@ function DosenPage() {
                   <select
                     id="toefl-fakultas"
                     value={kodeFakultas}
-                    onChange={(event) => setKodeFakultas(event.target.value)}
+                    onChange={(event) => {
+                      setKodeFakultas(event.target.value)
+                      setKodeProdi('')
+                    }}
                   >
                     <option value="">Pilih fakultas</option>
                     {fakultasList.map((item) => (
@@ -852,6 +923,28 @@ function DosenPage() {
               </>
             )}
 
+            {fakultasPilihanProdi && editingId === null && (
+              <div className={styles.field}>
+                <label htmlFor="toefl-prodi">
+                  Prodi{lookupState === 'found' ? ' (lengkapi, belum ada)' : ''}
+                </label>
+                <select
+                  id="toefl-prodi"
+                  value={kodeProdi}
+                  onChange={(event) => setKodeProdi(event.target.value)}
+                >
+                  <option value="">
+                    {lookupState === 'found' ? 'Biarkan kosong' : 'Belum ada prodi'}
+                  </option>
+                  {prodiDi(fakultasPilihanProdi).map((item) => (
+                    <option key={item.kode_prodi} value={item.kode_prodi}>
+                      {item.nama}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <p className={own.lookup} aria-live="polite">
               {lookupState === 'loading' && 'Mencari data dosen...'}
               {lookupState === 'new' &&
@@ -859,6 +952,7 @@ function DosenPage() {
               {lookupState === 'found' && lookup && (
                 <>
                   Terdaftar: <b>{lookup.nama}</b> • {lookup.fakultas.nama} •{' '}
+                  {lookup.prodi?.nama ?? 'prodi belum ada'} •{' '}
                   {lookup.skor.length} skor tersimpan
                   {lookup.skor.length > 0 && ' — klik tahun untuk mengubah:'}
                 </>

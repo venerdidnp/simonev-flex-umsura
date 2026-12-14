@@ -17,7 +17,10 @@ def dosen_detail(request, nidn):
 @api_view('GET')
 def dashboard(request):
     return json_response(
-        dosen_service.get_dashboard(request.GET.get('kode_fakultas')),
+        dosen_service.get_dashboard(
+            request.GET.get('kode_fakultas'),
+            request.GET.get('kode_prodi'),
+        ),
     )
 
 

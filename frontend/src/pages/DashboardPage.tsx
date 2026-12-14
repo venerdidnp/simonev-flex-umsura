@@ -368,7 +368,12 @@ function DashboardPage() {
         if (peserta === 'DOSEN') {
           await openPreview(
             'dosen',
-            dosenScope ? { kode_fakultas: dosenScope.kode } : {},
+            dosenScope
+              ? {
+                  kode_fakultas: dosenScope.fakultas.kode,
+                  ...(dosenScope.prodi ? { kode_prodi: dosenScope.prodi.kode } : {}),
+                }
+              : {},
           )
         } else {
           await openPreview(

@@ -158,7 +158,7 @@ class BatchImpor(models.Model):
     id_admin = models.ForeignKey(Admin, on_delete=models.PROTECT)
     jumlah_valid = models.IntegerField()
     jumlah_ditolak = models.IntegerField()
-    # 1 = tes pertama, 2 = tes ulang (hanya untuk tes kelulusan S5).
+    # Selalu 1 (tidak ada tes ulang); 2 hanya pada data lama.
     percobaan = models.PositiveSmallIntegerField(default=1)
     status = models.CharField(
         max_length=20,
@@ -190,11 +190,11 @@ class Skor(models.Model):
     )
     sumber = models.CharField(max_length=10, choices=Sumber.choices)
     dibuat_pada = models.DateTimeField(auto_now_add=True)
-    # Tanggal tes dilaksanakan (dipakai untuk tes kelulusan S5, yang boleh
-    # diambil mulai semester 5 sampai semester 14). Kosong untuk data lama.
+    # Tanggal tes dilaksanakan (dipakai untuk Public Test, yang boleh
+    # diambil mulai semester 5 tanpa batas akhir). Boleh kosong.
     tanggal_tes = models.DateField(null=True, blank=True)
-    # Tes kelulusan (S5) boleh diulang satu kali jika tes ke-1 di bawah
-    # batas lulus. Nilai tes ke-1 tetap disimpan.
+    # Public Test cukup satu kali, jadi data baru selalu 1. Nilai 2 hanya
+    # ada pada data lama (aturan tes ulang sebelumnya).
     percobaan = models.PositiveSmallIntegerField(default=1)
     # True untuk satu skor per (nim, kode_tes): nilai tertinggi dari semua
     # percobaan. Semua perhitungan memakai skor dengan dipakai=True.

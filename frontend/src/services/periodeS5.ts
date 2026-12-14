@@ -3,9 +3,25 @@ import type { PeriodeS5, StatusS5 } from './api'
 /** Default sama dengan backend (config/settings.py), dipakai sebelum referensi termuat. */
 export const PERIODE_S5_DEFAULT: PeriodeS5 = {
   semester_mulai: 5,
-  semester_maks: 14,
   bulan_mulai_ganjil: 9,
   bulan_mulai_genap: 3,
+}
+
+/**
+ * Tes kelulusan (Public Test) disimpan sebagai semester 5 untuk urutan,
+ * tetapi tidak terikat semester, jadi labelnya bukan "S5".
+ * Sama dengan flex/services/utils.semester_label.
+ */
+export const SEMESTER_PUBLIC_TEST = 5
+export const LABEL_PUBLIC_TEST = 'Public Test'
+
+export function labelSemester(semester: number): string {
+  return semester === SEMESTER_PUBLIC_TEST ? LABEL_PUBLIC_TEST : `S${semester}`
+}
+
+/** 'Mapping S1', tetapi 'TOEIC Public Test' (tanpa label ganda). */
+export function namaDenganLabel(nama: string, label: string): string {
+  return nama.toLowerCase().includes(label.toLowerCase()) ? nama : `${nama} ${label}`
 }
 
 /** Tanggal hari ini (zona lokal) dalam format YYYY-MM-DD. */
@@ -39,7 +55,7 @@ export function semesterPada(
   return (tahunAkademik - angkatan) * 2 + urutan
 }
 
-/** Peringatan jika tes S5 diambil di luar semester 5-14 (tidak memblokir). */
+/** Peringatan jika Public Test diambil sebelum semester 5 (tidak memblokir). */
 export function peringatanSemester(
   semester: number,
   periode: PeriodeS5 = PERIODE_S5_DEFAULT,
@@ -47,9 +63,6 @@ export function peringatanSemester(
   if (semester < 1) return 'Tanggal tes sebelum mahasiswa masuk'
   if (semester < periode.semester_mulai) {
     return `Tes di semester ${semester}, sebelum semester ${periode.semester_mulai}`
-  }
-  if (semester > periode.semester_maks) {
-    return `Tes di semester ${semester}, melewati batas semester ${periode.semester_maks}`
   }
   return null
 }
@@ -67,10 +80,6 @@ export function formatTanggal(value: string | null | undefined): string {
 }
 
 export const STATUS_S5_TONE: Record<StatusS5, 'ok' | 'warn' | 'bad' | 'muted'> = {
-  BELUM_WAKTUNYA: 'muted',
   BELUM_TES: 'warn',
-  LULUS: 'ok',
-  PERLU_TES_ULANG: 'warn',
-  PENDAMPINGAN: 'bad',
-  MELEWATI_BATAS: 'bad',
+  SUDAH_TES: 'ok',
 }

@@ -17,6 +17,7 @@ import type {
   ReferenceData,
   RuleParameter,
 } from '../services/api'
+import { labelSemester } from '../services/periodeS5'
 import styles from './CandidatesPage.module.css'
 
 function numberValue(value: string | null | undefined): number | null {
@@ -60,9 +61,9 @@ function ruleDescription(
   if (candidate.status === 'DATA_BELUM_LENGKAP') {
     const missing = candidate.rincian.semester_kosong
     if (missing.length > 0) {
-      return `Semester ${missing.join(', ')} belum lengkap`
+      return `${missing.map(labelSemester).join(', ')} belum lengkap`
     }
-    return `Skor ${testShort} S5 belum ada`
+    return `Skor ${testShort} Public Test belum ada`
   }
 
   const finalScore = formatScore(candidate.s5)
@@ -248,8 +249,8 @@ function CandidatesPage() {
         <span className={styles.ms}>rule</span>
         <p>
           <b>Aturan Evaluasi Aktif ({JALUR_LABEL[jalur]}):</b> Standar
-          kelulusan {testName(5)} (S5) ≥ {activeThreshold} dan kelengkapan
-          skor Semester 1–5.
+          kelulusan {testName(5)} ≥ {activeThreshold} dan kelengkapan
+          skor S1–S4 dan Public Test.
         </p>
       </div>
 
@@ -297,7 +298,7 @@ function CandidatesPage() {
               >
                 {thresholdOptions.map((threshold) => (
                   <option key={threshold} value={threshold}>
-                    {testShort} (S5) ≥ {threshold}
+                    {testShort} Public Test ≥ {threshold}
                     {threshold === ruleThreshold ? ' (Aturan Aktif)' : ''}
                   </option>
                 ))}

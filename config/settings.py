@@ -207,12 +207,11 @@ FLEX_LOGIN_LOCK_MINUTES = 15
 # Angkatan pertama yang muncul di pilihan filter; berlanjut sampai tahun berjalan.
 FLEX_ANGKATAN_AWAL = 2025
 
-# Target persentase kelulusan tes kelulusan (S5) per angkatan.
+# Target persentase kelulusan Public Test per angkatan.
 FLEX_TARGET_KELULUSAN_PERSEN = 90
-# Tes kelulusan (S5, TOEIC public test) adalah syarat ijazah: boleh diambil
-# mulai semester 5 sampai batas masa studi kampus (semester 14).
+# Public Test (TOEIC/TOAFL) adalah syarat ijazah: boleh diambil mulai
+# semester 5, tanpa batas akhir, dan cukup satu kali (tidak ada tes ulang).
 FLEX_S5_SEMESTER_MULAI = 5
-FLEX_S5_SEMESTER_MAKS = 14
 # Bulan awal semester ganjil dan genap, untuk menghitung semester mahasiswa
 # dari tanggal (angkatan X: semester 1 mulai bulan ganjil tahun X).
 # ASUMSI, belum dikonfirmasi kampus.

@@ -1,8 +1,10 @@
-"""Impor gabungan: satu file Excel berisi beberapa kolom nilai (S1-S5).
+"""Impor gabungan: satu file Excel berisi beberapa kolom nilai
+(S1-S4 dan Public Test).
 
-Kolom tes dikenali dari judulnya (S1..S5, "Semester 1", nama atau kode tes,
-dan "S5 Tes 2" untuk tes ulang), lalu dipetakan ke jenis tes sesuai jalur
-mahasiswa (Non-FAI / FAI). File boleh berisi semua kolom atau hanya satu.
+Kolom tes dikenali dari judulnya (S1..S4, "Semester 1", "Public Test",
+nama atau kode tes; "S5" tetap diterima untuk Public Test), lalu dipetakan
+ke jenis tes sesuai jalur mahasiswa (Non-FAI / FAI). File boleh berisi
+semua kolom atau hanya satu. Tidak ada tes ulang (kolom "Tes 2" ditolak).
 
 Setiap sel dibandingkan dengan data di sistem:
   BARU     belum ada di sistem          -> disimpan
@@ -61,8 +63,17 @@ from flex.services.periode_service import (
     info_tanggal,
     parse_tanggal,
 )
-from flex.services.percobaan_service import aturan_kelulusan, refresh_dipakai
-from flex.services.utils import format_decimal
+from flex.services.percobaan_service import (
+    PESAN_SEKALI,
+    aturan_kelulusan,
+    refresh_dipakai,
+)
+from flex.services.utils import (
+    LABEL_PUBLIC_TEST,
+    SEMESTER_PUBLIC_TEST,
+    format_decimal,
+    semester_label,
+)
 
 
 MODE = 'gabungan'
@@ -103,7 +114,7 @@ def _angka(value):
 
 
 def _label_kolom(semester, percobaan):
-    return f'S{semester}' + (' Tes 2' if percobaan > 1 else '')
+    return semester_label(semester) + (' Tes 2' if percobaan > 1 else '')
 
 
 def kunci(nim, kode_tes, percobaan):
@@ -118,6 +129,9 @@ def _referensi():
         jenis_by[(jenis.jalur, jenis.semester)] = jenis
         alias[_norm_header(jenis.nama)] = jenis.semester
         alias[_norm_header(jenis.kode_tes)] = jenis.semester
+    # "Public Test" (dan nama lama "TOEIC Internasional") = tes kelulusan.
+    for judul in (LABEL_PUBLIC_TEST, 'TOEIC Internasional'):
+        alias[_norm_header(judul)] = SEMESTER_PUBLIC_TEST
     lulus = {}
     for jalur in Jalur.values:
         kode_tes, batas = aturan_kelulusan(jalur)
@@ -170,12 +184,11 @@ def _kolom_tes(header_cells, alias, semester_valid, semester_lulus):
         if semester is None or semester not in semester_valid:
             diabaikan.append(judul)
             continue
-        if percobaan > 1 and semester not in semester_lulus:
+        if percobaan > 1:
             raise APIError(
                 (
-                    f'Kolom "{judul}": tes ulang (tes ke-2) hanya berlaku '
-                    'untuk tes kelulusan '
-                    f'({", ".join(f"S{s}" for s in sorted(semester_lulus))}).'
+                    f'Kolom "{judul}": {PESAN_SEKALI} Hapus kolom ini '
+                    'lalu unggah ulang.'
                 ),
                 400,
             )
@@ -206,8 +219,8 @@ def _kolom_tes(header_cells, alias, semester_valid, semester_lulus):
         raise APIError(
             (
                 'Tidak ada kolom nilai yang dikenali. Gunakan judul kolom '
-                'S1-S5 (atau nama tes, mis. Mapping, TOEIC Pembelajaran) dan '
-                '"S5 Tes 2" untuk tes ulang, atau kolom NIM dan Nama saja '
+                'S1-S4 dan "Public Test" (atau nama tes, mis. Mapping, '
+                'TOEIC Pembelajaran), atau kolom NIM dan Nama saja '
                 'untuk mendaftarkan mahasiswa. File dengan satu kolom "Nilai" '
                 'diimpor lewat mode Per Jenis Tes.'
             ),
@@ -289,8 +302,8 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None):
 
     terapkan: kumpulan kunci sel BERUBAH yang disetujui admin, atau None
     (pratinjau: anggap semua perubahan akan diterapkan).
-    tanggal_tes: tanggal tes kelulusan (S5) untuk nilai S5 baru; kolom
-    "Tanggal Tes S5" di file (jika ada) mengalahkannya per baris.
+    tanggal_tes: tanggal Public Test untuk nilai Public Test baru; kolom
+    "Tanggal Tes" di file (jika ada) mengalahkannya per baris.
     """
     try:
         workbook = load_workbook(
@@ -410,7 +423,7 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None):
             jalur = info_baru['prodi'].kode_fakultas.jalur
             angkatan = info_baru['angkatan']
 
-        # Tanggal tes S5 untuk baris ini: kolom di file, atau dari form.
+        # Tanggal Public Test untuk baris ini: kolom di file, atau dari form.
         tanggal_baris = tanggal_tes
         alasan_tanggal = None
         if tanggal_mentah not in (None, '') and str(tanggal_mentah).strip():
@@ -420,13 +433,6 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None):
                 tanggal_baris = None
                 alasan_tanggal = str(error).rstrip('.')
 
-        # Isi file per (semester, percobaan) untuk aturan tes ulang.
-        isi_file = {
-            (k['semester'], k['percobaan']): _baca_nilai(v)[0]
-            for k, v in zip(kolom, sel_mentah)
-        }
-        # Nilai tes ke-1 yang berlaku setelah impor, per semester.
-        tes1_efektif = {}
         ada_simpan = False
 
         for k, value in zip(kolom, sel_mentah):
@@ -452,9 +458,7 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None):
                 if jenis
                 else None
             )
-            if jenis is not None and percobaan == 1:
-                tes1_efektif[semester] = lama[1] if lama else None
-            kode_lulus, batas = lulus.get(jalur, (None, None))
+            kode_lulus, _ = lulus.get(jalur, (None, None))
             s5 = jenis is not None and jenis.kode_tes == kode_lulus
             if lama is not None:
                 cell['nilai_lama'] = format_decimal(lama[1])
@@ -470,7 +474,8 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None):
             if jenis is None:
                 cell['status'] = DITOLAK
                 cell['alasan'] = (
-                    f'Tidak ada tes S{semester} untuk jalur mahasiswa ini'
+                    f'Tidak ada tes {semester_label(semester)} untuk jalur '
+                    'mahasiswa ini'
                 )
                 continue
             cell['kunci'] = kunci(raw_nim, jenis.kode_tes, percobaan)
@@ -481,36 +486,6 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None):
                     f'Di luar rentang {_angka(jenis.nilai_min)}'
                     f'\u2013{_angka(jenis.nilai_maks)}'
                 )
-
-            if alasan_nilai is None and s5:
-                if percobaan == 1:
-                    tes2_lama = sistem.get((raw_nim, jenis.kode_tes, 2))
-                    ada_tes2 = tes2_lama is not None or (
-                        isi_file.get((semester, 2)) is not None
-                    )
-                    berubah = lama is None or lama[1] != nilai
-                    if berubah and ada_tes2 and nilai >= batas:
-                        alasan_nilai = (
-                            'Tes ke-1 tidak bisa menjadi lulus karena sudah '
-                            'ada nilai tes ke-2'
-                        )
-                else:
-                    if semester in tes1_efektif:
-                        tes1 = tes1_efektif[semester]
-                    else:
-                        tes1_lama = sistem.get((raw_nim, jenis.kode_tes, 1))
-                        tes1 = tes1_lama[1] if tes1_lama else None
-                    if tes1 is None:
-                        alasan_nilai = (
-                            'Belum ada nilai tes ke-1, tes ulang belum bisa '
-                            'diinput'
-                        )
-                    elif tes1 >= batas:
-                        alasan_nilai = (
-                            f'Tes ke-1 sudah lulus ({format_decimal(tes1)} '
-                            f'≥ {format_decimal(batas)}), tidak perlu '
-                            'tes ulang'
-                        )
 
             if alasan_nilai is None and s5 and lama is None and alasan_tanggal:
                 alasan_nilai = alasan_tanggal
@@ -547,15 +522,11 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None):
                     },
                 )
                 ada_simpan = True
-                if percobaan == 1:
-                    tes1_efektif[semester] = nilai
             elif lama[1] == nilai:
                 cell['status'] = SAMA
             else:
                 cell['status'] = BERUBAH
                 if terapkan is None or cell['kunci'] in terapkan:
-                    if percobaan == 1:
-                        tes1_efektif[semester] = nilai
                     if terapkan is not None:
                         ubah.append(
                             {
@@ -828,11 +799,9 @@ def generate_template_gabungan():
     workbook = Workbook()
     worksheet = workbook.active
     worksheet.title = 'Template Impor'
-    jenis_by, _, lulus, semester_lulus = _referensi()
+    jenis_by, _, _, _ = _referensi()
     semesters = sorted({semester for _, semester in jenis_by})
-    headers = ['NIM', 'Nama'] + [f'S{s}' for s in semesters] + [
-        f'S{s} Tes 2' for s in sorted(semester_lulus)
-    ]
+    headers = ['NIM', 'Nama'] + [semester_label(s) for s in semesters]
     fill = PatternFill('solid', fgColor='E2F0D9')
     for column, header in enumerate(headers, start=1):
         cell = worksheet.cell(row=1, column=column, value=header)
@@ -852,7 +821,7 @@ def generate_template_gabungan():
         cell.font = Font(bold=True)
         cell.fill = fill
     for semester in semesters:
-        baris = [f'S{semester}']
+        baris = [semester_label(semester)]
         for jalur in (Jalur.NON_FAI, Jalur.FAI):
             jenis = jenis_by.get((jalur, semester))
             baris.append(
@@ -862,16 +831,6 @@ def generate_template_gabungan():
                 else '-'
             )
         info.append(baris)
-    for semester in sorted(semester_lulus):
-        info.append(
-            [
-                f'S{semester} Tes 2',
-                f'Tes ulang, hanya jika tes ke-1 < '
-                f'{_angka(lulus[Jalur.NON_FAI][1])}',
-                f'Tes ulang, hanya jika tes ke-1 < '
-                f'{_angka(lulus[Jalur.FAI][1])}',
-            ],
-        )
     info.append([])
     catatan = [
         'Satu file untuk semua semester. Isi kolom yang sudah ada nilainya; '
@@ -879,19 +838,19 @@ def generate_template_gabungan():
         'File yang sama boleh diunggah ulang setiap semester: nilai yang '
         'sama dilewati, nilai baru disimpan, dan nilai yang berbeda '
         'ditandai kuning untuk disetujui dulu.',
-        'Judul kolom boleh S1-S5, "Semester 1", atau nama tes '
-        '(mis. Mapping, TOEIC Pembelajaran).',
+        'Judul kolom boleh S1-S4, "Semester 1", "Public Test", atau nama '
+        'tes (mis. Mapping, TOEIC Pembelajaran).',
         'Kolom diterjemahkan sesuai jalur mahasiswa (Non-FAI / FAI).',
         'NIM 11 digit: angkatan (4) + kode fakultas (2) + kode prodi (2) + '
         'nomor urut (3); FKG 12 digit (kode fakultas 3 digit, mis. '
         '202511090020). NIM baru didaftarkan otomatis; kolom Nama wajib.',
         'Untuk mendaftarkan mahasiswa sebelum ada nilai, cukup isi NIM dan '
-        'Nama dan biarkan kolom nilai kosong (atau hapus kolom S1-S5).',
-        'Tanggal tes S5 (TOEIC public test) diisi di form unggah dan berlaku '
-        'untuk nilai S5 baru di file. Jika tanggalnya berbeda per mahasiswa, '
-        'tambahkan kolom "Tanggal Tes S5" (DD/MM/YYYY).',
-        'S5 boleh diambil mulai semester 5 sampai semester 14; semester '
-        'tes dihitung otomatis dari angkatan dan tanggal tes.',
+        'Nama dan biarkan kolom nilai kosong (atau hapus kolom nilai).',
+        'Tanggal Public Test diisi di form unggah (opsional) dan berlaku '
+        'untuk nilai Public Test baru di file. Jika tanggalnya berbeda per '
+        'mahasiswa, tambahkan kolom "Tanggal Tes" (DD/MM/YYYY).',
+        'Public Test boleh diambil mulai semester 5 tanpa batas akhir dan '
+        'cukup satu kali (tidak ada tes ulang).',
     ]
     for text in catatan:
         info.append([text])
@@ -901,4 +860,4 @@ def generate_template_gabungan():
 
     output = BytesIO()
     workbook.save(output)
-    return output.getvalue(), 'template_impor_gabungan_s1_s5.xlsx'
+    return output.getvalue(), 'template_impor_gabungan.xlsx'

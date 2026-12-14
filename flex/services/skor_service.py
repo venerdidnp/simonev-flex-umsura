@@ -22,11 +22,7 @@ from flex.services.capaian_service import (
 )
 from flex.services.dosen_service import referensi_dosen
 from flex.services.errors import APIError
-from flex.services.percobaan_service import (
-    MAKS_PERCOBAAN,
-    aturan_kelulusan,
-    status_tes_ulang,
-)
+from flex.services.percobaan_service import aturan_kelulusan
 from flex.services.rekomendasi_service import (
     TUJUAN_JALUR,
     active_rule_parameter,
@@ -35,7 +31,6 @@ from flex.services.rekomendasi_service import (
 )
 from flex.services.periode_service import (
     info_tanggal,
-    semester_maks,
     semester_mulai,
     serialize_status_s5,
 )
@@ -281,15 +276,13 @@ def get_profile(nim):
         'kategori': evaluation['kategori'],
         'status_rekomendasi': evaluation['status'],
         'rincian_rekomendasi': evaluation['rincian'],
-        'tes_ulang': {
+        'kelulusan': {
             'kode_tes': kode_tes_kelulusan,
             'batas_lulus': format_decimal(batas_lulus),
-            'status': status_tes_ulang(nilai_kelulusan, batas_lulus),
         },
         'status_s5': serialize_status_s5(
             mahasiswa.angkatan,
             nilai_kelulusan,
-            batas_lulus,
         ),
         'titik_tren': [
             {
@@ -838,7 +831,7 @@ def get_references():
                 'nilai_min': format_decimal(jenis_tes.nilai_min),
                 'nilai_maks': format_decimal(jenis_tes.nilai_maks),
                 'jalur': jenis_tes.jalur,
-                'bisa_diulang': (
+                'is_kelulusan': (
                     jenis_tes.kode_tes
                     == kelulusan[jenis_tes.jalur]['kode_tes']
                 ),
@@ -852,11 +845,9 @@ def get_references():
             for jenis_tes in _jenis_tes_queryset()
         ],
         'kelulusan': kelulusan,
-        'maks_percobaan': MAKS_PERCOBAAN,
-        # Untuk menghitung semester tes S5 di form (sama dengan backend).
+        # Untuk menghitung semester Public Test di form (sama dengan backend).
         'periode_s5': {
             'semester_mulai': semester_mulai(),
-            'semester_maks': semester_maks(),
             'bulan_mulai_ganjil': getattr(
                 settings, 'FLEX_BULAN_MULAI_GANJIL', 9,
             ),

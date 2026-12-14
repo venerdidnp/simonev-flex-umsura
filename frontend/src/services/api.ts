@@ -24,8 +24,8 @@ export type JenisTes = {
   nilai_min: string
   nilai_maks: string
   jalur: Jalur
-  /** True untuk tes kelulusan (S5) yang boleh diulang satu kali. */
-  bisa_diulang?: boolean
+  /** True untuk tes kelulusan (Public Test, sekali tes). */
+  is_kelulusan?: boolean
   /** Batas lulus, hanya untuk tes kelulusan. */
   batas_lulus?: string | null
 }
@@ -327,13 +327,9 @@ export type OfficeScoreInput = {
   nilai: number | string
 }
 
-/** Status tes ulang tes kelulusan untuk satu mahasiswa. */
-export type TesUlangStatus = 'PERLU_TES_ULANG' | 'PENDAMPINGAN' | null
-
-/** Aturan waktu tes kelulusan (S5): boleh semester 5 sampai 14. */
+/** Aturan waktu Public Test: boleh mulai semester 5, tanpa batas akhir. */
 export type PeriodeS5 = {
   semester_mulai: number
-  semester_maks: number
   bulan_mulai_ganjil: number
   bulan_mulai_genap: number
 }
@@ -362,7 +358,6 @@ export type ReferenceData = {
       batas_lulus: string
     }
   >
-  maks_percobaan: number
   periode_s5?: PeriodeS5
   dosen: DosenReferensi
   tendik: TendikReferensi
@@ -399,23 +394,19 @@ export type GroupStats = {
   per_semester: SemesterStats[]
 }
 
-export type StatusS5 =
-  | 'BELUM_WAKTUNYA'
-  | 'BELUM_TES'
-  | 'LULUS'
-  | 'PERLU_TES_ULANG'
-  | 'PENDAMPINGAN'
-  | 'MELEWATI_BATAS'
+/** Status Public Test: hanya belum tes atau sudah tes (sekali tes). */
+export type StatusS5 = 'BELUM_TES' | 'SUDAH_TES'
 
 export type StatusS5Ringkasan = {
   semester_mulai: number
-  semester_maks: number
-  /** Mahasiswa yang sudah masuk masa tes (semester >= 5) atau sudah tes. */
+  /** Mahasiswa yang sudah semester 5 ke atas. */
   boleh_tes: number
   jumlah: { status: StatusS5; label: string; jumlah: number }[]
   belum_tes: number
-  melewati_batas: number
-  /** Kapan tes ke-1 diambil, dari tanggal tes yang tercatat. */
+  /** Belum tes padahal sudah semester 5 ke atas. */
+  belum_tes_boleh: number
+  sudah_tes: number
+  /** Kapan Public Test diambil, dari tanggal tes yang tercatat. */
   waktu_tes: {
     lebih_awal: number
     tepat: number
@@ -425,18 +416,16 @@ export type StatusS5Ringkasan = {
   }
 }
 
-/** Statistik kelulusan tes kelulusan (S5) untuk sekelompok mahasiswa. */
+/** Statistik kelulusan Public Test untuk sekelompok mahasiswa. */
 export type CapaianStats = {
   jumlah_mahasiswa: number
-  /** Mahasiswa yang sudah punya nilai S5. */
+  /** Mahasiswa yang sudah punya nilai Public Test. */
   n_tes: number
   lulus: number
   persen_lulus: string | null
   tercapai: boolean
   rata_rata: string | null
-  perlu_tes_ulang: number
-  pendampingan: number
-  /** Status tes kelulusan (syarat ijazah, boleh semester 5-14). */
+  /** Status Public Test (syarat ijazah, mulai semester 5, sekali tes). */
   status_s5?: StatusS5Ringkasan
   kategori: {
     kategori: string
@@ -601,7 +590,7 @@ export type StudentScore = {
   nilai: string | null
   id_skor: number | null
   tersedia: boolean
-  /** Semua percobaan (tes ke-1, tes ke-2) untuk semester ini. */
+  /** Semua skor untuk semester ini (tes ke-2 hanya pada data lama). */
   percobaan?: {
     percobaan: number
     nilai: string
@@ -631,10 +620,6 @@ export type RecommendationDetail = {
   nilai_akhir: string | null
   aturan_versi?: number
   simulasi?: boolean
-  tes_ulang?: {
-    percobaan: Record<string, string>
-    status: TesUlangStatus
-  }
 }
 
 export type ProfileData = {
@@ -661,18 +646,17 @@ export type ProfileData = {
   kategori: string | null
   status_rekomendasi: string
   rincian_rekomendasi: RecommendationDetail
-  tes_ulang: {
+  kelulusan: {
     kode_tes: string
     batas_lulus: string
-    status: TesUlangStatus
   }
   status_s5?: {
     status: StatusS5
     label: string
     semester_sekarang: number
     semester_mulai: number
-    semester_maks: number
-    sisa_semester: number
+    /** True jika sudah semester 5 ke atas. */
+    boleh_tes: boolean
   }
   titik_tren: TrendPoint[]
 }
@@ -738,7 +722,7 @@ export type ImportPreview = {
   nama_berkas: string
   kedaluwarsa_pada: string
   tanggal_tes?: string | null
-  /** Jenis tes ini tes kelulusan (S5). */
+  /** Jenis tes ini Public Test (tes kelulusan). */
   kelulusan?: boolean
   ringkasan: {
     total: number
@@ -756,7 +740,7 @@ export type ImportPreview = {
 
 export type ImporSelStatus = 'BARU' | 'SAMA' | 'BERUBAH' | 'DITOLAK' | 'KOSONG'
 
-/** Satu sel nilai (satu kolom S1-S5) di pratinjau impor gabungan. */
+/** Satu sel nilai (satu kolom S1-S4 atau Public Test) di pratinjau impor gabungan. */
 export type ImporGabunganSel = {
   kolom: string
   kode_tes: string | null
@@ -767,7 +751,7 @@ export type ImporGabunganSel = {
   alasan: string | null
   /** Dikirim saat konfirmasi untuk menyetujui sel BERUBAH. */
   kunci: string | null
-  /** Hanya untuk tes kelulusan (S5). */
+  /** Hanya untuk Public Test. */
   tanggal_tes?: string | null
   semester_tes?: number | null
   peringatan?: string | null
@@ -801,7 +785,7 @@ export type ImporGabunganPreview = {
     sama: number
     berubah: number
     ditolak: number
-    /** Nilai S5 baru yang belum punya tanggal tes. */
+    /** Nilai Public Test baru yang belum punya tanggal tes. */
     s5_tanpa_tanggal?: number
     peringatan?: number
   }
@@ -813,7 +797,7 @@ export type ImportBatch = {
   peserta: Peserta
   /** Kosong untuk batch TOEFL dosen dan impor gabungan. */
   kode_tes: string | null
-  /** GABUNGAN = satu file berisi beberapa kolom S1-S5. */
+  /** GABUNGAN = satu file berisi beberapa kolom S1-S4 dan Public Test. */
   mode?: 'GABUNGAN' | 'PER_TES'
   jenis_tes: string
   nama_berkas: string

@@ -4,16 +4,17 @@ Semua angka dihitung dari satu kali baca tabel Skor per permintaan
 (``CapaianContext``), lalu dipecah per kelompok (fakultas/prodi/angkatan)
 di Python.
 
-- Kelulusan: nilai tes kelulusan (S5) yang dipakai (tertinggi dari tes ke-1
-  dan tes ke-2) dibandingkan batas lulus pada aturan aktif.
-- Persen lulus dihitung dari mahasiswa yang sudah punya nilai S5.
+- Kelulusan: nilai Public Test (sekali tes, disimpan sebagai semester 5)
+  dibandingkan batas lulus pada aturan aktif.
+- Persen lulus dihitung dari mahasiswa yang sudah punya nilai Public Test.
 - Kategori (Cukup/Bagus/Sangat Bagus) mengikuti batas kategori aturan aktif,
-  dari nilai S5.
-- Peningkatan: rata-rata selisih per mahasiswa antara S5 dan tes paling awal
-  yang skalanya sama dengan S5. Non-FAI: Mapping S1 berskala TOEIC 10-990,
-  jadi S1 -> S5. FAI: Mapping Arab masih 0-100, jadi S4 -> S5.
-- Kandidat terbaik: mahasiswa berstatus RECOMMENDED, diurutkan dari nilai S5
-  tertinggi (sementara, sampai metode peringkat disepakati).
+  dari nilai Public Test.
+- Peningkatan: rata-rata selisih per mahasiswa antara Public Test dan tes
+  paling awal yang skalanya sama. Non-FAI: Mapping S1 berskala TOEIC
+  10-990, jadi S1 -> Public Test. FAI: Mapping Arab masih 0-100, jadi
+  S4 -> Public Test.
+- Kandidat terbaik: mahasiswa berstatus RECOMMENDED, diurutkan dari nilai
+  Public Test tertinggi (sementara, sampai metode peringkat disepakati).
 """
 
 from collections import Counter, defaultdict
@@ -22,18 +23,13 @@ from decimal import Decimal
 from django.conf import settings
 
 from flex.models import HasilRekomendasi, Jalur, JenisTes, Skor
-from flex.services.percobaan_service import status_tes_ulang
 from flex.services.periode_service import (
     BELUM_TES,
-    BELUM_WAKTUNYA,
-    LULUS,
-    MELEWATI_BATAS,
-    PENDAMPINGAN,
-    PERLU_TES_ULANG,
     STATUS_LABEL,
+    SUDAH_TES,
+    boleh_tes,
     hari_ini,
     info_tanggal,
-    semester_maks,
     semester_mulai,
     status_s5,
 )
@@ -143,8 +139,8 @@ class CapaianContext:
         nims = [nim for nim in nims if nim in self.students]
         n_tes = 0
         lulus = 0
-        perlu_tes_ulang = 0
-        pendampingan = 0
+        jumlah_boleh_tes = 0
+        belum_tes_boleh = 0
         total_nilai = Decimal('0')
         kategori = Counter()
         selisih = []
@@ -154,14 +150,12 @@ class CapaianContext:
 
         for nim in nims:
             student = self.students[nim]
-            status_count[
-                status_s5(
-                    student.angkatan,
-                    self.percobaan.get(nim, {}),
-                    self.batas_lulus,
-                    self.today,
-                )
-            ] += 1
+            status = status_s5(self.percobaan.get(nim, {}))
+            status_count[status] += 1
+            if boleh_tes(student.angkatan, self.today):
+                jumlah_boleh_tes += 1
+                if status == BELUM_TES:
+                    belum_tes_boleh += 1
             if self.percobaan.get(nim, {}).get(1) is not None:
                 semester_tes, _ = info_tanggal(
                     student.angkatan,
@@ -185,14 +179,6 @@ class CapaianContext:
             total_nilai += nilai_akhir
             if nilai_akhir >= self.batas_lulus:
                 lulus += 1
-            status = status_tes_ulang(
-                self.percobaan.get(nim, {}),
-                self.batas_lulus,
-            )
-            if status == 'PERLU_TES_ULANG':
-                perlu_tes_ulang += 1
-            elif status == 'PENDAMPINGAN':
-                pendampingan += 1
             kategori[_category_for(nilai_akhir, self.parameter)] += 1
 
             nilai_awal = self._nilai(nim, self.jenis_awal)
@@ -215,31 +201,23 @@ class CapaianContext:
                 if n_tes
                 else None
             ),
-            'perlu_tes_ulang': perlu_tes_ulang,
-            'pendampingan': pendampingan,
-            # Status tes kelulusan (S5, syarat ijazah) per mahasiswa,
-            # berdasarkan semester sekarang (boleh tes semester 5-14).
+            # Status Public Test (syarat ijazah, sekali tes) per mahasiswa.
+            # boleh_tes = mahasiswa yang sudah semester 5 ke atas.
             'status_s5': {
                 'semester_mulai': semester_mulai(),
-                'semester_maks': semester_maks(),
-                'boleh_tes': len(nims) - status_count[BELUM_WAKTUNYA],
+                'boleh_tes': jumlah_boleh_tes,
                 'jumlah': [
                     {
                         'status': status,
                         'label': STATUS_LABEL[status],
                         'jumlah': status_count.get(status, 0),
                     }
-                    for status in (
-                        BELUM_WAKTUNYA,
-                        BELUM_TES,
-                        LULUS,
-                        PERLU_TES_ULANG,
-                        PENDAMPINGAN,
-                        MELEWATI_BATAS,
-                    )
+                    for status in (BELUM_TES, SUDAH_TES)
                 ],
                 'belum_tes': status_count[BELUM_TES],
-                'melewati_batas': status_count[MELEWATI_BATAS],
+                # Belum tes padahal sudah semester 5 ke atas.
+                'belum_tes_boleh': belum_tes_boleh,
+                'sudah_tes': status_count[SUDAH_TES],
                 # Kapan tes ke-1 diambil (dari tanggal tes yang tercatat).
                 'waktu_tes': {
                     'lebih_awal': waktu['lebih_awal'],

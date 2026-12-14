@@ -74,10 +74,10 @@ function LoginPage() {
             <div className={`${styles.box} ${styles.big}`}>
               <div className={styles.row}>
                 <span className={styles.cap}>Evaluasi Terpusat</span>
-                <span className={styles.chip}>S1 &rarr; S5</span>
+                <span className={styles.chip}>S1 &rarr; Public Test</span>
               </div>
               <p className={styles.desc}>
-                Pantau perkembangan skor Mapping (S1) hingga TOEIC Asli (S5)
+                Pantau perkembangan skor Mapping (S1) hingga TOEIC Public Test
                 lintas fakultas dan program studi secara akurat.
               </p>
             </div>

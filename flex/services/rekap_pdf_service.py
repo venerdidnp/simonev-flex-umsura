@@ -22,13 +22,16 @@ from flex.services.percobaan_service import aturan_kelulusan
 from flex.services.periode_service import (
     STATUS_LABEL as STATUS_S5_LABEL,
     info_tanggal,
-    semester_maks,
     semester_mulai,
     status_s5,
 )
 from flex.services.rekomendasi_service import parse_jalur
 from flex.services.skor_service import get_profile
-from flex.services.utils import format_decimal, semester_label
+from flex.services.utils import (
+    format_decimal,
+    nama_dengan_label,
+    semester_label,
+)
 
 
 def _now_label():
@@ -183,7 +186,7 @@ def _rekap_filename(filters):
     parts = ['Rekap']
     jenis_tes = _jenis_kegiatan(filters)
     if jenis_tes is not None:
-        parts.append(f'{jenis_tes.nama} {semester_label(jenis_tes.semester)}')
+        parts.append(nama_dengan_label(jenis_tes))
     parts.append(scope['nama'])
     if scope['angkatan']:
         parts.append(f"Angkatan {scope['angkatan']}")
@@ -380,7 +383,7 @@ def _semester_legend_items():
             nama = f'{nama} (FAI)'
         per_semester.setdefault(jenis.semester, []).append(nama)
     return [
-        (f'S{semester}', ' / '.join(names))
+        (semester_label(semester), ' / '.join(names))
         for semester, names in sorted(per_semester.items())
     ]
 
@@ -415,7 +418,7 @@ def _tanggal_pendek(value):
 
 
 def _ringkasan_status_s5(statuses):
-    """'Lulus 10 • Perlu tes ulang 2 • ...' untuk daftar kode status S5."""
+    """'Belum tes 10 • Sudah tes 25' untuk daftar kode status Public Test."""
     hitung = {}
     for status in statuses:
         hitung[status] = hitung.get(status, 0) + 1
@@ -430,15 +433,15 @@ def _ringkasan_status_s5(statuses):
 def _info_status_s5(statuses):
     return [
         [
-            f'Status Tes S5 (semester {semester_mulai()}\u2013{semester_maks()})',
+            f'Status Public Test (mulai semester {semester_mulai()})',
             _ringkasan_status_s5(statuses),
         ],
     ]
 
 
 def _waktu_tes_s5(profile):
-    """'semester 6 (15-03-2028); tes ke-2: semester 7 (...)' atau None."""
-    kode_tes = profile['tes_ulang']['kode_tes']
+    """'semester 6 (15-03-2028)' atau None."""
+    kode_tes = profile['kelulusan']['kode_tes']
     baris = next(
         (row for row in profile['semester'] if row['kode_tes'] == kode_tes),
         None,
@@ -492,8 +495,8 @@ def _profile_info(profile):
         ['Rata-rata S2\u2013S3', profile['rata_rata_s2_s3']],
         [
             (
-                f"Peningkatan {profile['peningkatan']['ke_label']}"
-                f"\u2013{profile['peningkatan']['dari_label']}"
+                f"Peningkatan {profile['peningkatan']['dari_label']}"
+                f" ke {profile['peningkatan']['ke_label']}"
                 if profile['peningkatan']
                 else 'Peningkatan'
             ),
@@ -517,16 +520,16 @@ def _info_s5_profil(profile):
         rows.append(['Semester Saat Ini', status['semester_sekarang']])
     rows.append(
         [
-            'Status Tes S5',
+            'Status Public Test',
             (
-                f"{status['label']} (syarat ijazah, boleh semester "
-                f"{status['semester_mulai']}\u2013{status['semester_maks']})"
+                f"{status['label']} (syarat ijazah, sekali tes, mulai "
+                f"semester {status['semester_mulai']})"
             ),
         ],
     )
     waktu = _waktu_tes_s5(profile)
     if waktu:
-        rows.append(['Tes S5 Diambil', waktu])
+        rows.append(['Public Test Diambil', waktu])
     return rows
 
 
@@ -574,7 +577,7 @@ def _table(headers, rows, center=(), numbered=True):
 
 
 def _rekap_kegiatan(filters, jenis_tes):
-    """Rekap satu kegiatan (mis. Mapping S1) tanpa menunggu S5.
+    """Rekap satu kegiatan (mis. Mapping S1) tanpa menunggu Public Test.
 
     Diurutkan dari nilai tertinggi; mahasiswa yang belum mengikuti tes
     tetap dicantumkan di bawah, urut NIM.
@@ -595,19 +598,17 @@ def _rekap_kegiatan(filters, jenis_tes):
     )
     belum = [mahasiswa for mahasiswa in students if mahasiswa.nim not in nilai]
 
-    # Tes kelulusan (S5): tampilkan semester saat tes diambil dan status S5.
-    kode_lulus, batas_lulus = aturan_kelulusan(jenis_tes.jalur)
+    # Public Test: tampilkan semester saat tes diambil dan statusnya.
+    kode_lulus, _ = aturan_kelulusan(jenis_tes.jalur)
     kelulusan = jenis_tes.kode_tes == kode_lulus
     tanggal = {}
-    percobaan = {}
     if kelulusan:
-        for nim, ke, nilai_tes, tanggal_tes, dipakai in Skor.objects.filter(
+        for nim, tanggal_tes in Skor.objects.filter(
             nim_id__in=[mahasiswa.nim for mahasiswa in students],
             kode_tes=jenis_tes,
-        ).values_list('nim_id', 'percobaan', 'nilai', 'tanggal_tes', 'dipakai'):
-            percobaan.setdefault(nim, {})[ke] = nilai_tes
-            if dipakai:
-                tanggal[nim] = tanggal_tes
+            dipakai=True,
+        ).values_list('nim_id', 'tanggal_tes'):
+            tanggal[nim] = tanggal_tes
 
     rows = []
     for peringkat, mahasiswa in enumerate(sudah + belum, start=1):
@@ -638,9 +639,9 @@ def _rekap_kegiatan(filters, jenis_tes):
     headers.extend(['Angkatan', 'Nilai'])
     if kelulusan:
         headers.append('Smt Tes')
-    label = semester_label(jenis_tes.semester)
+    judul_tes = nama_dengan_label(jenis_tes)
     kegiatan = (
-        f'{label} \u2022 {jenis_tes.nama} (skala '
+        f'{judul_tes} (skala '
         f'{jenis_tes.nilai_min.normalize():f}\u2013'
         f'{jenis_tes.nilai_maks.normalize():f})'
     )
@@ -664,18 +665,14 @@ def _rekap_kegiatan(filters, jenis_tes):
     if kelulusan:
         info.extend(
             _info_status_s5(
-                status_s5(
-                    mahasiswa.angkatan,
-                    percobaan.get(mahasiswa.nim, {}),
-                    batas_lulus,
-                )
+                status_s5(mahasiswa.nim in nilai)
                 for mahasiswa in students
             ),
         )
     return {
-        'title': f'Rekap Skor {jenis_tes.nama} ({label})',
+        'title': f'Rekap Skor {judul_tes}',
         'subtitle': scope['judul'],
-        'header': f"{jenis_tes.nama} {label} \u2022 {scope['judul']}",
+        'header': f"{judul_tes} \u2022 {scope['judul']}",
         'info': info,
         'legend': False,
         'table': _table(
@@ -730,7 +727,9 @@ def _build_data(jenis, filters):
         if include_prodi:
             headers.append('Prodi')
         headers.extend(
-            ['Angkatan', 'S1', 'S2', 'S3', 'S4', 'S5', 'Status', 'Kategori'],
+            ['Angkatan']
+            + [semester_label(semester) for semester in range(1, 6)]
+            + ['Status', 'Kategori'],
         )
         first_number = headers.index('Angkatan')
         return {
@@ -764,7 +763,7 @@ def _build_data(jenis, filters):
                 _status_label(result.status),
                 result.kategori,
                 ', '.join(
-                    f'S{semester}'
+                    semester_label(semester)
                     for semester in (result.rincian or {}).get(
                         'semester_kosong',
                         [],

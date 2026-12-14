@@ -397,39 +397,16 @@ function SearchPage() {
               <span className={styles.sb}>
                 {profile.kategori ?? 'Belum Lengkap'}
               </span>
-              {profile.status_s5 &&
-                ['BELUM_WAKTUNYA', 'BELUM_TES', 'MELEWATI_BATAS'].includes(
-                  profile.status_s5.status,
-                ) && (
-                  <span
-                    className={`${styles.retest} ${
-                      profile.status_s5.status === 'MELEWATI_BATAS'
-                        ? styles.retestPusba
-                        : profile.status_s5.status === 'BELUM_WAKTUNYA'
-                          ? styles.s5Muted
-                          : ''
-                    }`}
-                    title={`Tes S5 (syarat ijazah) boleh diambil semester ${profile.status_s5.semester_mulai}–${profile.status_s5.semester_maks}`}
-                  >
-                    {profile.status_s5.status === 'BELUM_WAKTUNYA'
-                      ? `S5 mulai semester ${profile.status_s5.semester_mulai}`
-                      : profile.status_s5.status === 'BELUM_TES'
-                        ? `Belum tes S5 • sisa ${profile.status_s5.sisa_semester} semester`
-                        : `Melewati batas semester ${profile.status_s5.semester_maks}`}
-                  </span>
-                )}
-              {profile.tes_ulang.status && (
+              {profile.status_s5?.status === 'BELUM_TES' && (
                 <span
                   className={`${styles.retest} ${
-                    profile.tes_ulang.status === 'PENDAMPINGAN'
-                      ? styles.retestPusba
-                      : ''
+                    profile.status_s5.boleh_tes ? '' : styles.s5Muted
                   }`}
-                  title={`Batas lulus ${profile.tes_ulang.batas_lulus}`}
+                  title={`Public Test (syarat ijazah) cukup sekali, boleh diambil mulai semester ${profile.status_s5.semester_mulai}`}
                 >
-                  {profile.tes_ulang.status === 'PENDAMPINGAN'
-                    ? 'Pendampingan Pusba'
-                    : 'Perlu Tes Ulang'}
+                  {profile.status_s5.boleh_tes
+                    ? 'Belum Public Test'
+                    : `Public Test mulai semester ${profile.status_s5.semester_mulai}`}
                 </span>
               )}
               <button
@@ -459,7 +436,7 @@ function SearchPage() {
               </div>
             </div>
             <div className={styles.st}>
-              <span className={styles.cap}>{s5Jenis?.nama ?? 'Tes'} S5</span>
+              <span className={styles.cap}>{s5Jenis?.nama ?? 'Public Test'}</span>
               <div className={styles.sv}>
                 <span className={`${styles.big} ${styles.g}`}>
                   {formatScore(profile.s5)}
@@ -473,7 +450,7 @@ function SearchPage() {
               <span className={styles.cap}>
                 Peningkatan
                 {profile.peningkatan
-                  ? ` ${profile.peningkatan.ke_label}–${profile.peningkatan.dari_label}`
+                  ? ` ${profile.peningkatan.dari_label} → ${profile.peningkatan.ke_label}`
                   : ''}
               </span>
               <span className={styles.gp}>
@@ -494,7 +471,7 @@ function SearchPage() {
           <div className={styles.tgrid}>
             <section className={`${styles.card} ${styles.tcard}`}>
               <div className={styles.row}>
-                <h3 className={styles.h3}>Rincian Skor 5 Semester</h3>
+                <h3 className={styles.h3}>Rincian Skor S1–S4 &amp; Public Test</h3>
                 <span className={styles.chip}>
                   {profile.semester.length} Evaluasi
                 </span>
@@ -556,10 +533,10 @@ function SearchPage() {
             <section className={`${styles.card} ${styles.tcard}`}>
               <div>
                 <h3 className={styles.h3}>
-                  Tren Perkembangan Skor (Semester 1–5)
+                  Tren Perkembangan Skor
                 </h3>
                 <p className={styles.sub2}>
-                  Semester 1 sampai 5 • {profile.jalur.label}
+                  S1 sampai Public Test • {profile.jalur.label}
                 </p>
               </div>
               {references ? (

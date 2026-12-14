@@ -32,7 +32,7 @@ MAX_REFERENCES = 4
 SYSTEM_PROMPT = """
 Anda adalah Asisten AI FLEX UMSURA Pusat Bahasa untuk admin internal.
 Tugas Anda membantu membaca data akademik Program FLEX dengan ringkas.
-Program FLEX mencakup mahasiswa (S1-S5, TOEIC/TOAFL), dosen (TOEFL, skor
+Program FLEX mencakup mahasiswa (S1-S4 lalu Public Test sekali tes, TOEIC/TOAFL), dosen (TOEFL, skor
 final 310-677), dan tendik (pelatihan Office Communication, nilai 0-100).
 
 Aturan wajib:
@@ -606,16 +606,16 @@ def _fallback_answer(results):
             first = result['a']
             second = result['b']
             return (
-                f"NIM {first['nim']} ({first['nama']}) memiliki S5 "
+                f"NIM {first['nim']} ({first['nama']}) memiliki Public Test "
                 f"{first.get('s5') or '-'} dan kategori "
                 f"{first.get('kategori') or '-'}; NIM {second['nim']} "
-                f"({second['nama']}) memiliki S5 {second.get('s5') or '-'} "
+                f"({second['nama']}) memiliki Public Test {second.get('s5') or '-'} "
                 f"dan kategori {second.get('kategori') or '-'}."
             )
         if result.get('nim') and 's1' in result:
             return (
                 f"NIM {result['nim']} ({result['nama']}) memiliki S1 "
-                f"{result.get('s1') or '-'}, S5 {result.get('s5') or '-'}, "
+                f"{result.get('s1') or '-'}, Public Test {result.get('s5') or '-'}, "
                 f"rata-rata S2-S3 {result.get('rata_rata_s2_s3') or '-'}, "
                 f"kategori {result.get('kategori') or '-'}, dan status "
                 f"{result.get('status_rekomendasi') or '-'}."

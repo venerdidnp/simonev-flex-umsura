@@ -138,7 +138,7 @@ JENIS_TES = [
     ('MKU', 2, 'MKU', '0', '100', Jalur.NON_FAI),
     ('CONVERSATION', 3, 'Conversation', '0', '100', Jalur.NON_FAI),
     ('TOEIC_PEMBELAJARAN', 4, 'TOEIC Pembelajaran', '10', '990', Jalur.NON_FAI),
-    ('TOEIC_INTERNASIONAL', 5, 'TOEIC Internasional', '10', '990', Jalur.NON_FAI),
+    ('TOEIC_INTERNASIONAL', 5, 'TOEIC Public Test', '10', '990', Jalur.NON_FAI),
     # Juga dibuat oleh migration 0008_isi_jalur_fai.
     ('MAPPING_ARAB', 1, 'Mapping Bahasa Arab', '0', '100', Jalur.FAI),
     ('MKU_ARAB', 2, 'MKU Bahasa Arab', '0', '100', Jalur.FAI),

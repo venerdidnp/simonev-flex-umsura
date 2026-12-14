@@ -29,9 +29,16 @@ function formatNilai(value: string) {
     : value
 }
 
+/** 'S1 • Mapping', tetapi 'TOEIC Public Test' (label sudah ada di nama). */
+function judulTes(label: string, nama: string, pemisah = ' '): string {
+  return nama.toLowerCase().includes(label.toLowerCase())
+    ? nama
+    : `${label}${pemisah}${nama}`
+}
+
 /**
  * Peringkat per kegiatan (tes satu semester): muncul begitu nilai tes itu
- * diimpor, tanpa menunggu S5 atau status RECOMMENDED.
+ * diimpor, tanpa menunggu Public Test atau status RECOMMENDED.
  */
 function TerbaikKegiatan({
   tingkat,
@@ -77,6 +84,7 @@ function TerbaikKegiatan({
   const isLoading = loaded?.key !== requestKey
   const data = loaded?.data ?? null
   const dipilih = data?.dipilih ?? null
+  const judulDipilih = dipilih ? judulTes(dipilih.label, dipilih.nama) : ''
   const selected = kodeTes || dipilih?.kode_tes || ''
   const shown = data ? Math.min(data.total, data.jumlah_maks) : 0
 
@@ -89,7 +97,7 @@ function TerbaikKegiatan({
             {isLoading && !data
               ? 'Memuat peringkat...'
               : dipilih
-                ? `Menampilkan ${shown} dari ${data?.total ?? 0} mahasiswa yang sudah mengikuti ${dipilih.label} ${dipilih.nama} di ${scopeLabel}, diurutkan dari nilai tertinggi. Tidak menunggu S5.`
+                ? `Menampilkan ${shown} dari ${data?.total ?? 0} mahasiswa yang sudah mengikuti ${judulDipilih} di ${scopeLabel}, diurutkan dari nilai tertinggi. Tidak menunggu Public Test.`
                 : 'Belum ada jenis tes untuk jalur ini.'}
           </p>
         </div>
@@ -108,7 +116,7 @@ function TerbaikKegiatan({
           >
             {(data?.jenis_tes ?? []).map((jenis) => (
               <option key={jenis.kode_tes} value={jenis.kode_tes}>
-                {jenis.label} • {jenis.nama} ({jenis.n} nilai)
+                {judulTes(jenis.label, jenis.nama, ' • ')} ({jenis.n} nilai)
               </option>
             ))}
           </select>
@@ -143,7 +151,7 @@ function TerbaikKegiatan({
         >
           {data && data.hasil.length === 0 ? (
             <p className={styles.state}>
-              Belum ada nilai {dipilih?.label} {dipilih?.nama} pada lingkup ini.
+              Belum ada nilai {judulDipilih} pada lingkup ini.
             </p>
           ) : (
             data?.hasil.map((item) => (

@@ -20,6 +20,10 @@ import type {
   Rule,
   RuleParameter,
 } from '../services/api'
+import {
+  SEMESTER_PUBLIC_TEST,
+  labelSemester,
+} from '../services/periodeS5'
 import styles from './RulesPage.module.css'
 
 type PesertaPilihan = 'MAHASISWA' | PesertaAturan
@@ -58,9 +62,12 @@ function semestersFor(jenisTes: JenisTes[]): SemesterRequirement[] {
     .sort((first, second) => first.semester - second.semester)
     .map((jenis, index, list) => ({
       semester: jenis.semester,
-      title: `${jenis.nama} (Semester ${jenis.semester})`,
+      title:
+        jenis.semester === SEMESTER_PUBLIC_TEST
+          ? jenis.nama
+          : `${jenis.nama} (Semester ${jenis.semester})`,
       description: `${
-        jenis.bisa_diulang ? 'Tes kelulusan • ' : ''
+        jenis.is_kelulusan ? 'Tes kelulusan, sekali tes • ' : ''
       }Skala ${formatNumber(jenis.nilai_min)}–${formatNumber(jenis.nilai_maks)}`,
       wide: index === list.length - 1 && list.length % 2 === 1,
     }))
@@ -86,9 +93,9 @@ function bannerFor(
     required.length === 0
       ? 'tanpa semester wajib'
       : required.length === total
-        ? `seluruh skor Semester 1–${total}`
-        : `skor ${required.map((semester) => `Semester ${semester}`).join(', ')}`
-  return `Standar kelulusan ${testName} (S5) ≥ ${threshold} dan kelengkapan ${semesterText} menjadi acuan otomatis pada menu Kandidat Rekomendasi.`
+        ? 'seluruh skor S1–S4 dan Public Test'
+        : `skor ${required.map(labelSemester).join(', ')}`
+  return `Standar kelulusan ${testName} ≥ ${threshold} dan kelengkapan ${semesterText} menjadi acuan otomatis pada menu Kandidat Rekomendasi.`
 }
 
 function descriptionFor(rule: Rule, testName: string): string {
@@ -96,9 +103,9 @@ function descriptionFor(rule: Rule, testName: string): string {
   const required = rule.parameter.semester_wajib ?? [1, 2, 3, 4, 5]
   const semestersText =
     required.length > 0
-      ? required.map((semester) => `S${semester}`).join(', ')
+      ? required.map(labelSemester).join(', ')
       : 'tanpa semester wajib'
-  return `${testName} (S5) ≥ ${threshold} • Kelengkapan ${semestersText}`
+  return `${testName} ≥ ${threshold} • Kelengkapan ${semestersText}`
 }
 
 function RulesPage() {
@@ -150,7 +157,7 @@ function RulesPage() {
 
   const jenisJalur = jenisTes.filter((item) => item.jalur === jalur)
   const semesters = semestersFor(jenisJalur)
-  const finalTest = jenisJalur.find((item) => item.bisa_diulang)
+  const finalTest = jenisJalur.find((item) => item.is_kelulusan)
   const testName = finalTest?.nama ?? 'Tes kelulusan'
   const scaleMin = Number(finalTest?.nilai_min ?? 0)
   const scaleMax = Number(finalTest?.nilai_maks ?? 990)
@@ -300,10 +307,10 @@ function RulesPage() {
         label: 'Semester wajib',
         dari: lama
           ? (lama.semester_wajib ?? [1, 2, 3, 4, 5])
-              .map((item) => `S${item}`)
+              .map(labelSemester)
               .join(', ')
           : belumAda,
-        ke: (parameter.semester_wajib ?? []).map((item) => `S${item}`).join(', '),
+        ke: (parameter.semester_wajib ?? []).map(labelSemester).join(', '),
       },
     ]
     const perubahan = lama
@@ -468,7 +475,7 @@ function RulesPage() {
             </div>
             <div className={styles.f}>
               <label htmlFor="rule-threshold">
-                Minimal {testName} (S5)
+                Minimal {testName}
               </label>
               <input
                 id="rule-threshold"
@@ -515,7 +522,7 @@ function RulesPage() {
 
           <div>
             <div className={styles.sh}>
-              <b>Rentang Kategori Capaian {testName} (S5)</b>
+              <b>Rentang Kategori Capaian {testName}</b>
             </div>
             <div className={styles.f}>
               <label htmlFor="rule-very-good">Sangat Bagus mulai dari</label>

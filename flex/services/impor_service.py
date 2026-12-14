@@ -151,10 +151,11 @@ def generate_template(kode_tes):
     if _is_kelulusan(jenis_tes):
         info['A8'] = 'Tanggal tes'
         info['B8'] = (
-            'Isi Tanggal Tes S5 di form unggah (berlaku untuk semua baris). '
-            'Jika tanggalnya berbeda per mahasiswa, tambahkan kolom '
-            '"Tanggal Tes" (DD/MM/YYYY). Tes S5 boleh diambil semester 5 '
-            'sampai 14; semester tes dihitung otomatis dari angkatan.'
+            'Isi Tanggal Tes di form unggah (opsional, berlaku untuk semua '
+            'baris). Jika tanggalnya berbeda per mahasiswa, tambahkan kolom '
+            '"Tanggal Tes" (DD/MM/YYYY). Public Test boleh diambil mulai '
+            'semester 5 tanpa batas akhir, cukup satu kali (tidak ada tes '
+            'ulang); semester tes dihitung otomatis dari angkatan.'
         )
     info.column_dimensions['A'].width = 16
     info.column_dimensions['B'].width = 90
@@ -246,7 +247,7 @@ def _is_kelulusan(jenis_tes):
 def _validate_workbook(file_path, jenis_tes, percobaan=1, tanggal_tes=None):
     """Validasi file impor satu jenis tes.
 
-    tanggal_tes: tanggal tes kelulusan (S5) dari form; kolom "Tanggal Tes"
+    tanggal_tes: tanggal Public Test dari form; kolom "Tanggal Tes"
     di file (jika ada) mengalahkannya per baris. Diabaikan untuk tes lain.
     """
     kelulusan = _is_kelulusan(jenis_tes)
@@ -385,15 +386,11 @@ def _validate_workbook(file_path, jenis_tes, percobaan=1, tanggal_tes=None):
             elif not NIM_PATTERN.match(raw_nim):
                 alasan = PESAN_FORMAT_NIM
             elif raw_nim not in mahasiswa_map:
-                if percobaan > 1:
-                    # Tes ulang butuh tes ke-1, jadi NIM pasti sudah ada.
-                    alasan = alasan_ditolak(percobaan, {}, batas_lulus)
-                else:
-                    mahasiswa_baru, alasan = _new_student(
-                        resolver,
-                        raw_nim,
-                        raw_nama,
-                    )
+                mahasiswa_baru, alasan = _new_student(
+                    resolver,
+                    raw_nim,
+                    raw_nama,
+                )
 
             if alasan is None:
                 alasan = _alasan_jalur(
@@ -648,7 +645,7 @@ def confirm_import(token, admin):
     if metadata.get('peserta', Peserta.MAHASISWA) != Peserta.MAHASISWA:
         raise APIError('Pratinjau ini bukan impor skor mahasiswa.', 400)
     if metadata.get('mode') == 'gabungan':
-        raise APIError('Pratinjau ini impor gabungan (S1-S5).', 400)
+        raise APIError('Pratinjau ini impor gabungan (S1-S4 + Public Test).', 400)
     jenis_tes = _jenis_tes(metadata.get('kode_tes'))
     percobaan = parse_percobaan(metadata.get('percobaan'))
     tanggal = metadata.get('tanggal_tes')
@@ -781,7 +778,7 @@ def serialize_batch(batch):
     if batch.kode_tes_id:
         jenis = batch.kode_tes.nama
     elif gabungan:
-        jenis = 'Gabungan (S1\u2013S5)'
+        jenis = 'Gabungan (S1\u2013S4 + Public Test)'
     else:
         jenis = BATCH_JENIS.get(batch.peserta, batch.peserta)
     return {
@@ -1056,22 +1053,6 @@ def update_manual_score(admin, id_skor, data):
         skor.kode_tes_id,
         data.get('nilai'),
     )
-
-    if skor.percobaan == 1:
-        _, batas_lulus = aturan_kelulusan(skor.kode_tes.jalur)
-        ada_tes_ulang = Skor.objects.filter(
-            nim_id=skor.nim_id,
-            kode_tes_id=skor.kode_tes_id,
-            percobaan__gt=1,
-        ).exists()
-        if ada_tes_ulang and nilai >= batas_lulus:
-            raise APIError(
-                (
-                    'Tes ke-1 tidak bisa diubah menjadi lulus karena '
-                    'mahasiswa ini sudah punya nilai tes ke-2.'
-                ),
-                400,
-            )
 
     # Tanggal tes hanya untuk tes kelulusan, dan hanya jika dikirim.
     ubah_tanggal = 'tanggal_tes' in data and _is_kelulusan(skor.kode_tes)

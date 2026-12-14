@@ -21,6 +21,8 @@ import type {
 } from '../services/api'
 import {
   PERIODE_S5_DEFAULT,
+  labelSemester,
+  namaDenganLabel,
   peringatanSemester,
   semesterPada,
   todayIso,
@@ -34,7 +36,7 @@ type TabKey = 'excel' | 'manual' | 'riwayat'
 type ImportMode = 'gabungan' | 'per_tes'
 
 const IMPORT_MODES: { key: ImportMode; label: string }[] = [
-  { key: 'gabungan', label: 'Gabungan S1–S5 (satu file)' },
+  { key: 'gabungan', label: 'Gabungan S1–S4 + Public Test (satu file)' },
   { key: 'per_tes', label: 'Per jenis tes' },
 ]
 
@@ -42,7 +44,7 @@ function semesterLabel(semester: number | null | undefined): string {
   return semester ? ` (tes di semester ${semester})` : ''
 }
 
-/** Isian tanggal tes S5 untuk impor (berlaku untuk nilai S5 baru di file). */
+/** Isian tanggal Public Test untuk impor (berlaku untuk nilai baru di file). */
 function TanggalTesField({
   id,
   value,
@@ -56,7 +58,7 @@ function TanggalTesField({
 }) {
   return (
     <div className={`${styles.field} ${styles.dateField}`}>
-      <label htmlFor={id}>Tanggal Tes S5 (TOEIC public test)</label>
+      <label htmlFor={id}>Tanggal Public Test</label>
       <input
         id={id}
         type="date"
@@ -72,7 +74,7 @@ function TanggalTesField({
   )
 }
 
-/** Ringkasan tanggal tes S5 di atas pratinjau impor. */
+/** Ringkasan tanggal Public Test di atas pratinjau impor. */
 function TanggalBanner({
   tanpaTanggal,
   peringatan,
@@ -86,15 +88,15 @@ function TanggalBanner({
       <span className={styles.ms}>event</span>
       <span>
         {tanpaTanggal > 0 &&
-          `${tanpaTanggal} nilai S5 baru belum punya tanggal tes, jadi semester tesnya tidak tercatat. Isi Tanggal Tes S5 lalu unggah ulang jika perlu. `}
+          `${tanpaTanggal} nilai Public Test baru belum punya tanggal tes, jadi semester tesnya tidak tercatat. Isi Tanggal Public Test lalu unggah ulang jika perlu. `}
         {peringatan > 0 &&
-          `${peringatan} nilai S5 diambil di luar semester 5–14 (ditandai kuning); tetap bisa disimpan.`}
+          `${peringatan} nilai Public Test diambil sebelum semester 5 (ditandai kuning); tetap bisa disimpan.`}
       </span>
     </div>
   )
 }
 
-/** Pop-up konfirmasi jika tes S5 tidak diambil di semester 5. */
+/** Pop-up konfirmasi jika Public Test diambil sebelum semester 5. */
 function KonfirmasiSemesterDialog({
   semester,
   semesterMulai,
@@ -131,10 +133,10 @@ function KonfirmasiSemesterDialog({
         onClick={(event) => event.stopPropagation()}
       >
         <h3 id="konfirmasi-semester-judul">
-          Tes di semester {semester}, bukan semester {semesterMulai}
+          Tes di semester {semester}, sebelum semester {semesterMulai}
         </h3>
         <p id="konfirmasi-semester-isi">
-          {nama} mengikuti tes S5 tanggal {tanggal.split('-').reverse().join('/')}
+          {nama} mengikuti Public Test tanggal {tanggal.split('-').reverse().join('/')}
           , yaitu saat semester <b>{semester}</b>.
           {peringatan ? ` ${peringatan}.` : ''} Semester ini akan tercatat
           bersama nilainya. Lanjut simpan?
@@ -178,7 +180,7 @@ function JenisTesOptions({ jenisTes }: { jenisTes: JenisTes[] | undefined }) {
           <optgroup key={jalur} label={JALUR_LABEL[jalur]}>
             {items.map((jenis) => (
               <option key={jenis.kode_tes} value={jenis.kode_tes}>
-                {jenis.nama} (S{jenis.semester})
+                {namaDenganLabel(jenis.nama, labelSemester(jenis.semester))}
               </option>
             ))}
           </optgroup>
@@ -192,54 +194,12 @@ function attemptLabel(percobaan: number | undefined): string {
   return percobaan && percobaan > 1 ? ` (Tes ke-${percobaan})` : ''
 }
 
-/** Pilihan tes ke-1 / tes ke-2 untuk tes kelulusan (S5). */
-function AttemptPicker({
-  name,
-  value,
-  batasLulus,
-  onChange,
-}: {
-  name: string
-  value: number
-  batasLulus: string
-  onChange: (value: number) => void
-}) {
-  return (
-    <fieldset className={styles.attempt}>
-      <legend>Percobaan</legend>
-      <div className={styles.attemptOptions}>
-        {[1, 2].map((item) => (
-          <label
-            key={item}
-            className={value === item ? styles.attemptOn : ''}
-          >
-            <input
-              type="radio"
-              name={name}
-              value={item}
-              checked={value === item}
-              onChange={() => onChange(item)}
-            />
-            {item === 1 ? 'Tes ke-1' : 'Tes ke-2 (ulang)'}
-          </label>
-        ))}
-      </div>
-      <span className={styles.cap}>
-        {value === 2
-          ? `Hanya untuk mahasiswa dengan tes ke-1 di bawah ${batasLulus}. Kesempatan terakhir; nilai tertinggi yang dipakai.`
-          : `Tes ke-1 di bawah ${batasLulus} boleh diulang satu kali.`}
-      </span>
-    </fieldset>
-  )
-}
-
 function InputScorePage() {
   const [activeTab, setActiveTab] = useState<TabKey>('excel')
   const [references, setReferences] = useState<ReferenceData | null>(null)
   const [mode, setMode] = useState<ImportMode>('gabungan')
   const [gabPreview, setGabPreview] = useState<GabunganPreview | null>(null)
   const [kodeTes, setKodeTes] = useState('')
-  const [percobaan, setPercobaan] = useState(1)
   const [fileName, setFileName] = useState<string | null>(null)
   const [preview, setPreview] = useState<ImportPreview | null>(null)
   const [isDragOver, setIsDragOver] = useState(false)
@@ -256,13 +216,12 @@ function InputScorePage() {
   )
   const [manualNim, setManualNim] = useState('')
   const [manualKodeTes, setManualKodeTes] = useState('')
-  const [manualPercobaan, setManualPercobaan] = useState(1)
   const [manualNilai, setManualNilai] = useState('')
   const [isManualSaving, setIsManualSaving] = useState(false)
-  // Tanggal tes S5: impor (opsional, satu untuk satu file) dan manual.
+  // Tanggal Public Test: impor (opsional, satu untuk satu file) dan manual.
   const [tanggalTes, setTanggalTes] = useState('')
   const [manualTanggal, setManualTanggal] = useState(todayIso())
-  // Hasil cek NIM di form manual (untuk menghitung semester tes S5).
+  // Hasil cek NIM di form manual (untuk menghitung semester Public Test).
   const [manualLookup, setManualLookup] = useState<{
     nim: string
     student: StudentInfo | null
@@ -278,7 +237,7 @@ function InputScorePage() {
     const jenis = references?.jenis_tes.find(
       (item) => item.kode_tes === manualKodeTes,
     )
-    if (!jenis?.bisa_diulang || !NIM_POLA.test(nim)) return
+    if (!jenis?.is_kelulusan || !NIM_POLA.test(nim)) return
     let cancelled = false
     const timer = window.setTimeout(() => {
       api
@@ -334,7 +293,6 @@ function InputScorePage() {
 
   const selectedJenis =
     references?.jenis_tes.find((item) => item.kode_tes === kodeTes) ?? null
-  const importPercobaan = selectedJenis?.bisa_diulang ? percobaan : 1
   const badCount = preview?.baris.filter((row) => !row.valid).length ?? 0
   const validCount = preview?.baris.filter((row) => row.valid).length ?? 0
   const newStudentCount =
@@ -375,8 +333,8 @@ function InputScorePage() {
       const response = await api.previewImport(
         file,
         kodeTes,
-        importPercobaan,
-        selectedJenis?.bisa_diulang ? tanggalTes : '',
+        1,
+        selectedJenis?.is_kelulusan ? tanggalTes : '',
       )
       setPreview(response)
       setFileName(response.nama_berkas)
@@ -416,7 +374,6 @@ function InputScorePage() {
 
   const handleKodeTesChange = (value: string) => {
     setKodeTes(value)
-    setPercobaan(1)
     setPreview(null)
     setFileName(null)
     setNotice('')
@@ -598,14 +555,14 @@ function InputScorePage() {
       return
     }
     if (manualIsS5 && !manualTanggal) {
-      setError('Tanggal tes wajib diisi untuk tes kelulusan (S5).')
+      setError('Tanggal tes wajib diisi untuk Public Test.')
       return
     }
-    // Tes S5 di luar semester 5: minta konfirmasi dulu lewat pop-up.
+    // Public Test sebelum semester 5: minta konfirmasi dulu lewat pop-up.
     if (
       manualIsS5 &&
       manualSemester !== null &&
-      manualSemester !== periode.semester_mulai
+      manualSemester < periode.semester_mulai
     ) {
       setKonfirmasiSemester(manualSemester)
       return
@@ -624,15 +581,10 @@ function InputScorePage() {
         nim,
         kode_tes: manualKodeTes,
         nilai,
-        percobaan: manualAttempt,
         tanggal_tes: tanggal,
       })
       setNotice(
-        `Skor ${response.kode_tes}${attemptLabel(response.percobaan)} untuk ${response.nim} berhasil disimpan${semesterLabel(response.semester_tes)}.${
-          response.percobaan > 1 && !response.dipakai
-            ? ' Nilai tes ke-1 lebih tinggi, jadi tetap nilai tes ke-1 yang dipakai.'
-            : ''
-        }`,
+        `Skor ${response.kode_tes} untuk ${response.nim} berhasil disimpan${semesterLabel(response.semester_tes)}.`,
       )
       resetManualForm()
     } catch (saveError: unknown) {
@@ -641,7 +593,7 @@ function InputScorePage() {
           const profile = await api.getStudent(nim)
           const existing = profile.semester
             .find((score) => score.kode_tes === manualKodeTes)
-            ?.percobaan?.find((item) => item.percobaan === manualAttempt)
+            ?.percobaan?.find((item) => item.percobaan === 1)
 
           if (existing === undefined) {
             throw saveError
@@ -652,7 +604,7 @@ function InputScorePage() {
             ...(tanggal ? { tanggal_tes: tanggal } : {}),
           })
           setNotice(
-            `Skor ${updated.kode_tes}${attemptLabel(updated.percobaan)} untuk ${updated.nim} sudah ada dan berhasil diperbarui${semesterLabel(updated.semester_tes)}.`,
+            `Skor ${updated.kode_tes} untuk ${updated.nim} sudah ada dan berhasil diperbarui${semesterLabel(updated.semester_tes)}.`,
           )
           resetManualForm()
           return
@@ -699,8 +651,7 @@ function InputScorePage() {
     references?.jenis_tes.find(
       (item) => item.kode_tes === manualKodeTes,
     ) ?? null
-  const manualAttempt = manualJenis?.bisa_diulang ? manualPercobaan : 1
-  const manualIsS5 = Boolean(manualJenis?.bisa_diulang)
+  const manualIsS5 = Boolean(manualJenis?.is_kelulusan)
   const periode = references?.periode_s5 ?? PERIODE_S5_DEFAULT
   const manualNimTrim = manualNim.trim()
   // undefined = masih dicek, null = NIM tidak terdaftar.
@@ -779,7 +730,7 @@ function InputScorePage() {
                 <h2>Unggah File Skor Program FLEX</h2>
                 <p>
                   {mode === 'gabungan'
-                    ? 'Unggah satu file berisi kolom S1–S5. File yang sama boleh diunggah ulang tiap semester: nilai baru disimpan, nilai yang sama dilewati, dan nilai yang berbeda ditandai kuning.'
+                    ? 'Unggah satu file berisi kolom S1–S4 dan Public Test. File yang sama boleh diunggah ulang tiap semester: nilai baru disimpan, nilai yang sama dilewati, dan nilai yang berbeda ditandai kuning.'
                     : 'Pilih jenis tes, unduh template, lalu unggah file .xlsx untuk divalidasi sebelum disimpan.'}
                 </p>
               </div>
@@ -815,14 +766,15 @@ function InputScorePage() {
                   id="import-tanggal-gabungan"
                   value={tanggalTes}
                   onChange={handleTanggalTesChange}
-                  hint="Untuk nilai S5 baru di file. Semester tes dihitung otomatis per mahasiswa. Kosongkan jika file tidak berisi S5."
+                  hint="Opsional, untuk nilai Public Test baru di file. Semester tes dihitung otomatis per mahasiswa. Kosongkan jika file tidak berisi Public Test."
                 />
               )}
               {mode === 'gabungan' ? (
                 <span className={`${styles.cap} ${styles.modeHint}`}>
-                  Judul kolom: S1–S5 (atau nama tes, mis. Mapping, TOEIC
-                  Pembelajaran) dan “S5 Tes 2” untuk tes ulang. Boleh hanya
-                  sebagian kolom, mis. S4 saja. Kolom diterjemahkan sesuai
+                  Judul kolom: S1–S4 dan “Public Test” (atau nama tes, mis.
+                  Mapping, TOEIC Pembelajaran). Public Test cukup sekali,
+                  tidak ada tes ulang. Boleh hanya sebagian kolom, mis. S4
+                  saja. Kolom diterjemahkan sesuai
                   jalur mahasiswa (Non-FAI / FAI). Untuk mendaftarkan
                   mahasiswa dulu, cukup isi NIM dan Nama.
                 </span>
@@ -844,24 +796,12 @@ function InputScorePage() {
                       ? `Rentang nilai ${selectedJenis.nilai_min}–${selectedJenis.nilai_maks} • khusus mahasiswa ${JALUR_LABEL[selectedJenis.jalur]}`
                       : 'Jenis tes menentukan validasi nilai.'}
                   </span>
-                  {selectedJenis?.bisa_diulang && (
-                    <AttemptPicker
-                      name="import-percobaan"
-                      value={percobaan}
-                      batasLulus={selectedJenis.batas_lulus ?? ''}
-                      onChange={(value) => {
-                        setPercobaan(value)
-                        setPreview(null)
-                        setFileName(null)
-                      }}
-                    />
-                  )}
-                  {selectedJenis?.bisa_diulang && (
+                  {selectedJenis?.is_kelulusan && (
                     <TanggalTesField
                       id="import-tanggal-per-tes"
                       value={tanggalTes}
                       onChange={handleTanggalTesChange}
-                      hint={`Semester tes dihitung otomatis per mahasiswa (boleh semester ${periode.semester_mulai}–${periode.semester_maks}). Bisa juga kolom "Tanggal Tes" di file.`}
+                      hint={`Opsional. Semester tes dihitung otomatis per mahasiswa (boleh mulai semester ${periode.semester_mulai}, sekali tes). Bisa juga kolom "Tanggal Tes" di file.`}
                     />
                   )}
                 </>
@@ -1066,7 +1006,7 @@ function InputScorePage() {
             <section className={`${styles.card} ${styles.prev}`}>
               <div className={styles.ph}>
                 {mode === 'gabungan'
-                  ? 'Belum ada pratinjau. Unggah file .xlsx berisi kolom S1–S5 untuk memulai validasi.'
+                  ? 'Belum ada pratinjau. Unggah file .xlsx berisi kolom S1–S4 dan Public Test untuk memulai validasi.'
                   : 'Belum ada pratinjau. Pilih jenis tes dan unggah berkas .xlsx untuk memulai validasi.'}
               </div>
             </section>
@@ -1125,10 +1065,7 @@ function InputScorePage() {
               <select
                 id="manual-jenis-tes"
                 value={manualKodeTes}
-                onChange={(event) => {
-                  setManualKodeTes(event.target.value)
-                  setManualPercobaan(1)
-                }}
+                onChange={(event) => setManualKodeTes(event.target.value)}
               >
                 <option value="">Pilih jenis tes</option>
                 <JenisTesOptions jenisTes={references?.jenis_tes} />
@@ -1151,14 +1088,6 @@ function InputScorePage() {
                 onChange={(event) => setManualNilai(event.target.value)}
               />
             </div>
-            {manualJenis?.bisa_diulang && (
-              <AttemptPicker
-                name="manual-percobaan"
-                value={manualPercobaan}
-                batasLulus={manualJenis.batas_lulus ?? ''}
-                onChange={setManualPercobaan}
-              />
-            )}
             {manualIsS5 && (
               <div className={`${styles.field} ${styles.dateField}`}>
                 <label htmlFor="manual-tanggal">Tanggal Tes</label>

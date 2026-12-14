@@ -24,7 +24,11 @@ import type {
   ReferenceData,
   SemesterStats,
 } from '../services/api'
-import { STATUS_S5_TONE } from '../services/periodeS5'
+import {
+  SEMESTER_PUBLIC_TEST,
+  STATUS_S5_TONE,
+  labelSemester,
+} from '../services/periodeS5'
 import styles from './DashboardPage.module.css'
 
 type ScopeLevel = 'universitas' | 'fakultas' | 'prodi'
@@ -98,7 +102,7 @@ function initialsFor(kode: string, name: string): string {
   return initials || '—'
 }
 
-/** Status tes kelulusan S5 (syarat ijazah) dan kapan tes ke-1 diambil. */
+/** Status Public Test (syarat ijazah, sekali tes) dan kapan tes diambil. */
 function StatusS5Strip({ data }: { data: StatusS5Ringkasan }) {
   const waktu = data.waktu_tes
   const adaWaktu =
@@ -107,11 +111,12 @@ function StatusS5Strip({ data }: { data: StatusS5Ringkasan }) {
     <div className={styles.s5Strip}>
       <div className={styles.s5Head}>
         <span className={styles.cap}>
-          Status Tes S5 • syarat ijazah, boleh semester {data.semester_mulai}–
-          {data.semester_maks}
+          Status Public Test • syarat ijazah, sekali tes, mulai semester{' '}
+          {data.semester_mulai}
         </span>
         <span className={styles.ksub}>
-          {data.boleh_tes} mahasiswa sudah masuk masa tes
+          {data.boleh_tes} mahasiswa sudah semester {data.semester_mulai}+
+          {data.belum_tes_boleh > 0 && <> • {data.belum_tes_boleh} di antaranya belum tes</>}
         </span>
       </div>
       <ul className={styles.s5List}>
@@ -129,8 +134,8 @@ function StatusS5Strip({ data }: { data: StatusS5Ringkasan }) {
       </ul>
       {adaWaktu && (
         <div className={styles.ksub}>
-          Waktu tes ke-1: semester {data.semester_mulai} (tepat){' '}
-          <b>{waktu.tepat}</b> • menunda (semester {data.semester_mulai + 1}+){' '}
+          Waktu tes: semester {data.semester_mulai}{' '}
+          <b>{waktu.tepat}</b> • semester {data.semester_mulai + 1}+{' '}
           <b>{waktu.menunda}</b>
           {waktu.lebih_awal > 0 && (
             <>
@@ -160,13 +165,13 @@ function StatusS5Strip({ data }: { data: StatusS5Ringkasan }) {
 }
 
 function categorySummary(capaian: CapaianStats): string {
-  if (capaian.n_tes === 0) return 'Belum ada nilai S5'
+  if (capaian.n_tes === 0) return 'Belum ada nilai Public Test'
   return capaian.kategori
     .map((item) => `${item.jumlah} ${CATEGORY_SHORT[item.kategori] ?? item.kategori}`)
     .join(' • ')
 }
 
-/** Kelompok dengan rata-rata S5 tertinggi lebih dulu; tanpa data di akhir. */
+/** Kelompok dengan rata-rata Public Test tertinggi lebih dulu; tanpa data di akhir. */
 function byS5Average(first: DashboardGroup, second: DashboardGroup): number {
   const a = numberValue(first.capaian.rata_rata)
   const b = numberValue(second.capaian.rata_rata)
@@ -241,7 +246,7 @@ function DashboardPage() {
   const [error, setError] = useState('')
   const [exportError, setExportError] = useState('')
   const [isExporting, setIsExporting] = useState(false)
-  // '' = rekap semua semester (S1–S5); selain itu kode tes satu semester.
+  // '' = rekap semua semester (S1–S4 + Public Test); selain itu kode tes satu semester.
   const [exportTes, setExportTes] = useState('')
   const { openPreview, previewModal } = usePdfPreview()
 
@@ -407,7 +412,7 @@ function DashboardPage() {
     return filters
   }
 
-  // Rekap satu kegiatan (mis. Mapping S1) tanpa menunggu S5.
+  // Rekap satu kegiatan (mis. Mapping S1) tanpa menunggu Public Test.
   const handleExportKegiatan = async (kodeTes: string) => {
     setIsExporting(true)
     setExportError('')
@@ -462,7 +467,7 @@ function DashboardPage() {
     current.level === 'universitas' ? 'Kampus' : current.nama
   const gainLabel = peningkatan
     ? `${peningkatan.ke_label} − ${peningkatan.dari_label}`
-    : 'S5'
+    : 'Public Test'
   const isFai = jalur === 'FAI'
   const jalurText = isFai ? 'FAI (Bahasa Arab)' : 'Non-FAI'
 
@@ -541,10 +546,12 @@ function DashboardPage() {
                 value={exportTesAktif}
                 onChange={(event) => setExportTes(event.target.value)}
               >
-                <option value="">Ekspor: Semua (S1–S5)</option>
+                <option value="">Ekspor: Semua (S1–S4 + Public Test)</option>
                 {opsiExportTes.map((jenis) => (
                   <option key={jenis.kode_tes} value={jenis.kode_tes}>
-                    Ekspor: S{jenis.semester} saja • {jenis.nama}
+                    {jenis.semester === SEMESTER_PUBLIC_TEST
+                      ? `Ekspor: ${jenis.nama} saja`
+                      : `Ekspor: ${labelSemester(jenis.semester)} saja • ${jenis.nama}`}
                   </option>
                 ))}
               </select>
@@ -587,7 +594,7 @@ function DashboardPage() {
             </h1>
             <p>
               Pusat Bahasa Universitas • {jalurText}: {mappingStats?.nama ?? 'Mapping'}{' '}
-              (S1) dan {namaTes} (S5)
+              (S1) dan {namaTes}
             </p>
           </div>
           <nav className={styles.crumbs} aria-label="Jalur drill-down">
@@ -651,7 +658,7 @@ function DashboardPage() {
             <div className={styles.ksub}>Pre-test • {scaleText(mappingStats)}</div>
           </div>
           <div className={styles.kpi}>
-            <div className={styles.cap}>Rata-rata {namaTes} (S5)</div>
+            <div className={styles.cap}>Rata-rata {namaTes}</div>
             <div className={styles.kv}>
               <span className={`${styles.big} ${styles.g}`}>
                 {formatScore(capaian?.rata_rata)}
@@ -697,7 +704,7 @@ function DashboardPage() {
                 ? `${capaian.lulus}/${capaian.n_tes} lulus • ${
                     capaian.tercapai ? 'Tercapai' : `Belum capai ${target}%`
                   }`
-                : 'Belum ada nilai S5'}
+                : 'Belum ada nilai Public Test'}
               {(capaian?.status_s5?.belum_tes ?? 0) > 0 &&
                 ` • ${capaian?.status_s5?.belum_tes} belum tes`}
             </div>
@@ -742,7 +749,7 @@ function DashboardPage() {
                         {formatScore(semesterOf(group.per_semester, 1)?.rata_rata)}
                       </span>
                       <span className={styles.b2}>
-                        {namaTes} S5: {formatScore(group.capaian.rata_rata)}
+                        {namaTes}: {formatScore(group.capaian.rata_rata)}
                         <i title={gainLabel}>
                           • {formatGain(group.capaian.peningkatan.rata_rata)}
                         </i>
@@ -833,7 +840,7 @@ function DashboardPage() {
                         )}
                       </span>
                       <span className={featured ? styles.t2 : styles.t4}>
-                        S5: {formatScore(group.capaian.rata_rata)} (
+                        Public Test: {formatScore(group.capaian.rata_rata)} (
                         {formatGain(group.capaian.peningkatan.rata_rata, '')})
                       </span>
                     </div>
@@ -867,14 +874,14 @@ function DashboardPage() {
             <p className={styles.state}>Memuat perkembangan tahunan...</p>
           ) : !latestYear ? (
             <p className={styles.state}>
-              Belum ada nilai {namaTes} (S5) pada lingkup ini.
+              Belum ada nilai {namaTes} pada lingkup ini.
             </p>
           ) : (
             <div className={styles.yg}>
               {previousYear ? (
                 <div className={styles.yc}>
                   <div className={styles.yr}>{previousYear.angkatan}</div>
-                  <div className={styles.ylab}>Kelulusan S5</div>
+                  <div className={styles.ylab}>Kelulusan Public Test</div>
                   <div className={styles.yv}>
                     {formatPercent(previousYear.persen_lulus)}
                   </div>
@@ -888,14 +895,14 @@ function DashboardPage() {
                   <div className={styles.yr}>—</div>
                   <div className={styles.ylab}>Angkatan sebelumnya</div>
                   <div className={styles.yv}>—</div>
-                  <span className={styles.pill}>Belum ada nilai S5</span>
+                  <span className={styles.pill}>Belum ada nilai Public Test</span>
                 </div>
               )}
               <div className={styles.yc}>
                 <div className={`${styles.yr} ${styles.hi}`}>
                   {latestYear.angkatan}
                 </div>
-                <div className={styles.ylab}>Kelulusan S5</div>
+                <div className={styles.ylab}>Kelulusan Public Test</div>
                 <div className={`${styles.yv} ${styles.gr}`}>
                   {formatPercent(latestYear.persen_lulus)}
                 </div>
@@ -908,7 +915,7 @@ function DashboardPage() {
               </div>
               <div className={styles.yc}>
                 <div className={styles.cap}>
-                  Rata-rata S5 ({latestYear.angkatan})
+                  Rata-rata Public Test ({latestYear.angkatan})
                 </div>
                 <div className={styles.yv}>
                   {formatScore(latestYear.rata_rata)}
@@ -917,19 +924,14 @@ function DashboardPage() {
               </div>
               <div className={styles.yc}>
                 <div className={styles.cap}>
-                  Perlu Tes Ulang ({latestYear.angkatan})
+                  Belum Public Test ({latestYear.angkatan})
                 </div>
                 <div className={styles.yv}>
-                  {latestYear.perlu_tes_ulang} mhs
+                  {latestYear.status_s5?.belum_tes_boleh ?? 0} mhs
                 </div>
                 <span className={styles.dpill}>
-                  Skor &lt; {batas} (Tes ke-2)
+                  Sudah semester {latestYear.status_s5?.semester_mulai ?? 5}+
                 </span>
-                {latestYear.pendampingan > 0 && (
-                  <span className={styles.cap}>
-                    {latestYear.pendampingan} mhs pendampingan Pusba
-                  </span>
-                )}
               </div>
             </div>
           )}
@@ -966,7 +968,7 @@ function DashboardPage() {
                 ? `Menampilkan ${Math.min(
                     candidates.total,
                     candidates.jumlah_maks,
-                  )} dari ${candidates.total} kandidat RECOMMENDED di ${scopeLabel}, diurutkan dari nilai S5 tertinggi`
+                  )} dari ${candidates.total} kandidat RECOMMENDED di ${scopeLabel}, diurutkan dari nilai Public Test tertinggi`
                 : 'Memuat kandidat...'}
             </p>
           </div>
@@ -1012,7 +1014,7 @@ function DashboardPage() {
                 </div>
                 <div className={styles.candR}>
                   <span className={styles.dpill}>
-                    S5: {formatScore(candidate.nilai)}
+                    Public Test: {formatScore(candidate.nilai)}
                   </span>
                   <span className={styles.recBadge}>RECOMMENDED</span>
                 </div>

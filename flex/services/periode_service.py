@@ -1,9 +1,9 @@
-"""Semester mahasiswa dan status tes kelulusan (S5).
+"""Semester mahasiswa dan status Public Test (tes kelulusan).
 
-Tes kelulusan (TOEIC public test) adalah syarat ijazah. Mahasiswa boleh
-mengambilnya mulai semester FLEX_S5_SEMESTER_MULAI sampai
-FLEX_S5_SEMESTER_MAKS; jika tes ke-1 di bawah batas lulus, ada satu tes
-ulang (tes ke-2) yang menjadi kesempatan terakhir.
+Public Test (TOEIC/TOAFL) adalah syarat ijazah. Mahasiswa boleh
+mengambilnya mulai semester FLEX_S5_SEMESTER_MULAI, tanpa batas akhir, dan
+cukup satu kali. Statusnya hanya "Belum tes" atau "Sudah tes"; nilai di
+bawah batas lulus tetap "Sudah tes" (kategorinya terlihat dari nilai).
 
 Semester dihitung dari angkatan dan tanggal: angkatan X memulai semester 1
 pada bulan FLEX_BULAN_MULAI_GANJIL tahun X; semester genap dimulai bulan
@@ -17,23 +17,14 @@ from django.conf import settings
 from django.utils import timezone
 
 from flex.services.errors import APIError
-from flex.services.percobaan_service import status_tes_ulang
 
 
-BELUM_WAKTUNYA = 'BELUM_WAKTUNYA'
 BELUM_TES = 'BELUM_TES'
-LULUS = 'LULUS'
-PERLU_TES_ULANG = 'PERLU_TES_ULANG'
-PENDAMPINGAN = 'PENDAMPINGAN'
-MELEWATI_BATAS = 'MELEWATI_BATAS'
+SUDAH_TES = 'SUDAH_TES'
 
 STATUS_LABEL = {
-    BELUM_WAKTUNYA: 'Belum waktunya',
     BELUM_TES: 'Belum tes',
-    LULUS: 'Lulus',
-    PERLU_TES_ULANG: 'Perlu tes ulang',
-    PENDAMPINGAN: 'Pendampingan',
-    MELEWATI_BATAS: 'Melewati batas',
+    SUDAH_TES: 'Sudah tes',
 }
 
 # Judul kolom tanggal tes di file impor (setelah dinormalkan).
@@ -51,10 +42,6 @@ _FORMAT_TANGGAL = ('%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y', '%d.%m.%Y')
 
 def semester_mulai():
     return getattr(settings, 'FLEX_S5_SEMESTER_MULAI', 5)
-
-
-def semester_maks():
-    return getattr(settings, 'FLEX_S5_SEMESTER_MAKS', 14)
 
 
 def hari_ini():
@@ -123,7 +110,7 @@ def parse_tanggal(value, wajib=False):
 
 
 def info_tanggal(angkatan, tanggal):
-    """(semester_tes, peringatan) untuk tes kelulusan pada tanggal itu."""
+    """(semester_tes, peringatan) untuk Public Test pada tanggal itu."""
     if tanggal is None or angkatan is None:
         return None, None
     semester = semester_pada(angkatan, tanggal)
@@ -133,35 +120,25 @@ def info_tanggal(angkatan, tanggal):
         return semester, (
             f'Tes di semester {semester}, sebelum semester {semester_mulai()}'
         )
-    if semester > semester_maks():
-        return semester, (
-            f'Tes di semester {semester}, melewati batas semester '
-            f'{semester_maks()}'
-        )
     return semester, None
 
 
-def status_s5(angkatan, nilai_per_percobaan_mhs, batas_lulus, today=None):
-    """Status tes kelulusan satu mahasiswa (lihat STATUS_LABEL)."""
-    nilai = nilai_per_percobaan_mhs or {}
-    if nilai and max(nilai.values()) >= batas_lulus:
-        return LULUS
-    semester = semester_sekarang(angkatan, today)
-    if semester > semester_maks():
-        return MELEWATI_BATAS
-    if not nilai:
-        return BELUM_WAKTUNYA if semester < semester_mulai() else BELUM_TES
-    return status_tes_ulang(nilai, batas_lulus)
+def status_s5(nilai_per_percobaan_mhs):
+    """Status Public Test satu mahasiswa: BELUM_TES atau SUDAH_TES."""
+    return SUDAH_TES if nilai_per_percobaan_mhs else BELUM_TES
 
 
-def serialize_status_s5(angkatan, nilai_per_percobaan_mhs, batas_lulus):
-    status = status_s5(angkatan, nilai_per_percobaan_mhs, batas_lulus)
-    semester = semester_sekarang(angkatan)
+def boleh_tes(angkatan, today=None):
+    """True jika mahasiswa sudah mencapai semester mulai Public Test."""
+    return semester_sekarang(angkatan, today) >= semester_mulai()
+
+
+def serialize_status_s5(angkatan, nilai_per_percobaan_mhs):
+    status = status_s5(nilai_per_percobaan_mhs)
     return {
         'status': status,
         'label': STATUS_LABEL[status],
-        'semester_sekarang': semester,
+        'semester_sekarang': semester_sekarang(angkatan),
         'semester_mulai': semester_mulai(),
-        'semester_maks': semester_maks(),
-        'sisa_semester': max(semester_maks() - semester, 0),
+        'boleh_tes': boleh_tes(angkatan),
     }

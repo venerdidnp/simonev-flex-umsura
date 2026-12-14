@@ -28,6 +28,15 @@ function formatScore(value: number | string | null | undefined): string {
   return parsed.toLocaleString('id-ID', { maximumFractionDigits: 1 })
 }
 
+/** 'S1 Mapping', tetapi 'TOEIC Public Test' (label sudah ada di nama). */
+function judulTitik(point: TrendChartPoint, pemisah = ' '): string {
+  if (!point.nama) return point.label
+  if (point.nama.toLowerCase().includes(point.label.toLowerCase())) {
+    return point.nama
+  }
+  return `${point.label}${pemisah}${point.nama}`
+}
+
 function scaleText(point: TrendChartPoint): string {
   return `${formatScore(point.nilai_min)}–${formatScore(point.nilai_maks)}`
 }
@@ -186,7 +195,7 @@ function ScoreTrendChart({
                     className={emphasis ? styles.xLabelStrong : styles.xLabel}
                     textAnchor="middle"
                   >
-                    {point.nama ? `${point.label} ${point.nama}` : point.label}
+                    {judulTitik(point)}
                   </text>
                   {mixedScale && (
                     <text
@@ -246,7 +255,7 @@ function ScoreTrendChart({
               role="status"
             >
               <b>
-                {active.nama ? `${active.label} • ${active.nama}` : active.label}
+                {judulTitik(active, ' • ')}
               </b>
               <span>
                 {valueLabel} {formatScore(active.nilai)}

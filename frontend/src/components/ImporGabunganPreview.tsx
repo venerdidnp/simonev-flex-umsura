@@ -48,7 +48,7 @@ function keterangan(row: ImporGabunganRow): string {
   return items.length > 0 ? items.join(' • ') : '—'
 }
 
-/** Semester saat tes S5 diambil (dari tanggal tes). */
+/** Semester saat Public Test diambil (dari tanggal tes). */
 function SemTag({ sel }: { sel: ImporGabunganSel }) {
   if (sel.semester_tes === null || sel.semester_tes === undefined) return null
   const title = [
@@ -221,9 +221,9 @@ function ImporGabunganPreview({
           <span className={styles.ms}>event</span>
           <span>
             {tanpaTanggal > 0 &&
-              `${tanpaTanggal} nilai S5 baru belum punya tanggal tes, jadi semester tesnya tidak tercatat. Isi Tanggal Tes S5 di atas lalu unggah ulang jika perlu. `}
+              `${tanpaTanggal} nilai Public Test baru belum punya tanggal tes, jadi semester tesnya tidak tercatat. Isi Tanggal Public Test di atas lalu unggah ulang jika perlu. `}
             {peringatan > 0 &&
-              `${peringatan} nilai S5 diambil di luar semester 5–14 (ditandai ⚠); tetap bisa disimpan.`}
+              `${peringatan} nilai Public Test diambil sebelum semester 5 (ditandai ⚠); tetap bisa disimpan.`}
           </span>
         </div>
       )}
@@ -259,7 +259,7 @@ function ImporGabunganPreview({
             </span>
             {(preview.tanggal_tes || preview.ada_kolom_tanggal) && (
               <span className={styles.chip}>
-                Tanggal tes S5:{' '}
+                Tanggal Public Test:{' '}
                 {preview.tanggal_tes ? formatTanggal(preview.tanggal_tes) : ''}
                 {preview.ada_kolom_tanggal
                   ? `${preview.tanggal_tes ? ' + ' : ''}kolom di file`

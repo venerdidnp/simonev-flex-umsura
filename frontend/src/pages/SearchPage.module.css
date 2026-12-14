@@ -487,12 +487,6 @@
   border: 1px solid #f3d29a;
 }
 
-.retestPusba {
-  color: #b3261e;
-  background: #fdecea;
-  border-color: #f5c2bd;
-}
-
 .s5Muted {
   color: var(--muted);
   background: var(--soft, #f4f6f5);

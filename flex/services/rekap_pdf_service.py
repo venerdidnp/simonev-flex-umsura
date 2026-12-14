@@ -26,7 +26,12 @@ from flex.services.periode_service import (
     status_s5,
 )
 from flex.services.rekomendasi_service import parse_jalur
-from flex.services.skor_service import get_profile
+from flex.services.skor_service import (
+    KODE_SEMUA,
+    METODE_SEMUA,
+    get_profile,
+    peringkat_seluruh_kegiatan,
+)
 from flex.services.utils import (
     format_decimal,
     nama_dengan_label,
@@ -184,9 +189,12 @@ def _jenis_kegiatan(filters):
 def _rekap_filename(filters):
     scope = _scope(filters)
     parts = ['Rekap']
-    jenis_tes = _jenis_kegiatan(filters)
-    if jenis_tes is not None:
-        parts.append(nama_dengan_label(jenis_tes))
+    if _semua_kegiatan(filters):
+        parts.append('Peringkat Semua Kegiatan')
+    else:
+        jenis_tes = _jenis_kegiatan(filters)
+        if jenis_tes is not None:
+            parts.append(nama_dengan_label(jenis_tes))
     parts.append(scope['nama'])
     if scope['angkatan']:
         parts.append(f"Angkatan {scope['angkatan']}")
@@ -686,6 +694,72 @@ def _rekap_kegiatan(filters, jenis_tes):
     }
 
 
+def _semua_kegiatan(filters):
+    return str(filters.get('kode_tes') or '').strip().upper() == KODE_SEMUA
+
+
+def _rekap_seluruh(filters):
+    """Peringkat gabungan S1 sampai Public Test (mahasiswa bernilai lengkap)."""
+    jalur = _jalur_filter(filters)
+    if jalur is None:
+        raise APIError('Pilih jalur untuk rekap seluruh kegiatan.', 400)
+    scope = _scope(filters)
+    include_prodi = not str(filters.get('prodi') or '').strip()
+    students = _filtered_students(filters)
+    jenis_list = list(
+        JenisTes.objects.filter(jalur=jalur).order_by('semester'),
+    )
+    peringkat = peringkat_seluruh_kegiatan(students, jenis_list)
+
+    rows = []
+    for nomor, item in enumerate(peringkat, start=1):
+        mahasiswa = item['mahasiswa']
+        values = [nomor, mahasiswa.nim, mahasiswa.nama]
+        if include_prodi:
+            values.append(mahasiswa.kode_prodi.nama)
+        values.append(mahasiswa.angkatan)
+        values.extend(
+            format_decimal(item['nilai'][jenis.kode_tes])
+            for jenis in jenis_list
+        )
+        values.append(f"{format_decimal(item['persen'])}%")
+        rows.append(values)
+
+    headers = ['Peringkat', 'NIM', 'Nama']
+    if include_prodi:
+        headers.append('Prodi')
+    headers.append('Angkatan')
+    headers.extend(semester_label(jenis.semester) for jenis in jenis_list)
+    headers.append('Rata-rata Skala')
+    jumlah = students.count()
+    judul = 'Semua Kegiatan'
+    if jenis_list:
+        judul = (
+            f'Semua Kegiatan ({semester_label(jenis_list[0].semester)}'
+            f'–{semester_label(jenis_list[-1].semester)})'
+        )
+    info = scope['rows'] + [
+        ['Jumlah Mahasiswa', jumlah],
+        ['Nilai Lengkap (diperingkat)', len(peringkat)],
+        ['Belum Lengkap (tidak diperingkat)', jumlah - len(peringkat)],
+        ['Metode Peringkat', METODE_SEMUA],
+    ]
+    pertama = headers.index('Angkatan')
+    return {
+        'title': f'Peringkat {judul}',
+        'subtitle': scope['judul'],
+        'header': f"{judul} • {scope['judul']}",
+        'info': info,
+        'legend': True,
+        'table': _table(
+            headers,
+            rows,
+            center=(0, *range(pertama, len(headers))),
+            numbered=False,
+        ),
+    }
+
+
 def _build_data(jenis, filters):
     """Isi dokumen: judul, keterangan, dan tabel untuk setiap jenis PDF."""
     if jenis == 'profil':
@@ -713,6 +787,8 @@ def _build_data(jenis, filters):
         }
 
     if jenis == 'rekap':
+        if _semua_kegiatan(filters):
+            return _rekap_seluruh(filters)
         jenis_tes = _jenis_kegiatan(filters)
         if jenis_tes is not None:
             return _rekap_kegiatan(filters, jenis_tes)

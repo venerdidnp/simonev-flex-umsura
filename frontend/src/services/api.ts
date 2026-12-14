@@ -514,7 +514,12 @@ export type KegiatanTes = {
   nilai_min: string
   nilai_maks: string
   n: number
+  /** Hanya untuk opsi Semua kegiatan: cara peringkat dihitung. */
+  metode?: string
 }
+
+/** kode_tes khusus: peringkat gabungan S1 sampai Public Test. */
+export const KODE_SEMUA_KEGIATAN = 'SEMUA'
 
 export type TerbaikKegiatanItem = {
   peringkat: number
@@ -523,8 +528,11 @@ export type TerbaikKegiatanItem = {
   angkatan: number
   prodi: { kode_prodi: string; nama: string }
   fakultas: { kode_fakultas: string; nama: string }
+  /** Nilai tes; untuk Semua kegiatan: rata-rata persen skala (0-100). */
   nilai: string
   percobaan: number
+  /** Hanya untuk Semua kegiatan: nilai tiap tes. */
+  rincian?: { label: string; nama: string; nilai: string }[]
 }
 
 export type TerbaikKegiatanData = {

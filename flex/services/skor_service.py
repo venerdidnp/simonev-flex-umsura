@@ -1,4 +1,4 @@
-from collections import Counter
+from collections import Counter, defaultdict
 from decimal import Decimal
 
 from django.conf import settings
@@ -615,10 +615,115 @@ def _jenis_tes_label(jenis_tes):
     }
 
 
+# kode_tes khusus untuk peringkat gabungan seluruh kegiatan (S1-Public Test).
+KODE_SEMUA = 'SEMUA'
+METODE_SEMUA = (
+    'Rata-rata persentase skala tiap tes (nilai dibanding rentang skalanya), '
+    'hanya mahasiswa yang nilainya lengkap S1 sampai Public Test. '
+    'Metode sementara, belum dikonfirmasi.'
+)
+
+
+def _persen_skala(nilai, jenis_tes):
+    rentang = jenis_tes.nilai_maks - jenis_tes.nilai_min
+    if rentang <= 0:
+        return Decimal('0')
+    return (nilai - jenis_tes.nilai_min) * 100 / rentang
+
+
+def peringkat_seluruh_kegiatan(students_queryset, jenis_list):
+    """Peringkat gabungan semua kegiatan untuk mahasiswa bernilai lengkap.
+
+    Skala tes berbeda (0-100 dan 10-990), jadi tiap nilai diubah ke persen
+    dari rentang skalanya lalu dirata-rata. Seri: nilai tes terakhir
+    (Public Test) lebih tinggi lebih dulu, lalu NIM.
+    Kembalikan list dict: mahasiswa, nilai {kode_tes: Decimal}, persen.
+    """
+    jenis_by_kode = {jenis.kode_tes: jenis for jenis in jenis_list}
+    if not jenis_by_kode:
+        return []
+    nilai_by_nim = defaultdict(dict)
+    for nim, kode_tes, nilai in Skor.objects.filter(
+        nim_id__in=students_queryset.values('nim'),
+        kode_tes_id__in=jenis_by_kode,
+        dipakai=True,
+    ).values_list('nim_id', 'kode_tes_id', 'nilai'):
+        nilai_by_nim[nim][kode_tes] = nilai
+
+    lengkap = {
+        nim: nilai
+        for nim, nilai in nilai_by_nim.items()
+        if len(nilai) == len(jenis_by_kode)
+    }
+    mahasiswa_map = {
+        mahasiswa.nim: mahasiswa
+        for mahasiswa in Mahasiswa.objects.filter(
+            nim__in=lengkap,
+        ).select_related('kode_prodi__kode_fakultas')
+    }
+    kode_terakhir = jenis_list[-1].kode_tes
+    hasil = []
+    for nim, nilai in lengkap.items():
+        persen = sum(
+            _persen_skala(nilai[kode], jenis_by_kode[kode])
+            for kode in jenis_by_kode
+        ) / len(jenis_by_kode)
+        hasil.append(
+            {
+                'mahasiswa': mahasiswa_map[nim],
+                'nilai': nilai,
+                'persen': persen,
+            },
+        )
+    hasil.sort(
+        key=lambda item: (
+            -item['persen'],
+            -item['nilai'][kode_terakhir],
+            item['mahasiswa'].nim,
+        ),
+    )
+    return hasil
+
+
+def _terbaik_seluruh(students_queryset, jenis_list, jumlah):
+    """(dipilih, total, hasil) untuk opsi Semua kegiatan."""
+    peringkat = peringkat_seluruh_kegiatan(students_queryset, jenis_list)
+    hasil = [
+        {
+            'peringkat': nomor,
+            **_serialize_mahasiswa(item['mahasiswa']),
+            'nilai': format_decimal(item['persen']),
+            'percobaan': 1,
+            'rincian': [
+                {
+                    'label': semester_label(jenis.semester),
+                    'nama': jenis.nama,
+                    'nilai': format_decimal(item['nilai'][jenis.kode_tes]),
+                }
+                for jenis in jenis_list
+            ],
+        }
+        for nomor, item in enumerate(peringkat[:jumlah], start=1)
+    ]
+    awal = semester_label(jenis_list[0].semester) if jenis_list else ''
+    akhir = semester_label(jenis_list[-1].semester) if jenis_list else ''
+    dipilih = {
+        'kode_tes': KODE_SEMUA,
+        'semester': 0,
+        'label': 'Semua',
+        'nama': f'Semua kegiatan ({awal}–{akhir})',
+        'nilai_min': '0.00',
+        'nilai_maks': '100.00',
+        'n': len(peringkat),
+        'metode': METODE_SEMUA,
+    }
+    return dipilih, len(peringkat), hasil
+
+
 def get_terbaik_kegiatan(filters):
     """Peringkat mahasiswa untuk satu kegiatan (tes satu semester).
 
-    Tidak menunggu S5 dan tidak mensyaratkan status RECOMMENDED: cukup
+    Tidak menunggu Public Test dan tidak mensyaratkan RECOMMENDED: cukup
     nilai tes itu (nilai yang dipakai, yaitu tertinggi bila tes diulang).
     Jumlah yang ditampilkan mengikuti tingkat: 20 universitas, 10
     fakultas, 5 prodi. Tanpa kode_tes, dipilih tes semester terakhir yang
@@ -648,6 +753,34 @@ def get_terbaik_kegiatan(filters):
         .values_list('kode_tes', 'n'),
     )
 
+    filter_kode = str(filters.get('kode_tes') or '').strip().upper()
+    jumlah = JUMLAH_KANDIDAT[tingkat]
+    if filter_kode == KODE_SEMUA:
+        dipilih_semua, total, hasil = _terbaik_seluruh(
+            students_queryset,
+            jenis_list,
+            jumlah,
+        )
+        return {
+            'filter': {
+                'tingkat': tingkat,
+                'kode': kode,
+                'angkatan': angkatan,
+                'jalur': jalur,
+            },
+            'jenis_tes': [
+                {
+                    **_jenis_tes_label(jenis),
+                    'n': jumlah_per_tes.get(jenis.kode_tes, 0),
+                }
+                for jenis in jenis_list
+            ],
+            'dipilih': dipilih_semua,
+            'jumlah_maks': jumlah,
+            'total': total,
+            'hasil': hasil,
+        }
+
     dipilih = _parse_jenis_tes(filters.get('kode_tes'))
     if dipilih is not None and dipilih.jalur != jalur:
         raise APIError('Jenis tes tidak sesuai dengan jalur.', 400)
@@ -660,7 +793,6 @@ def get_terbaik_kegiatan(filters):
         elif jenis_list:
             dipilih = jenis_list[0]
 
-    jumlah = JUMLAH_KANDIDAT[tingkat]
     hasil = []
     total = 0
     if dipilih is not None:

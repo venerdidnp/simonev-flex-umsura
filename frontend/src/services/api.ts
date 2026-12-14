@@ -851,11 +851,24 @@ export type RuleCategory = {
   maks: number
 }
 
+/** Level capaian Public Test, dari terendah ke tertinggi (sama TOEIC/TOAFL). */
+export const LEVEL_KATEGORI = [
+  'Elementary',
+  'Intermediate',
+  'Upper Intermediate',
+  'Advanced',
+  'Expert',
+] as const
+
+export type LevelKategori = (typeof LEVEL_KATEGORI)[number]
+
 export type RuleParameter = {
   kode_tes_kelulusan?: string
   nilai_min_kelulusan?: number
   semester_wajib?: number[]
   kategori?: Record<string, RuleCategory>
+  /** True jika rentang level masih sementara (mis. TOAFL). */
+  kategori_sementara?: boolean
   nama?: string
   /** Aturan dosen & tendik. */
   batas_lulus?: number

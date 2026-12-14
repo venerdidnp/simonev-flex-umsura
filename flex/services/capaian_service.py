@@ -7,7 +7,7 @@ di Python.
 - Kelulusan: nilai Public Test (sekali tes, disimpan sebagai semester 5)
   dibandingkan batas lulus pada aturan aktif.
 - Persen lulus dihitung dari mahasiswa yang sudah punya nilai Public Test.
-- Kategori (Cukup/Bagus/Sangat Bagus) mengikuti batas kategori aturan aktif,
+- Kategori (Elementary sampai Expert) mengikuti rentang level aturan aktif,
   dari nilai Public Test.
 - Peningkatan: rata-rata selisih per mahasiswa antara Public Test dan tes
   paling awal yang skalanya sama. Non-FAI: Mapping S1 berskala TOEIC
@@ -34,6 +34,7 @@ from flex.services.periode_service import (
     status_s5,
 )
 from flex.services.rekomendasi_service import (
+    LEVEL_KATEGORI,
     _category_for,
     _final_threshold,
     active_rule_parameter,
@@ -42,7 +43,7 @@ from flex.services.rekomendasi_service import (
 from flex.services.utils import format_decimal, semester_label
 
 
-KATEGORI_LABELS = ('Cukup', 'Bagus', 'Sangat Bagus')
+KATEGORI_LABELS = LEVEL_KATEGORI
 
 # Jumlah kandidat terbaik yang ditampilkan per tingkat.
 JUMLAH_KANDIDAT = {'universitas': 20, 'fakultas': 10, 'prodi': 5}

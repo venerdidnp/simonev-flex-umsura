@@ -24,6 +24,7 @@ from flex.services.dosen_service import referensi_dosen
 from flex.services.errors import APIError
 from flex.services.percobaan_service import aturan_kelulusan
 from flex.services.rekomendasi_service import (
+    LEVEL_KATEGORI,
     TUJUAN_JALUR,
     active_rule_parameter,
     evaluate_student,
@@ -497,7 +498,7 @@ def _category_distribution(students_queryset):
         seen_nims.add(hasil['nim_id'])
         counts[hasil['kategori'] or 'Belum Lengkap'] += 1
 
-    labels = ['Sangat Bagus', 'Bagus', 'Cukup', 'Belum Lengkap']
+    labels = [*reversed(LEVEL_KATEGORI), 'Belum Lengkap']
     return [
         {
             'kategori': label,

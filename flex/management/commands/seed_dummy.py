@@ -26,6 +26,11 @@ from flex.models import (
     UnitKerja,
 )
 from flex.services.dosen_service import KOMPONEN, hitung_skor_final
+from flex.services.rekomendasi_service import (
+    KATEGORI_TOAFL_SEMENTARA,
+    KATEGORI_TOEIC,
+    _category_for,
+)
 
 FACULTIES = [
     ('FK', 'Fakultas Kedokteran'),
@@ -152,11 +157,8 @@ RULE_PARAMETER_FAI = {
     'kode_tes_kelulusan': 'TOAFL_PUBLIC',
     'nilai_min_kelulusan': 400,
     'semester_wajib': [1, 2, 3, 4, 5],
-    'kategori': {
-        'Sangat Bagus': {'min': 500, 'maks': 677},
-        'Bagus': {'min': 400, 'maks': 499},
-        'Cukup': {'min': 0, 'maks': 399},
-    },
+    'kategori': KATEGORI_TOAFL_SEMENTARA,
+    'kategori_sementara': True,
 }
 
 # Mahasiswa dummy FAI: (angkatan, S1, S2, S3, S4, S5).
@@ -202,11 +204,7 @@ RULE_PARAMETER = {
     'kode_tes_kelulusan': 'TOEIC_INTERNASIONAL',
     'nilai_min_kelulusan': 440,
     'semester_wajib': [1, 2, 3, 4, 5],
-    'kategori': {
-        'Sangat Bagus': {'min': 500, 'maks': 990},
-        'Bagus': {'min': 440, 'maks': 499},
-        'Cukup': {'min': 0, 'maks': 439},
-    },
+    'kategori': KATEGORI_TOEIC,
 }
 
 # S1 Mapping dan S4/S5 berskala TOEIC (10-990); S2/S3 berskala 0-100.
@@ -690,12 +688,7 @@ class Command(BaseCommand):
         nilai_akhir = nilai_per_semester[5]
         nilai_min = Decimal(str(parameter['nilai_min_kelulusan']))
 
-        if nilai_akhir >= Decimal(str(parameter['kategori']['Sangat Bagus']['min'])):
-            kategori = 'Sangat Bagus'
-        elif nilai_akhir >= nilai_min:
-            kategori = 'Bagus'
-        else:
-            kategori = 'Cukup'
+        kategori = _category_for(nilai_akhir, parameter)
 
         if nilai_akhir >= nilai_min:
             status = HasilRekomendasi.Status.RECOMMENDED

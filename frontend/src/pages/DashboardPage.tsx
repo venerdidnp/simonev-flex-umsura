@@ -45,10 +45,13 @@ const initialScope: Scope = {
   nama: 'Tingkat Universitas',
 }
 
+/** Singkatan level capaian untuk ringkasan per kelompok. */
 const CATEGORY_SHORT: Record<string, string> = {
-  Cukup: 'Cukup',
-  Bagus: 'Bagus',
-  'Sangat Bagus': 'SB',
+  Elementary: 'Elem',
+  Intermediate: 'Int',
+  'Upper Intermediate': 'Upper',
+  Advanced: 'Adv',
+  Expert: 'Exp',
 }
 
 function semesterOf(
@@ -166,7 +169,9 @@ function StatusS5Strip({ data }: { data: StatusS5Ringkasan }) {
 
 function categorySummary(capaian: CapaianStats): string {
   if (capaian.n_tes === 0) return 'Belum ada nilai Public Test'
+  // Lima level terlalu panjang untuk kartu; tampilkan yang ada isinya saja.
   return capaian.kategori
+    .filter((item) => item.jumlah > 0)
     .map((item) => `${item.jumlah} ${CATEGORY_SHORT[item.kategori] ?? item.kategori}`)
     .join(' • ')
 }

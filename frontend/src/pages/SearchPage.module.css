@@ -68,36 +68,42 @@
   box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.15);
 }
 
-.quick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
+/* Daftar saran nama/NIM di bawah kolom cari */
+.sug {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  max-height: 320px;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(27, 46, 30, 0.12);
 }
 
-.qc {
-  font: inherit;
-  font-size: 11px;
-  line-height: 14px;
-  font-weight: 600;
-  letter-spacing: 0.1px;
-  border-radius: 9999px;
-  padding: 7px 13px;
-  background: var(--soft);
-  border: 1px solid var(--line);
-  color: var(--muted);
+.opt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: 12px;
   cursor: pointer;
 }
 
-.qc:hover {
+.opt.on {
   background: var(--mint);
 }
 
-.qc.on {
-  background: var(--green);
-  border-color: var(--green);
-  color: #fff;
-  padding: 6px 12px;
+.optName {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .prow {

@@ -133,7 +133,8 @@ FAKULTAS_FAI = ('FSIP',)
 PRODI_DUMMY_FAI = ('PAI', 'S1 Pendidikan Agama Islam', 'FSIP')
 
 JENIS_TES = [
-    ('MAPPING', 1, 'Mapping', '0', '100', Jalur.NON_FAI),
+    # Mapping = pre-test TOEIC, skalanya sama dengan S4/S5.
+    ('MAPPING', 1, 'Mapping', '10', '990', Jalur.NON_FAI),
     ('MKU', 2, 'MKU', '0', '100', Jalur.NON_FAI),
     ('CONVERSATION', 3, 'Conversation', '0', '100', Jalur.NON_FAI),
     ('TOEIC_PEMBELAJARAN', 4, 'TOEIC Pembelajaran', '10', '990', Jalur.NON_FAI),
@@ -208,22 +209,23 @@ RULE_PARAMETER = {
     },
 }
 
+# S1 Mapping dan S4/S5 berskala TOEIC (10-990); S2/S3 berskala 0-100.
 GROUP_A_SCORES = {
-    1: (84, 86, 91, 720, 815),
-    2: (80, 84, 89, 695, 465),
-    3: (62, 78, 80, 610, 390),
-    4: (72, 85, 88, 650, 510),
-    5: (81, 79, 84, 600, 455),
-    6: (65, 74, 77, 560, 428),
-    7: (88, 90, 92, 710, 540),
-    8: (74, 82, 86, 640, 470),
-    9: (69, 76, 79, 580, 415),
-    10: (90, 88, 93, 730, 525),
-    11: (77, 81, 83, 620, 448),
-    12: (60, 70, 72, 500, 399),
-    13: (85, 87, 90, 690, 505),
-    14: (79, 80, 85, 630, 460),
-    15: (70, 75, 78, 550, 435),
+    1: (450, 86, 91, 720, 815),
+    2: (430, 84, 89, 695, 465),
+    3: (340, 78, 80, 610, 390),
+    4: (390, 85, 88, 650, 510),
+    5: (435, 79, 84, 600, 455),
+    6: (355, 74, 77, 560, 428),
+    7: (470, 90, 92, 710, 540),
+    8: (400, 82, 86, 640, 470),
+    9: (375, 76, 79, 580, 415),
+    10: (480, 88, 93, 730, 525),
+    11: (415, 81, 83, 620, 448),
+    12: (330, 70, 72, 500, 399),
+    13: (455, 87, 90, 690, 505),
+    14: (425, 80, 85, 630, 460),
+    15: (380, 75, 78, 550, 435),
 }
 
 GROUP_A_LETTERS = 'ABCDEFGHIJKLMNO'
@@ -423,7 +425,7 @@ class Command(BaseCommand):
                 nama = f'Mahasiswa Aktif {nomor:03d}'
                 index = nomor - 16
                 nilai_per_semester = {
-                    1: Decimal(str(55 + (index * 7) % 36)),
+                    1: Decimal(str(300 + (index * 37) % 200)),
                     2: Decimal(str(65 + (index * 5) % 26)),
                     3: Decimal(str(60 + (index * 11) % 31)),
                 }
@@ -432,7 +434,7 @@ class Command(BaseCommand):
                 nama = f'Mahasiswa Baru {nomor:03d}'
                 index = nomor - 76
                 nilai_per_semester = {
-                    1: Decimal(str(50 + (index * 13) % 41)),
+                    1: Decimal(str(280 + (index * 53) % 221)),
                 }
 
             mahasiswa = Mahasiswa.objects.create(

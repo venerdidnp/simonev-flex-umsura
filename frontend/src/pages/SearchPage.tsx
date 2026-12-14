@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent, KeyboardEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import cariMahasiswaIcon from '../assets/icons/cari-mahasiswa.svg'
@@ -23,8 +23,8 @@ import { formatTanggal } from '../services/periodeS5'
 import styles from './SearchPage.module.css'
 
 const statusLabels: Record<string, string> = {
-  RECOMMENDED: 'Recommended',
-  NOT_RECOMMENDED: 'Not Recommended',
+  RECOMMENDED: 'Direkomendasikan',
+  NOT_RECOMMENDED: 'Tidak Direkomendasikan',
   DATA_BELUM_LENGKAP: 'Data Belum Lengkap',
 }
 
@@ -75,30 +75,41 @@ function scaleOf(jenis: JenisTes | undefined): string {
     : ''
 }
 
-const NIM_CONTOH = '00000000001'
+// Saran muncul mulai dari 2 huruf, dengan jeda singkat supaya server tidak
+// dihujani permintaan di setiap ketikan.
+const MIN_HURUF_SARAN = 2
+const JEDA_SARAN_MS = 250
 
 function SearchPage() {
   // ?nim=... dari daftar peringkat di dashboard: langsung buka profilnya.
   const [searchParams, setSearchParams] = useSearchParams()
   const [nimAwal] = useState(() => (searchParams.get('nim') ?? '').trim())
   const [references, setReferences] = useState<ReferenceData | null>(null)
-  const [query, setQuery] = useState(nimAwal || NIM_CONTOH)
-  const [results, setResults] = useState<StudentInfo[]>([])
+  const [referencesGagal, setReferencesGagal] = useState(false)
+  const [query, setQuery] = useState(nimAwal)
+  const [suggestions, setSuggestions] = useState<StudentInfo[]>([])
+  const [suggestOpen, setSuggestOpen] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(-1)
   const [profile, setProfile] = useState<ProfileData | null>(null)
   const [trend, setTrend] = useState<TrendData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const [isLoading, setIsLoading] = useState(Boolean(nimAwal))
   const [isExporting, setIsExporting] = useState(false)
   const { openPreview, previewModal } = usePdfPreview()
   const [error, setError] = useState('')
+  // Hanya jawaban permintaan terbaru yang dipakai; jawaban lama diabaikan
+  // supaya profil yang tampil selalu sesuai dengan yang terakhir dipilih.
+  const profileRequest = useRef(0)
+  const suggestRequest = useRef(0)
 
   useEffect(() => {
     api
       .getReferences()
       .then(setReferences)
-      .catch(() => setReferences(null))
+      .catch(() => setReferencesGagal(true))
   }, [])
 
   const loadStudent = async (nim: string) => {
+    const requestId = ++profileRequest.current
     setIsLoading(true)
     setError('')
 
@@ -107,59 +118,47 @@ function SearchPage() {
         api.getStudent(nim),
         api.getTrend(nim),
       ])
+      if (requestId !== profileRequest.current) return
       setProfile(profileResponse)
       setTrend(trendResponse)
     } catch (loadError: unknown) {
+      if (requestId !== profileRequest.current) return
       setProfile(null)
       setTrend(null)
       setError(getErrorMessage(loadError))
     } finally {
-      setIsLoading(false)
+      if (requestId === profileRequest.current) setIsLoading(false)
     }
   }
 
   useEffect(() => {
-    let active = true
-
-    if (nimAwal) {
-      api
-        .searchStudents(nimAwal)
-        // Daftar contoh cepat hanya pelengkap; profil tetap dimuat.
-        .catch((): StudentInfo[] => [])
-        .then((found) => {
-          if (!active) return
-          setResults(found)
-          return loadStudent(nimAwal)
-        })
-      return () => {
-        active = false
-      }
-    }
-
-    api
-      .searchStudents(NIM_CONTOH)
-      .then((found) => {
-        if (!active) return
-        setResults(found)
-        if (found[0]) {
-          return loadStudent(found[0].nim)
-        }
-        setError('Data mahasiswa contoh tidak ditemukan.')
-        setIsLoading(false)
-      })
-      .catch((loadError: unknown) => {
-        if (active) {
-          setError(getErrorMessage(loadError))
-          setIsLoading(false)
-        }
-      })
-
-    return () => {
-      active = false
-    }
-    // Muat data contoh hanya sekali saat halaman dibuka.
+    // Dibuka dari dashboard dengan ?nim: muat profilnya sekali saja.
+    if (!nimAwal) return
+    const timer = window.setTimeout(() => void loadStudent(nimAwal), 0)
+    return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Saran nama/NIM selagi mengetik.
+  useEffect(() => {
+    const keyword = query.trim()
+    if (!suggestOpen || keyword.length < MIN_HURUF_SARAN) return
+
+    const requestId = ++suggestRequest.current
+    const timer = window.setTimeout(() => {
+      api
+        .searchStudents(keyword)
+        .then((found) => {
+          if (requestId !== suggestRequest.current) return
+          setSuggestions(found)
+          setActiveIndex(-1)
+        })
+        .catch(() => {
+          if (requestId === suggestRequest.current) setSuggestions([])
+        })
+    }, JEDA_SARAN_MS)
+    return () => window.clearTimeout(timer)
+  }, [query, suggestOpen])
 
   // Setelah admin mencari mahasiswa lain, ?nim lama dibuang supaya
   // reload tidak kembali ke profil sebelumnya.
@@ -167,6 +166,15 @@ function SearchPage() {
     if (searchParams.has('nim')) {
       setSearchParams({}, { replace: true })
     }
+  }
+
+  const pilihMahasiswa = (student: StudentInfo) => {
+    suggestRequest.current += 1
+    setQuery(student.nama)
+    setSuggestOpen(false)
+    setActiveIndex(-1)
+    lepasNimDariUrl()
+    void loadStudent(student.nim)
   }
 
   const handleSearch = async (event: FormEvent<HTMLFormElement>) => {
@@ -178,32 +186,62 @@ function SearchPage() {
       return
     }
 
+    // Enter saat ada saran yang disorot: buka mahasiswa itu.
+    const disorot = suggestOpen ? suggestions[activeIndex] : undefined
+    if (disorot) {
+      pilihMahasiswa(disorot)
+      return
+    }
+
+    const requestId = ++suggestRequest.current
     setIsLoading(true)
     setError('')
-    lepasNimDariUrl()
 
     try {
       const found = await api.searchStudents(keyword)
-      setResults(found)
+      if (requestId !== suggestRequest.current) return
 
-      if (found[0]) {
-        await loadStudent(found[0].nim)
-      } else {
+      // NIM yang persis sama, atau hasil tunggal, langsung dibuka. Kalau
+      // hasilnya banyak, admin memilih sendiri dari daftar.
+      const pilihan =
+        found.find((item) => item.nim === keyword) ??
+        (found.length === 1 ? found[0] : undefined)
+
+      if (pilihan) {
+        pilihMahasiswa(pilihan)
+      } else if (found.length === 0) {
+        profileRequest.current += 1
         setProfile(null)
         setTrend(null)
         setIsLoading(false)
         setError('Mahasiswa tidak ditemukan.')
+      } else {
+        setSuggestions(found)
+        setActiveIndex(-1)
+        setSuggestOpen(true)
+        setIsLoading(false)
       }
     } catch (loadError: unknown) {
+      if (requestId !== suggestRequest.current) return
       setIsLoading(false)
       setError(getErrorMessage(loadError))
     }
   }
 
-  const handleQuickSelect = (nim: string) => {
-    setQuery(nim)
-    lepasNimDariUrl()
-    void loadStudent(nim)
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') {
+      setSuggestOpen(false)
+      setActiveIndex(-1)
+    } else if (event.key === 'ArrowDown' && suggestions.length > 0) {
+      event.preventDefault()
+      setSuggestOpen(true)
+      setActiveIndex((index) => (index + 1) % suggestions.length)
+    } else if (event.key === 'ArrowUp' && suggestions.length > 0) {
+      event.preventDefault()
+      setActiveIndex((index) =>
+        index <= 0 ? suggestions.length - 1 : index - 1,
+      )
+    }
   }
 
   const handleExport = async () => {
@@ -238,6 +276,11 @@ function SearchPage() {
     }
   })
   const classAverage = profile?.rata_rata_kelas_s2_s3.rata_rata ?? null
+  const keywordSaran = query.trim()
+  const daftarTampil =
+    suggestOpen &&
+    keywordSaran.length >= MIN_HURUF_SARAN &&
+    suggestions.length > 0
 
   return (
     <AppLayout
@@ -253,28 +296,56 @@ function SearchPage() {
             value={query}
             placeholder="Cari berdasarkan NIM atau nama mahasiswa"
             aria-label="Cari mahasiswa"
-            onChange={(event) => setQuery(event.target.value)}
+            autoComplete="off"
+            role="combobox"
+            aria-expanded={daftarTampil}
+            aria-controls="saran-mahasiswa"
+            aria-autocomplete="list"
+            aria-activedescendant={
+              daftarTampil && activeIndex >= 0
+                ? `saran-${suggestions[activeIndex]?.nim}`
+                : undefined
+            }
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setSuggestOpen(true)
+              setActiveIndex(-1)
+            }}
+            onFocus={() => setSuggestOpen(true)}
+            onBlur={() => setSuggestOpen(false)}
+            onKeyDown={handleKeyDown}
           />
-        </form>
-        <div className={styles.quick}>
-          <span className={styles.cap}>Contoh cepat:</span>
-          {results.length === 0 ? (
-            <span className={styles.cap}>Belum ada hasil.</span>
-          ) : (
-            results.slice(0, 3).map((result) => (
-              <button
-                key={result.nim}
-                type="button"
-                className={`${styles.qc} ${
-                  profile?.mahasiswa.nim === result.nim ? styles.on : ''
-                }`}
-                onClick={() => handleQuickSelect(result.nim)}
-              >
-                {result.nim} • {result.nama}
-              </button>
-            ))
+          {daftarTampil && (
+            <ul
+              id="saran-mahasiswa"
+              className={styles.sug}
+              role="listbox"
+              aria-label="Saran mahasiswa"
+              // Cegah input kehilangan fokus sebelum pilihan terklik.
+              onMouseDown={(event) => event.preventDefault()}
+            >
+              {suggestions.map((result, index) => (
+                <li
+                  key={result.nim}
+                  id={`saran-${result.nim}`}
+                  role="option"
+                  aria-selected={index === activeIndex}
+                  className={`${styles.opt} ${
+                    index === activeIndex ? styles.on : ''
+                  }`}
+                  onClick={() => pilihMahasiswa(result)}
+                  onMouseEnter={() => setActiveIndex(index)}
+                >
+                  <span className={styles.optName}>{result.nama}</span>
+                  <span className={styles.cap}>
+                    {result.nim} • {result.prodi.nama} • Angkatan{' '}
+                    {result.angkatan}
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
+        </form>
       </section>
 
       {error && (
@@ -288,7 +359,9 @@ function SearchPage() {
       {!profile || !student ? (
         <section className={styles.card}>
           <p className={styles.state}>
-            {isLoading ? 'Memuat data mahasiswa...' : 'Pilih mahasiswa untuk melihat detail.'}
+            {isLoading
+              ? 'Memuat data mahasiswa...'
+              : 'Ketik NIM atau nama mahasiswa, lalu pilih dari saran untuk melihat profilnya.'}
           </p>
         </section>
       ) : (
@@ -492,7 +565,11 @@ function SearchPage() {
               {references ? (
                 <ScoreTrendChart points={trendPoints} />
               ) : (
-                <p className={styles.sub2}>Memuat skala nilai...</p>
+                <p className={styles.sub2}>
+                  {referencesGagal
+                    ? 'Skala nilai gagal dimuat, grafik tidak bisa ditampilkan. Muat ulang halaman.'
+                    : 'Memuat skala nilai...'}
+                </p>
               )}
             </section>
           </div>

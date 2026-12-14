@@ -221,7 +221,8 @@ def get_profile(nim):
     )
 
     # Peningkatan dari tes paling awal yang skalanya sama dengan tes
-    # kelulusan (selama Mapping 0-100: S4 -> S5).
+    # kelulusan. Non-FAI: Mapping S1 berskala TOEIC, jadi S1 -> S5; FAI
+    # (Mapping Arab 0-100): S4 -> S5.
     jenis_akhir = next(
         (jenis for jenis in jenis_tes_list if jenis.kode_tes == kode_tes_kelulusan),
         None,

@@ -10,8 +10,8 @@ di Python.
 - Kategori (Cukup/Bagus/Sangat Bagus) mengikuti batas kategori aturan aktif,
   dari nilai S5.
 - Peningkatan: rata-rata selisih per mahasiswa antara S5 dan tes paling awal
-  yang skalanya sama dengan S5 (selama Mapping masih 0-100, berarti S4 -> S5;
-  bila skala Mapping disamakan dengan TOEIC, otomatis menjadi S1 -> S5).
+  yang skalanya sama dengan S5. Non-FAI: Mapping S1 berskala TOEIC 10-990,
+  jadi S1 -> S5. FAI: Mapping Arab masih 0-100, jadi S4 -> S5.
 - Kandidat terbaik: mahasiswa berstatus RECOMMENDED, diurutkan dari nilai S5
   tertinggi (sementara, sampai metode peringkat disepakati).
 """

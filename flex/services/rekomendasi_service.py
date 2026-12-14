@@ -1,6 +1,7 @@
 from collections import defaultdict
 from decimal import Decimal
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
@@ -81,6 +82,7 @@ DEFAULT_PARAMETER = {
     'kode_tes_kelulusan': 'TOEIC_INTERNASIONAL',
     'nilai_min_kelulusan': 440,
     'nilai_min_kegiatan': MIN_KEGIATAN_NON_FAI,
+    'target_persen': getattr(settings, 'FLEX_TARGET_KELULUSAN_PERSEN', 90),
     'semester_wajib': [1, 2, 3, 4, 5],
     'kategori': KATEGORI_TOEIC,
 }
@@ -91,6 +93,7 @@ DEFAULT_PARAMETER_FAI = {
     'kode_tes_kelulusan': 'TOAFL_PUBLIC',
     'nilai_min_kelulusan': 400,
     'nilai_min_kegiatan': MIN_KEGIATAN_FAI,
+    'target_persen': getattr(settings, 'FLEX_TARGET_KELULUSAN_PERSEN', 90),
     'semester_wajib': [1, 2, 3, 4, 5],
     'kategori': KATEGORI_TOAFL,
 }
@@ -223,6 +226,16 @@ def save_rule(tujuan, parameter, admin):
             )
         # Rentang level sudah resmi untuk kedua jalur.
         parameter.pop('kategori_sementara', None)
+        if 'target_persen' in parameter:
+            try:
+                target = Decimal(str(parameter['target_persen']))
+            except Exception as error:
+                raise APIError('Target persen tidak valid.', 400) from error
+            if not 0 < target <= 100:
+                raise APIError('Target persen harus antara 1 dan 100.', 400)
+            parameter['target_persen'] = (
+                int(target) if target == target.to_integral() else float(target)
+            )
         if 'nilai_min_kegiatan' in parameter:
             parameter['nilai_min_kegiatan'] = validasi_min_kegiatan(
                 parameter['nilai_min_kegiatan'],
@@ -392,6 +405,19 @@ def validasi_kategori(kategori, nilai_maks, levels):
 
 
 SEMUA_KEGIATAN = (1, 2, 3, 4, 5)
+
+
+def target_persen_aturan(parameter):
+    """Target % mahasiswa lulus Public Test; aturan lama pakai settings."""
+    nilai = (parameter or {}).get('target_persen')
+    if nilai in (None, ''):
+        nilai = getattr(settings, 'FLEX_TARGET_KELULUSAN_PERSEN', 90)
+    return Decimal(str(nilai))
+
+
+def kegiatan_wajib(parameter):
+    """Semester wajib aturan ditambah Public Test (selalu dinilai)."""
+    return set(_semester_values(parameter or DEFAULT_PARAMETER)) | {5}
 
 
 def minimal_tes(kode_tes, parameter):
@@ -636,17 +662,25 @@ def calculate_recommendations(admin, filters):
 
 
 def kandidat_untuk_ekspor(filters):
-    """Kandidat seperti di halaman Kandidat (tanpa menyimpan hasil)."""
-    jalur = parse_jalur(filters.get('jalur'))
-    rule, parameter = active_rule_parameter(jalur)
-    return _hitung_kandidat(
-        jalur,
-        tujuan_for_jalur(jalur),
-        rule,
-        parameter,
-        filters,
-        parse_kegiatan(filters.get('kegiatan')),
-    )['data']
+    """Kandidat seperti di halaman Kandidat (dihitung langsung, tanpa
+    menyimpan hasil). Tanpa filter jalur: satu data per jalur."""
+    jalur_filter = parse_jalur(filters.get('jalur'), default=None)
+    daftar_jalur = [jalur_filter] if jalur_filter else list(Jalur.values)
+    kegiatan = parse_kegiatan(filters.get('kegiatan'))
+    hasil = []
+    for jalur in daftar_jalur:
+        rule, parameter = active_rule_parameter(jalur)
+        hasil.append(
+            _hitung_kandidat(
+                jalur,
+                tujuan_for_jalur(jalur),
+                rule,
+                parameter,
+                filters,
+                kegiatan,
+            )['data'],
+        )
+    return hasil
 
 
 def _hitung_kandidat(
@@ -676,11 +710,9 @@ def _hitung_kandidat(
         for skor in skor_rows:
             score_map_by_nim[skor.nim_id][skor.kode_tes.semester] = skor
 
-    lengkap = kegiatan is None or set(kegiatan) >= (
-        set(_semester_values(parameter)) | {5}
-    )
-    if lengkap:
-        kegiatan = None
+    # Lengkap = semua kegiatan wajib aturan (+ Public Test) ikut dinilai;
+    # kegiatan tambahan yang dicentang tetap ikut dinilai.
+    lengkap = kegiatan is None or set(kegiatan) >= kegiatan_wajib(parameter)
 
     hasil_rows = []
     hasil_data = []
@@ -764,7 +796,7 @@ def _hitung_kandidat(
         ),
     }
 
-    dinilai = kegiatan or sorted(set(_semester_values(parameter)) | {5})
+    dinilai = kegiatan or sorted(kegiatan_wajib(parameter))
     return {
         'lengkap': lengkap,
         'rows': hasil_rows,

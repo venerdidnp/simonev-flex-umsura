@@ -28,6 +28,24 @@ const statusLabels: Record<string, string> = {
   DATA_BELUM_LENGKAP: 'Data Belum Lengkap',
 }
 
+/** Alasan status rekomendasi dari pengecekan nilai minimal per kegiatan. */
+function alasanStatus(profile: ProfileData): string {
+  const kosong = profile.semester.filter((score) => score.nilai === null)
+  if (kosong.length > 0) {
+    return `belum ada nilai ${kosong.map((score) => score.label).join(', ')}`
+  }
+  const kurang = profile.semester.filter((score) => score.capai === false)
+  if (kurang.length > 0) {
+    return `di bawah minimal: ${kurang
+      .map(
+        (score) =>
+          `${score.label} ${formatScore(score.nilai)} < ${formatScore(score.minimal)}`,
+      )
+      .join(', ')}`
+  }
+  return 'semua kegiatan sudah capai nilai minimal'
+}
+
 function numberValue(value: string | null | undefined): number | null {
   if (value === null || value === undefined || value === '') {
     return null
@@ -476,6 +494,11 @@ function SearchPage() {
                   {profile.semester.length} Evaluasi
                 </span>
               </div>
+              <p className={styles.sub2}>
+                {statusLabels[profile.status_rekomendasi] ??
+                  profile.status_rekomendasi}
+                : {alasanStatus(profile)}
+              </p>
               <div className={styles.tableWrap}>
                 <table className={styles.table}>
                   <thead>
@@ -483,6 +506,7 @@ function SearchPage() {
                       <th>Semester</th>
                       <th>Komponen Evaluasi</th>
                       <th>Skor / Nilai</th>
+                      <th>Minimal</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -501,27 +525,33 @@ function SearchPage() {
                             jenisFor(references?.jenis_tes, score.kode_tes)
                               ?.nilai_maks,
                           )}
-                          {((score.percobaan?.length ?? 0) > 1 ||
-                            score.percobaan?.some(
-                              (item) => item.semester_tes != null,
-                            )) && (
-                            <span className={styles.attempts}>
-                              {score.percobaan
-                                ?.map((item) => {
-                                  const multi = (score.percobaan?.length ?? 0) > 1
-                                  const waktu =
-                                    item.semester_tes != null
-                                      ? `${multi ? ' • ' : ''}diambil semester ${item.semester_tes} (${formatTanggal(item.tanggal_tes)})`
-                                      : ''
-                                  return multi
-                                    ? `Tes ke-${item.percobaan}: ${formatScore(item.nilai)}${
-                                        item.dipakai ? ' (dipakai)' : ''
-                                      }${waktu}`
-                                    : waktu.replace(/^d/, 'D')
-                                })
-                                .join(' | ')}
-                            </span>
-                          )}
+                          {(() => {
+                            // Public Test sekali tes: tampilkan kapan diambil.
+                            const dipakai = score.percobaan?.find(
+                              (item) => item.dipakai && item.semester_tes != null,
+                            )
+                            return dipakai ? (
+                              <span className={styles.attempts}>
+                                Diambil semester {dipakai.semester_tes} (
+                                {formatTanggal(dipakai.tanggal_tes)})
+                              </span>
+                            ) : null
+                          })()}
+                        </td>
+                        <td
+                          className={
+                            score.capai === false
+                              ? styles.minBad
+                              : score.capai
+                                ? styles.minOk
+                                : styles.minNa
+                          }
+                        >
+                          {score.minimal == null
+                            ? 'Tanpa minimal'
+                            : `≥ ${formatScore(score.minimal)}`}
+                          {score.capai === true && ' ✓'}
+                          {score.capai === false && ' ✗'}
                         </td>
                       </tr>
                     ))}

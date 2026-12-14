@@ -500,3 +500,18 @@
   font-weight: 500;
   color: var(--muted);
 }
+
+/* Kolom nilai minimal di rincian skor profil. */
+.minOk {
+  color: var(--g, #1f7a4d);
+  font-weight: 600;
+}
+
+.minBad {
+  color: #b42318;
+  font-weight: 600;
+}
+
+.minNa {
+  color: var(--muted);
+}

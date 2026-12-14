@@ -127,7 +127,10 @@ TOOLS = [
             'name': 'statistik_agregat',
             'description': (
                 'Ambil ringkasan statistik jumlah mahasiswa, rata-rata skor, '
-                'dan sebaran kategori untuk universitas, fakultas, atau prodi.'
+                'sebaran level Public Test, jumlah lulus Public Test vs target, '
+                'jumlah direkomendasikan (semua kegiatan capai minimal), dan '
+                'capaian nilai minimal per kegiatan untuk universitas, '
+                'fakultas, atau prodi.'
             ),
             'parameters': {
                 'type': 'object',
@@ -457,7 +460,35 @@ def _tool_statistics(arguments):
             }
             for row in summary['per_semester']
         ],
+        # Level Public Test dihitung langsung dari skor (sama dengan Dashboard).
         'kategori': summary['kategori'],
+        'capaian': _ringkas_capaian(data),
+    }
+
+
+def _ringkas_capaian(data):
+    capaian = data.get('capaian') or {}
+    kelulusan = data.get('kelulusan') or {}
+    return {
+        'batas_lulus_public_test': kelulusan.get('batas_lulus'),
+        'target_persen': kelulusan.get('target_persen'),
+        'sudah_public_test': capaian.get('n_tes'),
+        'lulus_public_test': capaian.get('lulus'),
+        'persen_lulus': capaian.get('persen_lulus'),
+        'target_tercapai': capaian.get('tercapai'),
+        # Public Test >= batas DAN semua kegiatan wajib capai minimal.
+        'direkomendasikan': capaian.get('direkomendasikan'),
+        'persen_direkomendasikan': capaian.get('persen_direkomendasikan'),
+        'minimal_per_kegiatan': [
+            {
+                'label': item['label'],
+                'nama': item['nama'],
+                'minimal': item['minimal'],
+                'capai': item['capai'],
+                'sudah_tes': item['n'],
+            }
+            for item in capaian.get('kegiatan', [])
+        ],
     }
 
 

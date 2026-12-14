@@ -55,6 +55,18 @@ const TEST_SHORT: Record<Jalur, string> = {
 
 const SEMUA_KEGIATAN = [1, 2, 3, 4, 5]
 
+/** Kegiatan wajib menurut aturan (semester_wajib + Public Test) = default centang. */
+function kegiatanWajib(parameter: RuleParameter): number[] {
+  const wajib = parameter.semester_wajib ?? SEMUA_KEGIATAN
+  return Array.from(new Set([...wajib.map(Number), 5]))
+    .filter((semester) => SEMUA_KEGIATAN.includes(semester))
+    .sort((first, second) => first - second)
+}
+
+const samaKegiatan = (first: number[], second: number[]): boolean =>
+  first.length === second.length &&
+  first.every((semester, index) => semester === second[index])
+
 const NILAI_KEY = { 1: 's1', 2: 's2', 3: 's3', 4: 's4', 5: 's5' } as const
 
 function ruleDescription(candidate: CandidateResult): string {
@@ -84,7 +96,7 @@ function CandidatesPage() {
   const [standard, setStandard] = useState('440')
   const [prodi, setProdi] = useState('')
   const [angkatan, setAngkatan] = useState('')
-  // Kegiatan yang dinilai; semua = aturan lengkap (hasil resmi disimpan).
+  // Kegiatan yang dinilai; default = kegiatan wajib aturan (hasil resmi disimpan).
   const [kegiatan, setKegiatan] = useState<number[]>(SEMUA_KEGIATAN)
   const [activeThreshold, setActiveThreshold] = useState(440)
   const [result, setResult] = useState<CalculateResponse | null>(null)
@@ -114,6 +126,7 @@ function CandidatesPage() {
 
         setReferences(referenceResponse)
         setRuleParameter(parameter)
+        setKegiatan(kegiatanWajib(parameter))
         setStandard(String(threshold))
         setActiveThreshold(threshold)
         setAngkatan(latestYear ? String(latestYear) : '')
@@ -165,8 +178,12 @@ function CandidatesPage() {
   const prodiOptions = (references?.prodi ?? []).filter((item) =>
     fakultasJalur.has(item.kode_fakultas),
   )
-  const semuaDicentang = kegiatan.length === SEMUA_KEGIATAN.length
-  const kegiatanParam = semuaDicentang ? undefined : kegiatan
+  const wajib = kegiatanWajib(ruleParameter)
+  // Sama dengan aturan: tidak perlu dikirim (backend pakai aturan aktif).
+  const sesuaiAturan = samaKegiatan(kegiatan, wajib)
+  // Mencakup semua kegiatan wajib: hasil resmi (disimpan).
+  const mencakupWajib = wajib.every((semester) => kegiatan.includes(semester))
+  const kegiatanParam = sesuaiAturan ? undefined : kegiatan
   const minimalList = result?.minimal ?? []
   const minimalOf = (semester: number): string | null =>
     semester === 5
@@ -209,13 +226,13 @@ function CandidatesPage() {
         ruleResponse.aktif?.parameter ?? ruleResponse.default ?? {}
       const threshold = Number(parameter.nilai_min_kelulusan ?? 0)
       setRuleParameter(parameter)
+      setKegiatan(kegiatanWajib(parameter))
       setStandard(String(threshold))
       setActiveThreshold(threshold)
 
       const response = await api.calculate({
         jalur: value,
         angkatan: angkatan || undefined,
-        kegiatan: kegiatanParam,
       })
       setResult(response)
       setActiveThreshold(
@@ -268,7 +285,7 @@ function CandidatesPage() {
         jalur,
         prodi: prodi || undefined,
         angkatan: angkatan || undefined,
-        kegiatan: result?.aturan_lengkap === false ? result.kegiatan_dinilai : undefined,
+        kegiatan: result?.kegiatan_dinilai,
       })
     } catch (exportError: unknown) {
       setError(getErrorMessage(exportError))
@@ -435,20 +452,22 @@ function CandidatesPage() {
                   </label>
                 )
               })}
-              {!semuaDicentang && (
+              {!sesuaiAturan && (
                 <button
                   type="button"
                   className={styles.kegAksi}
-                  onClick={() => setKegiatan(SEMUA_KEGIATAN)}
+                  onClick={() => setKegiatan(wajib)}
                 >
-                  Centang semua
+                  Sesuai aturan
                 </button>
               )}
             </div>
             <p className={styles.kegNote}>
-              {semuaDicentang
-                ? 'Semua kegiatan dicentang: hasil dihitung dengan aturan lengkap dan disimpan sebagai rekomendasi resmi.'
-                : 'Sebagian kegiatan: hasil hanya untuk dilihat/diekspor, tidak menimpa rekomendasi resmi. Tekan Hitung setelah mengubah centang.'}
+              {sesuaiAturan
+                ? `Sesuai aturan aktif (kegiatan wajib: ${wajib.map(labelSemester).join(', ')}): hasil disimpan sebagai rekomendasi resmi.`
+                : mencakupWajib
+                  ? 'Mencakup semua kegiatan wajib + tambahan: hasil tetap disimpan sebagai rekomendasi resmi. Tekan Hitung setelah mengubah centang.'
+                  : 'Sebagian kegiatan: hasil hanya untuk dilihat/diekspor, tidak menimpa rekomendasi resmi. Tekan Hitung setelah mengubah centang.'}
             </p>
           </fieldset>
 

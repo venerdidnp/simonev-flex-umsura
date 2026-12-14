@@ -152,6 +152,7 @@ function RulesPage() {
   const [selectedSemesters, setSelectedSemesters] = useState<number[]>([])
   // Nilai minimal kegiatan S1-S4 per kode tes; '' = tanpa minimal.
   const [minKegiatan, setMinKegiatan] = useState<Record<string, string>>({})
+  const [targetPersen, setTargetPersen] = useState('90')
   const [baseParameter, setBaseParameter] = useState<RuleParameter>({})
   const [defaultParameter, setDefaultParameter] = useState<RuleParameter>({})
   const [versions, setVersions] = useState<Rule[]>([])
@@ -216,6 +217,8 @@ function RulesPage() {
     setSelectedSemesters(parameter.semester_wajib ?? [1, 2, 3, 4, 5])
     // Aturan lama tanpa nilai minimal kegiatan memakai default jalurnya.
     setMinKegiatan(teksMinimal(parameter.nilai_min_kegiatan ?? fallback.nilai_min_kegiatan))
+    // Aturan lama tanpa target memakai default (settings, 90%).
+    setTargetPersen(String(parameter.target_persen ?? fallback.target_persen ?? 90))
   }
 
   const loadRules = async (nextJalur: Jalur) => {
@@ -325,6 +328,12 @@ function RulesPage() {
       }
     }
 
+    const targetNumber = Number(targetPersen)
+    if (!targetPersen.trim() || !(targetNumber > 0 && targetNumber <= 100)) {
+      setError('Target lulus harus antara 1 dan 100%.')
+      return
+    }
+
     if (selectedCount === 0) {
       setError('Pilih minimal satu semester wajib.')
       return
@@ -354,6 +363,7 @@ function RulesPage() {
       nama: name.trim() || DEFAULT_NAME[jalur],
       nilai_min_kelulusan: thresholdNumber,
       nilai_min_kegiatan: nilaiMinKegiatan,
+      target_persen: targetNumber,
       semester_wajib: [...selectedSemesters].sort((a, b) => a - b),
       kategori: Object.fromEntries(
         rentangLevel.map((item) => [item.level, { min: item.min, maks: item.maks }]),
@@ -378,6 +388,13 @@ function RulesPage() {
         label: `Nilai minimal lulus ${testName}`,
         dari: lama ? String(lama.nilai_min_kelulusan ?? 0) : belumAda,
         ke: String(thresholdNumber),
+      },
+      {
+        label: 'Target lulus',
+        dari: lama
+          ? `${lama.target_persen ?? defaultParameter.target_persen ?? 90}%`
+          : belumAda,
+        ke: `${targetNumber}%`,
       },
       ...kegiatanBiasa.map((jenis) => {
         const tampil = (nilai: number | null | undefined) =>
@@ -585,6 +602,24 @@ function RulesPage() {
                 max={scaleMax}
                 value={threshold}
                 onChange={(event) => setThreshold(event.target.value)}
+              />
+            </div>
+          </div>
+          <div className={styles.two}>
+            <p className={styles.note}>
+              Target capaian: persentase mahasiswa yang nilai {testName}-nya
+              mencapai minimal lulus. Dipakai di Dashboard (Tercapai / Belum
+              capai) dan Chat.
+            </p>
+            <div className={styles.f}>
+              <label htmlFor="rule-target">Target Lulus (%)</label>
+              <input
+                id="rule-target"
+                type="number"
+                min={1}
+                max={100}
+                value={targetPersen}
+                onChange={(event) => setTargetPersen(event.target.value)}
               />
             </div>
           </div>

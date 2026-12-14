@@ -113,6 +113,12 @@ function DosenDashboard({
   const target = aturan?.target_persen ?? 50
   const targetYear = aturan?.target_tahun ?? 2029
   const summary = data?.ringkasan
+  // Skala TOEFL ITP dari backend (cadangan: 31-68 per komponen, 310-677 final).
+  const skalaKomponen = (kode: string): string => {
+    const item = data?.skala?.komponen.find((komponen) => komponen.kode === kode)
+    return item ? `${item.nilai_min}\u2013${item.nilai_maks}` : '31\u201368'
+  }
+  const skorFinal = data?.skala?.skor_final ?? { nilai_min: 310, nilai_maks: 677 }
   const years = data?.tahunan ?? []
   const latestYear = years[years.length - 1]
   const previousYear = years[years.length - 2]
@@ -272,7 +278,7 @@ function DosenDashboard({
               </span>
               <span className={styles.pill}>n = {summary?.n_tes ?? 0}</span>
             </div>
-            <div className={styles.ksub}>Komponen 1 • Skala 31–68</div>
+            <div className={styles.ksub}>Komponen 1 • Skala {skalaKomponen('listening')}</div>
           </div>
           <div className={styles.kpi}>
             <div className={styles.cap}>Structure / Grammar</div>
@@ -282,7 +288,7 @@ function DosenDashboard({
               </span>
               <span className={styles.pill}>n = {summary?.n_tes ?? 0}</span>
             </div>
-            <div className={styles.ksub}>Komponen 2 • Skala 31–68</div>
+            <div className={styles.ksub}>Komponen 2 • Skala {skalaKomponen('structure')}</div>
           </div>
           <div className={styles.kpi}>
             <div className={styles.cap}>Reading &amp; Skor Final</div>
@@ -295,7 +301,7 @@ function DosenDashboard({
               </span>
             </div>
             <div className={styles.ksub}>
-              Skor Final 310–677 • nilai tertinggi per dosen
+              Skor Final {skorFinal.nilai_min}–{skorFinal.nilai_maks} • nilai tertinggi per dosen
             </div>
           </div>
           <div className={styles.kpi}>
@@ -594,8 +600,8 @@ function DosenDashboard({
             label: String(year.tahun),
             nama: '',
             nilai: year.rata_rata,
-            nilai_min: '310',
-            nilai_maks: '677',
+            nilai_min: String(skorFinal.nilai_min),
+            nilai_maks: String(skorFinal.nilai_maks),
             n: year.n_tes,
           }))}
         />

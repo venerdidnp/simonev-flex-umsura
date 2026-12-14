@@ -26,7 +26,12 @@ from flex.services.periode_service import (
     semester_mulai,
     status_s5,
 )
-from flex.services.rekomendasi_service import kandidat_untuk_ekspor, parse_jalur
+from flex.services.rekomendasi_service import (
+    active_rule_parameter,
+    kandidat_untuk_ekspor,
+    minimal_tes,
+    parse_jalur,
+)
 from flex.services.skor_service import (
     KODE_SEMUA,
     METODE_SEMUA,
@@ -543,39 +548,6 @@ def _info_s5_profil(profile):
     return rows
 
 
-def _latest_results(filters):
-    queryset = HasilRekomendasi.objects.select_related(
-        'nim',
-        'nim__kode_prodi',
-        'nim__kode_prodi__kode_fakultas',
-    ).order_by('nim_id', '-dihitung_pada')
-
-    prodi = (filters.get('prodi') or '').strip()
-    if prodi:
-        queryset = queryset.filter(nim__kode_prodi_id=prodi)
-    fakultas = (filters.get('kode_fakultas') or filters.get('fakultas') or '').strip()
-    if fakultas:
-        queryset = queryset.filter(nim__kode_prodi__kode_fakultas_id=fakultas)
-    jalur = _jalur_filter(filters)
-    if jalur is not None:
-        queryset = queryset.filter(nim__kode_prodi__kode_fakultas__jalur=jalur)
-    angkatan = filters.get('angkatan')
-    if angkatan not in (None, ''):
-        try:
-            angkatan = int(angkatan)
-        except (TypeError, ValueError) as error:
-            raise APIError('Angkatan tidak valid.', 400) from error
-        queryset = queryset.filter(nim__angkatan=angkatan)
-
-    latest = []
-    seen = set()
-    for result in queryset:
-        if result.nim_id in seen:
-            continue
-        seen.add(result.nim_id)
-        latest.append(result)
-    return latest
-
 
 def _table(headers, rows, center=(), numbered=True):
     return {
@@ -611,6 +583,11 @@ def _rekap_kegiatan(filters, jenis_tes):
     # Public Test: tampilkan semester saat tes diambil dan statusnya.
     kode_lulus, _ = aturan_kelulusan(jenis_tes.jalur)
     kelulusan = jenis_tes.kode_tes == kode_lulus
+    # Nilai minimal kegiatan ini dari aturan aktif (None = tanpa minimal).
+    minimal = minimal_tes(
+        jenis_tes.kode_tes,
+        active_rule_parameter(jenis_tes.jalur)[1],
+    )
     tanggal = {}
     if kelulusan:
         for nim, tanggal_tes in Skor.objects.filter(
@@ -635,6 +612,12 @@ def _rekap_kegiatan(filters, jenis_tes):
             if mahasiswa.nim in nilai
             else '\u2014',
         )
+        if minimal is not None:
+            values.append(
+                ('Ya' if nilai[mahasiswa.nim] >= minimal else 'Belum')
+                if mahasiswa.nim in nilai
+                else '\u2014',
+            )
         if kelulusan:
             semester_tes, _ = info_tanggal(
                 mahasiswa.angkatan,
@@ -647,6 +630,8 @@ def _rekap_kegiatan(filters, jenis_tes):
     if include_prodi:
         headers.append('Prodi')
     headers.extend(['Angkatan', 'Nilai'])
+    if minimal is not None:
+        headers.append(f'Capai \u2265 {_angka(minimal)}')
     if kelulusan:
         headers.append('Smt Tes')
     judul_tes = nama_dengan_label(jenis_tes)
@@ -662,6 +647,14 @@ def _rekap_kegiatan(filters, jenis_tes):
         ['Sudah Mengikuti Tes', len(sudah)],
         ['Belum Mengikuti Tes', len(belum)],
     ]
+    if minimal is not None:
+        capai = sum(1 for nilai_mhs in nilai.values() if nilai_mhs >= minimal)
+        info.append(
+            [
+                f'Capai Minimal (\u2265 {_angka(minimal)})',
+                f'{capai} dari {len(sudah)} yang sudah tes',
+            ],
+        )
     if daftar_nilai:
         info.extend(
             [
@@ -688,9 +681,7 @@ def _rekap_kegiatan(filters, jenis_tes):
         'table': _table(
             headers,
             rows,
-            center=(0, len(headers) - 3, len(headers) - 2, len(headers) - 1)
-            if kelulusan
-            else (0, len(headers) - 2, len(headers) - 1),
+            center=(0, *range(headers.index('Angkatan'), len(headers))),
             numbered=False,
         ),
     }
@@ -829,50 +820,8 @@ def _build_data(jenis, filters):
             ),
         }
 
-    if jenis == 'kandidat' and filters.get('jalur'):
-        return _kandidat_data(filters)
-
     if jenis == 'kandidat':
-        scope = _scope(filters)
-        results = _latest_results(filters)
-        rows = [
-            [
-                result.nim_id,
-                result.nim.nama,
-                result.nim.kode_prodi.nama,
-                result.nim.angkatan,
-                _status_label(result.status),
-                result.kategori,
-                ', '.join(
-                    semester_label(semester)
-                    for semester in (result.rincian or {}).get(
-                        'semester_kosong',
-                        [],
-                    )
-                ),
-            ]
-            for result in results
-        ]
-        return {
-            'title': 'Kandidat Rekomendasi Program FLEX',
-            'subtitle': scope['judul'],
-            'header': f"Kandidat Rekomendasi \u2022 {scope['judul']}",
-            'info': scope['rows'] + [['Jumlah Mahasiswa', len(rows)]],
-            'legend': True,
-            'table': _table(
-                [
-                    'NIM',
-                    'Nama',
-                    'Prodi',
-                    'Angkatan',
-                    'Status',
-                    'Kategori',
-                    'Semester Kosong',
-                ],
-                rows,
-                center=(3, 6),
-            ),
-        }
+        return _kandidat_data(filters)
 
     if jenis == 'dosen':
         return _dosen_data(filters)
@@ -919,9 +868,11 @@ def _angka(value):
 def _kandidat_data(filters):
     """Kandidat dengan kegiatan yang dicentang (sama dengan halaman)."""
     scope = _scope(filters)
-    data = kandidat_untuk_ekspor(filters)
-    dinilai = data['kegiatan_dinilai']
-    minimal = {item['semester']: item for item in data['minimal']}
+    daftar_data = kandidat_untuk_ekspor(filters)
+    dinilai = sorted(
+        {semester for data in daftar_data for semester in data['kegiatan_dinilai']},
+    )
+    aturan_lengkap = all(data['aturan_lengkap'] for data in daftar_data)
     kunci = {1: 's1', 2: 's2', 3: 's3', 4: 's4', 5: 's5'}
 
     def keterangan(item):
@@ -949,19 +900,44 @@ def _kandidat_data(filters):
             item['kategori'] or '—',
             keterangan(item),
         ]
+        for data in daftar_data
         for item in data['hasil']
     ]
-    syarat = '; '.join(
-        f"{semester_label(semester)} {minimal[semester]['nama']} "
-        + (
-            f"≥ {_angka(minimal[semester]['minimal'])}"
-            if minimal.get(semester, {}).get('minimal') is not None
-            else 'ada nilai'
+
+    def syarat_jalur(data):
+        minimal = {item['semester']: item for item in data['minimal']}
+        return '; '.join(
+            (
+                f"{minimal[semester]['nama']} "
+                if semester == 5
+                else f"{semester_label(semester)} {minimal[semester]['nama']} "
+            )
+            + (
+                f"≥ {_angka(minimal[semester]['minimal'])}"
+                if minimal[semester]['minimal'] is not None
+                else 'ada nilai'
+            )
+            for semester in data['kegiatan_dinilai']
+            if semester in minimal
         )
-        for semester in dinilai
-        if semester in minimal
+
+    syarat = (
+        syarat_jalur(daftar_data[0])
+        if len(daftar_data) == 1
+        else ' | '.join(
+            f"{Jalur(data['filter']['jalur']).label}: {syarat_jalur(data)}"
+            for data in daftar_data
+        )
     )
-    ringkasan = data['ringkasan']
+    ringkasan = {
+        kunci_ringkasan: sum(data['ringkasan'][kunci_ringkasan] for data in daftar_data)
+        for kunci_ringkasan in (
+            'total',
+            'recommended',
+            'not_recommended',
+            'data_belum_lengkap',
+        )
+    }
     return {
         'title': 'Kandidat Rekomendasi Program FLEX',
         'subtitle': scope['judul'],
@@ -970,7 +946,7 @@ def _kandidat_data(filters):
             [
                 'Kegiatan Dinilai',
                 ', '.join(semester_label(s) for s in dinilai)
-                + ('' if data['aturan_lengkap'] else ' (sebagian)'),
+                + ('' if aturan_lengkap else ' (sebagian)'),
             ],
             ['Syarat', syarat],
             [

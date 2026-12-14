@@ -10,6 +10,7 @@ import ScoreIcon from './ScoreIcons'
 
 type Config = {
   title: string
+  /** Cadangan saat referensi belum dimuat; skala resmi dari backend. */
   skala: [number, number]
   batasLabel: string
   satuan: string
@@ -78,6 +79,34 @@ function PesertaRulePanel({ peserta, onSaved }: Props) {
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState('')
   const [tahunIni] = useState(currentYear)
+  // Skala dari backend (sumber yang sama dengan form input dosen/tendik).
+  const [skala, setSkala] = useState<[number, number]>(config.skala)
+
+  useEffect(() => {
+    let active = true
+    api
+      .getReferences()
+      .then((references) => {
+        if (!active) return
+        setSkala(
+          peserta === 'DOSEN'
+            ? [
+                references.dosen.skor_final.nilai_min,
+                references.dosen.skor_final.nilai_maks,
+              ]
+            : [
+                Number(references.tendik.nilai_min),
+                Number(references.tendik.nilai_maks),
+              ],
+        )
+      })
+      .catch(() => {
+        // Tetap pakai skala cadangan; validasi akhir ada di backend.
+      })
+    return () => {
+      active = false
+    }
+  }, [peserta])
   // Aturan yang menunggu konfirmasi "Ya, simpan" dari admin.
   const [pending, setPending] = useState<{
     parameter: RuleParameter
@@ -127,7 +156,7 @@ function PesertaRulePanel({ peserta, onSaved }: Props) {
     }
   }, [tujuan])
 
-  const [min, max] = config.skala
+  const [min, max] = skala
   const batasNumber = Number(batas)
   const targetNumber = Number(target)
   const tahunNumber = Number(tahun)

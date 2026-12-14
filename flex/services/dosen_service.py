@@ -984,6 +984,14 @@ def get_dashboard(kode_fakultas=None, kode_prodi=None):
     data = {
         'filter': _filter_dashboard(fakultas, prodi, tanpa_prodi),
         'aturan': aturan,
+        # Skala TOEFL ITP (sumber yang sama dengan form input).
+        'skala': {
+            'komponen': [
+                {'kode': kode, 'nama': nama, 'nilai_min': minimum, 'nilai_maks': maksimum}
+                for kode, nama, minimum, maksimum in KOMPONEN
+            ],
+            'skor_final': {'nilai_min': SKOR_FINAL_MIN, 'nilai_maks': SKOR_FINAL_MAKS},
+        },
         'ringkasan': ringkasan,
         'tahunan': tahunan,
         'proyeksi': _proyeksi(tahunan, aturan),

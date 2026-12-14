@@ -1,4 +1,4 @@
-from collections import Counter, defaultdict
+from collections import defaultdict
 from decimal import Decimal
 
 from django.conf import settings
@@ -18,16 +18,14 @@ from flex.models import (
 from flex.services.capaian_service import (
     JUMLAH_KANDIDAT,
     CapaianContext,
-    target_persen,
 )
 from flex.services.dosen_service import referensi_dosen
 from flex.services.errors import APIError
 from flex.services.percobaan_service import aturan_kelulusan
 from flex.services.rekomendasi_service import (
-    level_jalur,
-    TUJUAN_JALUR,
     active_rule_parameter,
     evaluate_student,
+    minimal_tes,
     parse_jalur,
 )
 from flex.services.periode_service import (
@@ -250,12 +248,23 @@ def get_profile(nim):
             ),
         }
 
-    rule, _ = active_rule_parameter(jalur)
+    rule, parameter_aktif = active_rule_parameter(jalur)
     evaluation = evaluate_student(
         mahasiswa,
+        parameter=parameter_aktif,
         rule=rule,
         score_map=skor_map,
     )
+    # Nilai minimal tiap kegiatan dan apakah sudah tercapai (untuk tabel
+    # rincian di profil dan alasan status rekomendasi).
+    for row in rows:
+        minimal = minimal_tes(row['kode_tes'], parameter_aktif)
+        row['minimal'] = format_decimal(minimal) if minimal is not None else None
+        row['capai'] = (
+            None
+            if row['nilai'] is None
+            else minimal is None or Decimal(row['nilai']) >= minimal
+        )
 
     return {
         'mahasiswa': _student(mahasiswa),
@@ -481,30 +490,18 @@ def _groups_for_scope(
     return groups
 
 
-def _category_distribution(students_queryset, jalur):
-    counts = Counter()
-    seen_nims = set()
-    hasil_queryset = (
-        HasilRekomendasi.objects.filter(
-            nim_id__in=students_queryset.values('nim'),
-            tujuan__in=TUJUAN_JALUR.values(),
-        )
-        .order_by('nim_id', '-dihitung_pada')
-        .values('nim_id', 'kategori')
-    )
-    for hasil in hasil_queryset:
-        if hasil['nim_id'] in seen_nims:
-            continue
-        seen_nims.add(hasil['nim_id'])
-        counts[hasil['kategori'] or 'Belum Lengkap'] += 1
+def _category_distribution(capaian_stats):
+    """Level Public Test (tertinggi dulu) + yang belum Public Test.
 
-    labels = [*reversed(level_jalur(jalur)), 'Belum Lengkap']
+    Dihitung langsung dari skor (sama dengan kartu capaian), bukan dari
+    hasil rekomendasi tersimpan yang bisa usang.
+    """
     return [
+        *reversed(capaian_stats['kategori']),
         {
-            'kategori': label,
-            'jumlah': counts.get(label, 0),
-        }
-        for label in labels
+            'kategori': 'Belum Public Test',
+            'jumlah': capaian_stats['jumlah_mahasiswa'] - capaian_stats['n_tes'],
+        },
     ]
 
 
@@ -550,6 +547,7 @@ def get_dashboard(filters):
 
     capaian = CapaianContext(all_years_queryset, jalur)
     scope_nims = _nims(students_queryset)
+    capaian_lingkup = capaian.stats(scope_nims)
 
     return {
         'filter': {
@@ -568,10 +566,10 @@ def get_dashboard(filters):
                 else capaian.kode_tes
             ),
             'batas_lulus': format_decimal(capaian.batas_lulus),
-            'target_persen': target_persen(),
+            'target_persen': float(capaian.target_persen),
             'peningkatan': capaian.peningkatan_info(),
         },
-        'capaian': capaian.stats(scope_nims),
+        'capaian': capaian_lingkup,
         'tahunan': capaian.tahunan(_nims(all_years_queryset)),
         'kandidat_teratas': capaian.kandidat_teratas(
             scope_nims,
@@ -587,7 +585,7 @@ def get_dashboard(filters):
                 selected_jenis,
                 jalur,
             ),
-            'kategori': _category_distribution(students_queryset, jalur),
+            'kategori': _category_distribution(capaian_lingkup),
         },
         'kelompok': [
             {
@@ -928,8 +926,10 @@ def _angkatan_options():
 
 def get_references():
     kelulusan = {}
+    parameter_jalur = {}
     for jalur in Jalur.values:
         kode_tes, batas = aturan_kelulusan(jalur)
+        parameter_jalur[jalur] = active_rule_parameter(jalur)[1]
         kelulusan[jalur] = {
             'kode_tes': kode_tes,
             'batas_lulus': format_decimal(batas),
@@ -972,6 +972,18 @@ def get_references():
                     kelulusan[jenis_tes.jalur]['batas_lulus']
                     if jenis_tes.kode_tes
                     == kelulusan[jenis_tes.jalur]['kode_tes']
+                    else None
+                ),
+                # Nilai minimal aktif (Public Test = batas lulus); null = tanpa.
+                'minimal': (
+                    format_decimal(minimal)
+                    if (
+                        minimal := minimal_tes(
+                            jenis_tes.kode_tes,
+                            parameter_jalur[jenis_tes.jalur],
+                        )
+                    )
+                    is not None
                     else None
                 ),
             }

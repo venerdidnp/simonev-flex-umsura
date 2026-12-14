@@ -169,6 +169,20 @@ function formatDateTime(value: string): string {
 }
 
 /** Pilihan jenis tes, dikelompokkan per jalur (Non-FAI / FAI). */
+/** Nilai di bawah minimal aturan aktif (informasi saja, tetap boleh disimpan). */
+function dibawahMinimal(
+  nilai: string | number | null | undefined,
+  jenis: JenisTes | null | undefined,
+): boolean {
+  if (nilai === null || nilai === undefined || nilai === '') return false
+  if (jenis?.minimal == null) return false
+  const angka = Number(nilai)
+  return Number.isFinite(angka) && angka < Number(jenis.minimal)
+}
+
+const teksMinimal = (jenis: JenisTes | null | undefined): string =>
+  jenis?.minimal == null ? '' : ` • minimal ${Number(jenis.minimal)}`
+
 function JenisTesOptions({ jenisTes }: { jenisTes: JenisTes[] | undefined }) {
   const jalurList: Jalur[] = ['NON_FAI', 'FAI']
   return (
@@ -295,6 +309,10 @@ function InputScorePage() {
     references?.jenis_tes.find((item) => item.kode_tes === kodeTes) ?? null
   const badCount = preview?.baris.filter((row) => !row.valid).length ?? 0
   const validCount = preview?.baris.filter((row) => row.valid).length ?? 0
+  const dibawahCount =
+    preview?.baris.filter(
+      (row) => row.valid && dibawahMinimal(row.nilai, selectedJenis),
+    ).length ?? 0
   const newStudentCount =
     preview?.baris.filter((row) => row.valid && row.mahasiswa_baru).length ??
     0
@@ -793,7 +811,7 @@ function InputScorePage() {
                   </div>
                   <span className={styles.cap}>
                     {selectedJenis
-                      ? `Rentang nilai ${selectedJenis.nilai_min}–${selectedJenis.nilai_maks} • khusus mahasiswa ${JALUR_LABEL[selectedJenis.jalur]}`
+                      ? `Rentang nilai ${selectedJenis.nilai_min}–${selectedJenis.nilai_maks}${teksMinimal(selectedJenis)} • khusus mahasiswa ${JALUR_LABEL[selectedJenis.jalur]}`
                       : 'Jenis tes menentukan validasi nilai.'}
                   </span>
                   {selectedJenis?.is_kelulusan && (
@@ -881,6 +899,14 @@ function InputScorePage() {
                 peringatan={preview.ringkasan.peringatan ?? 0}
               />
 
+              {dibawahCount > 0 && (
+                <p className={styles.warnText}>
+                  ▼ {dibawahCount} nilai valid di bawah minimal{' '}
+                  {Number(selectedJenis?.minimal)} (aturan aktif). Tetap bisa
+                  disimpan; hanya sebagai informasi untuk rekomendasi.
+                </p>
+              )}
+
               <section className={`${styles.card} ${styles.prev}`}>
                 <div className={styles.pvh}>
                   <div className={styles.l}>
@@ -931,8 +957,22 @@ function InputScorePage() {
                           <td>{row.baris}</td>
                           <td>{row.nim || '—'}</td>
                           <td>{row.nama || '—'}</td>
-                          <td className={`${styles.n} ${styles.s5}`}>
+                          <td
+                            className={`${styles.n} ${styles.s5} ${
+                              row.valid && dibawahMinimal(row.nilai, selectedJenis)
+                                ? styles.warnText
+                                : ''
+                            }`}
+                            title={
+                              row.valid && dibawahMinimal(row.nilai, selectedJenis)
+                                ? `Di bawah minimal ${Number(selectedJenis?.minimal)}`
+                                : undefined
+                            }
+                          >
                             {row.nilai ?? '—'}
+                            {row.valid &&
+                              dibawahMinimal(row.nilai, selectedJenis) &&
+                              ' ▼'}
                           </td>
                           <td>
                             <span
@@ -1087,6 +1127,12 @@ function InputScorePage() {
                 value={manualNilai}
                 onChange={(event) => setManualNilai(event.target.value)}
               />
+              {dibawahMinimal(manualNilai, manualJenis) && (
+                <span className={`${styles.semInfo} ${styles.semWarn}`}>
+                  Di bawah minimal {Number(manualJenis?.minimal)} (tetap bisa
+                  disimpan)
+                </span>
+              )}
             </div>
             {manualIsS5 && (
               <div className={`${styles.field} ${styles.dateField}`}>

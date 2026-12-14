@@ -20,8 +20,6 @@ di Python.
 from collections import Counter, defaultdict
 from decimal import Decimal
 
-from django.conf import settings
-
 from flex.models import HasilRekomendasi, Jalur, JenisTes, Skor
 from flex.services.periode_service import (
     BELUM_TES,
@@ -39,6 +37,8 @@ from flex.services.rekomendasi_service import (
     _final_threshold,
     active_rule_parameter,
     evaluate_score_map,
+    minimal_tes,
+    target_persen_aturan,
 )
 from flex.services.utils import format_decimal, semester_label
 
@@ -48,8 +48,9 @@ from flex.services.utils import format_decimal, semester_label
 JUMLAH_KANDIDAT = {'universitas': 20, 'fakultas': 10, 'prodi': 5}
 
 
-def target_persen():
-    return getattr(settings, 'FLEX_TARGET_KELULUSAN_PERSEN', 90)
+def target_persen(parameter=None):
+    """Target % lulus Public Test dari aturan aktif (default settings)."""
+    return target_persen_aturan(parameter)
 
 
 def _persen(bagian, total):
@@ -68,10 +69,17 @@ class CapaianContext:
             'TOEIC_INTERNASIONAL',
         )
         self.batas_lulus = _final_threshold(self.parameter)
+        self.target_persen = target_persen_aturan(self.parameter)
 
         jenis_list = list(
             JenisTes.objects.filter(jalur=jalur).order_by('semester'),
         )
+        self.jenis_list = jenis_list
+        # Nilai minimal tiap kegiatan menurut aturan aktif.
+        self.minimal = {
+            jenis.kode_tes: minimal_tes(jenis.kode_tes, self.parameter)
+            for jenis in jenis_list
+        }
         self.jenis_kelulusan = next(
             (jenis for jenis in jenis_list if jenis.kode_tes == self.kode_tes),
             None,
@@ -147,6 +155,9 @@ class CapaianContext:
         status_count = Counter()
         waktu = Counter()
         per_semester_tes = Counter()
+        kegiatan_n = Counter()
+        kegiatan_capai = Counter()
+        direkomendasikan = 0
 
         for nim in nims:
             student = self.students[nim]
@@ -172,6 +183,22 @@ class CapaianContext:
                     else:
                         waktu['menunda'] += 1
 
+            score_map = self.score_maps.get(nim, {})
+            # Capaian minimal tiap kegiatan (Mapping >= 550, MKU >= 85, ...).
+            for jenis in self.jenis_list:
+                skor = score_map.get(jenis.semester)
+                if skor is None:
+                    continue
+                kegiatan_n[jenis.kode_tes] += 1
+                minimal = self.minimal.get(jenis.kode_tes)
+                if minimal is None or skor.nilai >= minimal:
+                    kegiatan_capai[jenis.kode_tes] += 1
+            # Sama dengan halaman Kandidat (aturan lengkap, semua minimal).
+            if score_map:
+                evaluasi = evaluate_score_map(score_map, self.parameter, rule=self.rule)
+                if evaluasi['status'] == HasilRekomendasi.Status.RECOMMENDED:
+                    direkomendasikan += 1
+
             nilai_akhir = self._nilai(nim, self.jenis_kelulusan)
             if nilai_akhir is None:
                 continue
@@ -195,7 +222,31 @@ class CapaianContext:
             'n_tes': n_tes,
             'lulus': lulus,
             'persen_lulus': format_decimal(persen) if persen is not None else None,
-            'tercapai': persen is not None and persen >= target_persen(),
+            'tercapai': persen is not None and persen >= self.target_persen,
+            # Direkomendasikan = Public Test >= batas DAN semua kegiatan wajib
+            # capai minimal (sama dengan halaman Kandidat, semua dicentang).
+            'direkomendasikan': direkomendasikan,
+            'persen_direkomendasikan': _persen(direkomendasikan, len(nims)),
+            'kegiatan': [
+                {
+                    'semester': jenis.semester,
+                    'label': semester_label(jenis.semester),
+                    'kode_tes': jenis.kode_tes,
+                    'nama': jenis.nama,
+                    'minimal': (
+                        format_decimal(self.minimal[jenis.kode_tes])
+                        if self.minimal.get(jenis.kode_tes) is not None
+                        else None
+                    ),
+                    'n': kegiatan_n[jenis.kode_tes],
+                    'capai': kegiatan_capai[jenis.kode_tes],
+                    'persen_capai': _persen(
+                        kegiatan_capai[jenis.kode_tes],
+                        kegiatan_n[jenis.kode_tes],
+                    ),
+                }
+                for jenis in self.jenis_list
+            ],
             'rata_rata': (
                 format_decimal(total_nilai / Decimal(n_tes))
                 if n_tes

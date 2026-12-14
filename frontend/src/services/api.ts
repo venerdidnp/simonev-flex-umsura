@@ -28,6 +28,8 @@ export type JenisTes = {
   is_kelulusan?: boolean
   /** Batas lulus, hanya untuk tes kelulusan. */
   batas_lulus?: string | null
+  /** Nilai minimal aktif (Public Test = batas lulus); null = tanpa minimal. */
+  minimal?: string | null
 }
 
 /** Jalur Program FLEX: Non-FAI (TOEIC) atau FAI/FSIP (TOAFL). */
@@ -149,6 +151,11 @@ export type DosenDashboardData = {
     batas_lulus: number
     target_persen: number
     target_tahun: number
+  }
+  /** Skala TOEFL ITP dari backend. */
+  skala?: {
+    komponen: { kode: KomponenToefl; nama: string; nilai_min: number; nilai_maks: number }[]
+    skor_final: { nilai_min: number; nilai_maks: number }
   }
   ringkasan: DosenStats & { target_tercapai: boolean }
   tahunan: DosenYear[]
@@ -428,6 +435,17 @@ export type StatusS5Ringkasan = {
 }
 
 /** Statistik kelulusan Public Test untuk sekelompok mahasiswa. */
+export type KegiatanCapaian = {
+  semester: number
+  label: string
+  kode_tes: string
+  nama: string
+  minimal: string | null
+  n: number
+  capai: number
+  persen_capai: string | null
+}
+
 export type CapaianStats = {
   jumlah_mahasiswa: number
   /** Mahasiswa yang sudah punya nilai Public Test. */
@@ -436,6 +454,11 @@ export type CapaianStats = {
   persen_lulus: string | null
   tercapai: boolean
   rata_rata: string | null
+  /** Public Test ≥ batas DAN semua kegiatan wajib capai minimal (= Kandidat). */
+  direkomendasikan?: number
+  persen_direkomendasikan?: string | null
+  /** Capaian nilai minimal per kegiatan (Mapping ≥ 550, dst.). */
+  kegiatan?: KegiatanCapaian[]
   /** Status Public Test (syarat ijazah, mulai semester 5, sekali tes). */
   status_s5?: StatusS5Ringkasan
   kategori: {
@@ -609,6 +632,9 @@ export type StudentScore = {
   nilai: string | null
   id_skor: number | null
   tersedia: boolean
+  /** Nilai minimal aturan aktif (null = tanpa) dan apakah tercapai. */
+  minimal?: string | null
+  capai?: boolean | null
   /** Semua skor untuk semester ini (tes ke-2 hanya pada data lama). */
   percobaan?: {
     percobaan: number

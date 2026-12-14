@@ -111,6 +111,49 @@ function initialsFor(kode: string, name: string): string {
 }
 
 /** Status Public Test (syarat ijazah, sekali tes) dan kapan tes diambil. */
+/** Capaian nilai minimal tiap kegiatan + jumlah direkomendasikan (= Kandidat). */
+function MinimalStrip({ data }: { data: CapaianStats }) {
+  const kegiatan = data.kegiatan ?? []
+  if (kegiatan.length === 0) return null
+  return (
+    <div className={styles.s5Strip}>
+      <div className={styles.s5Head}>
+        <span className={styles.cap}>
+          Capaian Nilai Minimal per Kegiatan • sesuai halaman Aturan
+        </span>
+        <span className={styles.ksub}>
+          Direkomendasikan (semua kegiatan wajib capai minimal):{' '}
+          <b>
+            {data.direkomendasikan ?? 0}/{data.jumlah_mahasiswa}
+          </b>{' '}
+          ({formatPercent(data.persen_direkomendasikan)})
+        </span>
+      </div>
+      <ul className={styles.s5List}>
+        {kegiatan.map((item) => (
+          <li
+            key={item.kode_tes}
+            className={`${styles.s5Item} ${
+              item.n > 0 && item.capai === item.n ? styles.s5ok : ''
+            }`}
+            title={`${item.capai} dari ${item.n} mahasiswa yang sudah punya nilai`}
+          >
+            <b>{item.n > 0 ? formatPercent(item.persen_capai) : '—'}</b>
+            <span>
+              {item.semester === SEMESTER_PUBLIC_TEST
+                ? item.nama
+                : `${item.label} ${item.nama}`}{' '}
+              {item.minimal === null ? '(tanpa minimal)' : `≥ ${formatScore(item.minimal)}`}
+              {' • '}
+              {item.capai}/{item.n}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function StatusS5Strip({ data }: { data: StatusS5Ringkasan }) {
   const waktu = data.waktu_tes
   const adaWaktu =
@@ -448,6 +491,7 @@ function DashboardPage() {
   const target = kelulusan?.target_persen ?? 90
   const namaTes = kelulusan?.nama_tes ?? 'Tes Kelulusan'
   const mappingStats = semesterOf(summary?.per_semester, 1)
+  const mappingCapai = capaian?.kegiatan?.find((item) => item.semester === 1)
   const finalStats = semesterOf(
     summary?.per_semester,
     peningkatan?.ke_semester ?? 5,
@@ -670,7 +714,11 @@ function DashboardPage() {
               </span>
               <span className={styles.pill}>n = {mappingStats?.n ?? 0}</span>
             </div>
-            <div className={styles.ksub}>Pre-test • {scaleText(mappingStats)}</div>
+            <div className={styles.ksub}>
+              Pre-test • {scaleText(mappingStats)}
+              {mappingCapai && mappingCapai.minimal !== null && mappingCapai.n > 0 &&
+                ` • ${mappingCapai.capai}/${mappingCapai.n} capai ≥ ${formatScore(mappingCapai.minimal)}`}
+            </div>
           </div>
           <div className={styles.kpi}>
             <div className={styles.cap}>Rata-rata {namaTes}</div>
@@ -681,7 +729,7 @@ function DashboardPage() {
               <span className={styles.pill}>n = {capaian?.n_tes ?? 0}</span>
             </div>
             <div className={styles.ksub}>
-              {scaleText(finalStats)} • nilai tertinggi tes ke-1/ke-2
+              {scaleText(finalStats)} • sekali tes
             </div>
           </div>
           <div className={styles.kpi}>
@@ -701,7 +749,7 @@ function DashboardPage() {
             </div>
           </div>
           <div className={styles.kpi}>
-            <div className={styles.cap}>Capaian Target (≥ {batas})</div>
+            <div className={styles.cap}>Lulus {namaTes} (≥ {batas})</div>
             <div className={styles.kv}>
               <span className={styles.big}>
                 {formatPercent(capaian?.persen_lulus)}
@@ -722,11 +770,14 @@ function DashboardPage() {
                 : 'Belum ada nilai Public Test'}
               {(capaian?.status_s5?.belum_tes ?? 0) > 0 &&
                 ` • ${capaian?.status_s5?.belum_tes} belum tes`}
+              {capaian?.direkomendasikan !== undefined &&
+                ` • ${capaian.direkomendasikan} direkomendasikan (semua minimal)`}
             </div>
           </div>
         </div>
 
         {capaian?.status_s5 && <StatusS5Strip data={capaian.status_s5} />}
+        {capaian && <MinimalStrip data={capaian} />}
 
         <div>
           <div className={styles.secH}>

@@ -29,7 +29,7 @@ from flex.services.dosen_service import KOMPONEN, hitung_skor_final
 from flex.services.rekomendasi_service import (
     KATEGORI_TOAFL,
     KATEGORI_TOEIC,
-    _category_for,
+    evaluate_student,
 )
 
 FACULTIES = [
@@ -456,10 +456,7 @@ class Command(BaseCommand):
                     ),
                 )
 
-            status, kategori = self._evaluate(
-                nilai_per_semester,
-                aturan.parameter,
-            )
+            status, kategori = self._evaluate(mahasiswa, aturan)
             HasilRekomendasi.objects.create(
                 nim=mahasiswa,
                 tujuan='KELULUSAN_FLEX',
@@ -654,10 +651,7 @@ class Command(BaseCommand):
                     nilai=value,
                     sumber=Skor.Sumber.MANUAL,
                 )
-            status, kategori = self._evaluate(
-                nilai_per_semester,
-                aturan.parameter,
-            )
+            status, kategori = self._evaluate(mahasiswa, aturan)
             HasilRekomendasi.objects.create(
                 nim=mahasiswa,
                 tujuan=AturanRekomendasi.Tujuan.KELULUSAN_FLEX_FAI,
@@ -686,24 +680,7 @@ class Command(BaseCommand):
             detail=f'Aturan rekomendasi FAI versi {aturan.versi} diaktifkan.',
         )
 
-    def _evaluate(self, nilai_per_semester, parameter):
-        semester_wajib = parameter.get('semester_wajib', [1, 2, 3, 4, 5])
-        missing = [
-            semester
-            for semester in semester_wajib
-            if semester not in nilai_per_semester
-        ]
-        if missing:
-            return HasilRekomendasi.Status.DATA_BELUM_LENGKAP, None
-
-        nilai_akhir = nilai_per_semester[5]
-        nilai_min = Decimal(str(parameter['nilai_min_kelulusan']))
-
-        kategori = _category_for(nilai_akhir, parameter)
-
-        if nilai_akhir >= nilai_min:
-            status = HasilRekomendasi.Status.RECOMMENDED
-        else:
-            status = HasilRekomendasi.Status.NOT_RECOMMENDED
-
-        return status, kategori
+    def _evaluate(self, mahasiswa, aturan):
+        """Status dan level memakai logika rekomendasi yang sama dengan aplikasi."""
+        evaluation = evaluate_student(mahasiswa, rule=aturan)
+        return evaluation['status'], evaluation['kategori']

@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 from html import escape
 from pathlib import Path
 
@@ -25,7 +26,7 @@ from flex.services.periode_service import (
     semester_mulai,
     status_s5,
 )
-from flex.services.rekomendasi_service import parse_jalur
+from flex.services.rekomendasi_service import kandidat_untuk_ekspor, parse_jalur
 from flex.services.skor_service import (
     KODE_SEMUA,
     METODE_SEMUA,
@@ -53,6 +54,7 @@ def _filter_label(filters):
         'angkatan',
         'jalur',
         'kode_tes',
+        'kegiatan',
         'tujuan',
         'nim',
         'q',
@@ -827,6 +829,9 @@ def _build_data(jenis, filters):
             ),
         }
 
+    if jenis == 'kandidat' and filters.get('jalur'):
+        return _kandidat_data(filters)
+
     if jenis == 'kandidat':
         scope = _scope(filters)
         results = _latest_results(filters)
@@ -904,6 +909,94 @@ def _build_data(jenis, filters):
         }
 
     raise APIError('Jenis rekap PDF tidak valid.', 400)
+
+
+def _angka(value):
+    """'550.00' -> '550', '85.50' -> '85.5'."""
+    return f'{Decimal(str(value)).normalize():f}'
+
+
+def _kandidat_data(filters):
+    """Kandidat dengan kegiatan yang dicentang (sama dengan halaman)."""
+    scope = _scope(filters)
+    data = kandidat_untuk_ekspor(filters)
+    dinilai = data['kegiatan_dinilai']
+    minimal = {item['semester']: item for item in data['minimal']}
+    kunci = {1: 's1', 2: 's2', 3: 's3', 4: 's4', 5: 's5'}
+
+    def keterangan(item):
+        rincian = item['rincian']
+        kosong = rincian.get('semester_kosong') or []
+        if kosong:
+            return 'Belum ada nilai: ' + ', '.join(semester_label(s) for s in kosong)
+        kurang = [
+            semester_label(cek['semester'])
+            for cek in rincian.get('cek_kegiatan', [])
+            if not cek['tercapai']
+        ]
+        if kurang:
+            return 'Di bawah minimal: ' + ', '.join(kurang)
+        return 'Semua kegiatan capai minimal'
+
+    rows = [
+        [
+            item['nim'],
+            item['nama'],
+            item['prodi']['nama'],
+            item['angkatan'],
+            *[item[kunci[semester]] or '—' for semester in dinilai],
+            _status_label(item['status']),
+            item['kategori'] or '—',
+            keterangan(item),
+        ]
+        for item in data['hasil']
+    ]
+    syarat = '; '.join(
+        f"{semester_label(semester)} {minimal[semester]['nama']} "
+        + (
+            f"≥ {_angka(minimal[semester]['minimal'])}"
+            if minimal.get(semester, {}).get('minimal') is not None
+            else 'ada nilai'
+        )
+        for semester in dinilai
+        if semester in minimal
+    )
+    ringkasan = data['ringkasan']
+    return {
+        'title': 'Kandidat Rekomendasi Program FLEX',
+        'subtitle': scope['judul'],
+        'header': f"Kandidat Rekomendasi • {scope['judul']}",
+        'info': scope['rows'] + [
+            [
+                'Kegiatan Dinilai',
+                ', '.join(semester_label(s) for s in dinilai)
+                + ('' if data['aturan_lengkap'] else ' (sebagian)'),
+            ],
+            ['Syarat', syarat],
+            [
+                'Hasil',
+                f"{ringkasan['recommended']} direkomendasikan, "
+                f"{ringkasan['not_recommended']} belum, "
+                f"{ringkasan['data_belum_lengkap']} data belum lengkap "
+                f"dari {ringkasan['total']} mahasiswa",
+            ],
+        ],
+        'legend': True,
+        'table': _table(
+            [
+                'NIM',
+                'Nama',
+                'Prodi',
+                'Angkatan',
+                *[semester_label(semester) for semester in dinilai],
+                'Status',
+                'Kategori',
+                'Keterangan',
+            ],
+            rows,
+            center=range(3, 4 + len(dinilai)),
+        ),
+    }
 
 
 def _dosen_data(filters):

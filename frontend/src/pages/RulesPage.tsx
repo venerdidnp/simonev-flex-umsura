@@ -129,6 +129,17 @@ function levelDari(
   )
 }
 
+function teksMinimal(
+  minimal: Record<string, number | null> | undefined,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(minimal ?? {}).map(([kode, nilai]) => [
+      kode,
+      nilai === null || nilai === undefined ? '' : String(nilai),
+    ]),
+  )
+}
+
 function RulesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const peserta = parsePeserta(searchParams.get('peserta'))
@@ -139,6 +150,8 @@ function RulesPage() {
   // Batas bawah tiap level; level terendah selalu mulai dari 0.
   const [levelMin, setLevelMin] = useState<Record<string, string>>({})
   const [selectedSemesters, setSelectedSemesters] = useState<number[]>([])
+  // Nilai minimal kegiatan S1-S4 per kode tes; '' = tanpa minimal.
+  const [minKegiatan, setMinKegiatan] = useState<Record<string, string>>({})
   const [baseParameter, setBaseParameter] = useState<RuleParameter>({})
   const [defaultParameter, setDefaultParameter] = useState<RuleParameter>({})
   const [versions, setVersions] = useState<Rule[]>([])
@@ -180,6 +193,10 @@ function RulesPage() {
   const jenisJalur = jenisTes.filter((item) => item.jalur === jalur)
   const semesters = semestersFor(jenisJalur)
   const finalTest = jenisJalur.find((item) => item.is_kelulusan)
+  // Kegiatan S1-S4 (selain tes kelulusan) yang punya nilai minimal sendiri.
+  const kegiatanBiasa = [...jenisJalur]
+    .filter((item) => !item.is_kelulusan)
+    .sort((first, second) => first.semester - second.semester)
   const testName = finalTest?.nama ?? 'Tes kelulusan'
   const scaleMin = Number(finalTest?.nilai_min ?? 0)
   const scaleMax = Number(finalTest?.nilai_maks ?? 990)
@@ -197,6 +214,8 @@ function RulesPage() {
     setThreshold(String(thresholdValue))
     setLevelMin(levelDari(sumber, nextJalur))
     setSelectedSemesters(parameter.semester_wajib ?? [1, 2, 3, 4, 5])
+    // Aturan lama tanpa nilai minimal kegiatan memakai default jalurnya.
+    setMinKegiatan(teksMinimal(parameter.nilai_min_kegiatan ?? fallback.nilai_min_kegiatan))
   }
 
   const loadRules = async (nextJalur: Jalur) => {
@@ -311,10 +330,30 @@ function RulesPage() {
       return
     }
 
+    const nilaiMinKegiatan: Record<string, number | null> = {}
+    for (const jenis of kegiatanBiasa) {
+      const teks = (minKegiatan[jenis.kode_tes] ?? '').trim()
+      if (!teks) {
+        nilaiMinKegiatan[jenis.kode_tes] = null
+        continue
+      }
+      const nilai = Number(teks)
+      const minimum = Number(jenis.nilai_min)
+      const maksimum = Number(jenis.nilai_maks)
+      if (!Number.isFinite(nilai) || nilai < minimum || nilai > maksimum) {
+        setError(
+          `Nilai minimal ${jenis.nama} harus antara ${formatNumber(jenis.nilai_min)} dan ${formatNumber(jenis.nilai_maks)}, atau dikosongkan.`,
+        )
+        return
+      }
+      nilaiMinKegiatan[jenis.kode_tes] = nilai
+    }
+
     const parameter: RuleParameter = {
       ...baseParameter,
       nama: name.trim() || DEFAULT_NAME[jalur],
       nilai_min_kelulusan: thresholdNumber,
+      nilai_min_kegiatan: nilaiMinKegiatan,
       semester_wajib: [...selectedSemesters].sort((a, b) => a - b),
       kategori: Object.fromEntries(
         rentangLevel.map((item) => [item.level, { min: item.min, maks: item.maks }]),
@@ -340,6 +379,17 @@ function RulesPage() {
         dari: lama ? String(lama.nilai_min_kelulusan ?? 0) : belumAda,
         ke: String(thresholdNumber),
       },
+      ...kegiatanBiasa.map((jenis) => {
+        const tampil = (nilai: number | null | undefined) =>
+          nilai === null || nilai === undefined ? 'Tanpa minimal' : String(nilai)
+        const sumberLama =
+          lama?.nilai_min_kegiatan ?? defaultParameter.nilai_min_kegiatan
+        return {
+          label: `Nilai minimal ${jenis.nama}`,
+          dari: lama ? tampil(sumberLama?.[jenis.kode_tes]) : belumAda,
+          ke: tampil(nilaiMinKegiatan[jenis.kode_tes]),
+        }
+      }),
       ...levels.slice(1).map((level) => ({
         label: `${level} mulai dari`,
         dari: levelLama ? levelLama[level] : belumAda,
@@ -537,6 +587,46 @@ function RulesPage() {
                 onChange={(event) => setThreshold(event.target.value)}
               />
             </div>
+          </div>
+
+          <div>
+            <div className={styles.sh}>
+              <b>Nilai Minimal per Kegiatan</b>
+              <span>Kosongkan = tanpa minimal</span>
+            </div>
+            <div className={styles.levelInputs}>
+              {kegiatanBiasa.map((jenis) => {
+                const id = `rule-min-${jenis.kode_tes.toLowerCase()}`
+                return (
+                  <div key={jenis.kode_tes} className={styles.f}>
+                    <label htmlFor={id}>
+                      {jenis.nama} ({labelSemester(jenis.semester)}) • skala{' '}
+                      {formatNumber(jenis.nilai_min)}–{formatNumber(jenis.nilai_maks)}
+                    </label>
+                    <input
+                      id={id}
+                      type="number"
+                      min={Number(jenis.nilai_min)}
+                      max={Number(jenis.nilai_maks)}
+                      placeholder="Tanpa minimal"
+                      value={minKegiatan[jenis.kode_tes] ?? ''}
+                      onChange={(event) => {
+                        const value = event.target.value
+                        setMinKegiatan((current) => ({
+                          ...current,
+                          [jenis.kode_tes]: value,
+                        }))
+                      }}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+            <p className={styles.note}>
+              Dipakai di halaman Kandidat: mahasiswa direkomendasikan bila
+              setiap kegiatan yang dicentang mencapai minimalnya. Minimal{' '}
+              {testName} diatur pada isian Nilai minimal lulus di atas.
+            </p>
           </div>
 
           <div>

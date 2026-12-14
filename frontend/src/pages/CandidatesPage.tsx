@@ -53,24 +53,28 @@ const TEST_SHORT: Record<Jalur, string> = {
   FAI: 'TOAFL',
 }
 
-function ruleDescription(
-  candidate: CandidateResult,
-  threshold: number,
-  testShort: string,
-): string {
-  if (candidate.status === 'DATA_BELUM_LENGKAP') {
-    const missing = candidate.rincian.semester_kosong
-    if (missing.length > 0) {
-      return `${missing.map(labelSemester).join(', ')} belum lengkap`
-    }
-    return `Skor ${testShort} Public Test belum ada`
-  }
+const SEMUA_KEGIATAN = [1, 2, 3, 4, 5]
 
-  const finalScore = formatScore(candidate.s5)
-  if (candidate.status === 'RECOMMENDED') {
-    return `${testShort} ${finalScore} ≥ ${threshold} ✓, Skor Lengkap ✓`
+const NILAI_KEY = { 1: 's1', 2: 's2', 3: 's3', 4: 's4', 5: 's5' } as const
+
+function ruleDescription(candidate: CandidateResult): string {
+  const missing = candidate.rincian.semester_kosong
+  if (candidate.status === 'DATA_BELUM_LENGKAP') {
+    return `${missing.map(labelSemester).join(', ')} belum ada nilai`
   }
-  return `${testShort} ${finalScore} < ${threshold} ✗`
+  const cek = candidate.rincian.cek_kegiatan ?? []
+  const kurang = cek.filter((item) => !item.tercapai)
+  if (kurang.length > 0) {
+    return kurang
+      .map(
+        (item) =>
+          `${labelSemester(item.semester)} ${formatScore(item.nilai)} < ${formatScore(item.minimal)} ✗`,
+      )
+      .join(', ')
+  }
+  return cek.length === 1
+    ? `${labelSemester(cek[0].semester)} capai minimal ✓`
+    : 'Semua kegiatan capai minimal ✓'
 }
 
 function CandidatesPage() {
@@ -80,6 +84,8 @@ function CandidatesPage() {
   const [standard, setStandard] = useState('440')
   const [prodi, setProdi] = useState('')
   const [angkatan, setAngkatan] = useState('')
+  // Kegiatan yang dinilai; semua = aturan lengkap (hasil resmi disimpan).
+  const [kegiatan, setKegiatan] = useState<number[]>(SEMUA_KEGIATAN)
   const [activeThreshold, setActiveThreshold] = useState(440)
   const [result, setResult] = useState<CalculateResponse | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -159,6 +165,37 @@ function CandidatesPage() {
   const prodiOptions = (references?.prodi ?? []).filter((item) =>
     fakultasJalur.has(item.kode_fakultas),
   )
+  const semuaDicentang = kegiatan.length === SEMUA_KEGIATAN.length
+  const kegiatanParam = semuaDicentang ? undefined : kegiatan
+  const minimalList = result?.minimal ?? []
+  const minimalOf = (semester: number): string | null =>
+    semester === 5
+      ? String(Number(standard) || activeThreshold)
+      : (minimalList.find((item) => item.semester === semester)?.minimal ?? null)
+  // Kegiatan yang dinilai pada hasil yang sedang tampil.
+  const dinilai = new Set(result?.kegiatan_dinilai ?? SEMUA_KEGIATAN)
+  const syaratText = (result?.kegiatan_dinilai ?? [])
+    .map((semester) => {
+      const minimal =
+        semester === 5
+          ? String(activeThreshold)
+          : (minimalList.find((item) => item.semester === semester)?.minimal ??
+            null)
+      return `${testName(semester)} ${
+        minimal === null ? '(ada nilai)' : `≥ ${formatScore(minimal)}`
+      }`
+    })
+    .join(', ')
+
+  const toggleKegiatan = (semester: number) => {
+    setKegiatan((current) =>
+      current.includes(semester)
+        ? current.length === 1
+          ? current
+          : current.filter((item) => item !== semester)
+        : [...current, semester].sort((first, second) => first - second),
+    )
+  }
 
   const handleJalurChange = async (value: Jalur) => {
     setJalur(value)
@@ -178,6 +215,7 @@ function CandidatesPage() {
       const response = await api.calculate({
         jalur: value,
         angkatan: angkatan || undefined,
+        kegiatan: kegiatanParam,
       })
       setResult(response)
       setActiveThreshold(
@@ -207,6 +245,7 @@ function CandidatesPage() {
         jalur,
         prodi: prodi || undefined,
         angkatan: angkatan || undefined,
+        kegiatan: kegiatanParam,
         parameter,
       })
       setResult(response)
@@ -229,6 +268,7 @@ function CandidatesPage() {
         jalur,
         prodi: prodi || undefined,
         angkatan: angkatan || undefined,
+        kegiatan: result?.aturan_lengkap === false ? result.kegiatan_dinilai : undefined,
       })
     } catch (exportError: unknown) {
       setError(getErrorMessage(exportError))
@@ -248,9 +288,14 @@ function CandidatesPage() {
       <div className={styles.rule}>
         <span className={styles.ms}>rule</span>
         <p>
-          <b>Aturan Evaluasi Aktif ({JALUR_LABEL[jalur]}):</b> Standar
-          kelulusan {testName(5)} ≥ {activeThreshold} dan kelengkapan
-          skor S1–S4 dan Public Test.
+          <b>
+            {result?.aturan_lengkap === false
+              ? `Penilaian Sebagian Kegiatan (${JALUR_LABEL[jalur]}):`
+              : `Aturan Evaluasi Aktif (${JALUR_LABEL[jalur]}):`}
+          </b>{' '}
+          Direkomendasikan bila setiap kegiatan yang dinilai sudah ada nilainya
+          dan mencapai minimal
+          {syaratText ? `: ${syaratText}.` : '.'}
         </p>
       </div>
 
@@ -294,6 +339,12 @@ function CandidatesPage() {
               <select
                 id="candidate-standard"
                 value={standard}
+                disabled={!kegiatan.includes(5)}
+                title={
+                  kegiatan.includes(5)
+                    ? undefined
+                    : 'Centang Public Test untuk memakai standar ini'
+                }
                 onChange={(event) => setStandard(event.target.value)}
               >
                 {thresholdOptions.map((threshold) => (
@@ -360,6 +411,47 @@ function CandidatesPage() {
             </div>
           </div>
 
+          <fieldset className={styles.keg}>
+            <legend>Kegiatan yang dinilai</legend>
+            <div className={styles.kegList}>
+              {SEMUA_KEGIATAN.map((semester) => {
+                const checked = kegiatan.includes(semester)
+                const minimal = minimalOf(semester)
+                return (
+                  <label
+                    key={semester}
+                    className={`${styles.kegItem} ${checked ? styles.on : ''}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={checked && kegiatan.length === 1}
+                      onChange={() => toggleKegiatan(semester)}
+                    />
+                    {labelSemester(semester)} {testName(semester)}
+                    <small>
+                      {minimal === null ? 'tanpa minimal' : `≥ ${formatScore(minimal)}`}
+                    </small>
+                  </label>
+                )
+              })}
+              {!semuaDicentang && (
+                <button
+                  type="button"
+                  className={styles.kegAksi}
+                  onClick={() => setKegiatan(SEMUA_KEGIATAN)}
+                >
+                  Centang semua
+                </button>
+              )}
+            </div>
+            <p className={styles.kegNote}>
+              {semuaDicentang
+                ? 'Semua kegiatan dicentang: hasil dihitung dengan aturan lengkap dan disimpan sebagai rekomendasi resmi.'
+                : 'Sebagian kegiatan: hasil hanya untuk dilihat/diekspor, tidak menimpa rekomendasi resmi. Tekan Hitung setelah mengubah centang.'}
+            </p>
+          </fieldset>
+
           <div className={styles.fbtn}>
             <button
               type="button"
@@ -391,12 +483,17 @@ function CandidatesPage() {
                 <th>NIM</th>
                 <th>Nama</th>
                 <th>Prodi</th>
-                {[1, 2, 3, 4, 5].map((semester) => (
-                  <th key={semester} className={styles.n}>
-                    {testName(semester)} (S{semester})
+                {SEMUA_KEGIATAN.map((semester) => (
+                  <th
+                    key={semester}
+                    className={`${styles.n} ${dinilai.has(semester) ? '' : styles.na}`}
+                  >
+                    {semester === 5
+                      ? testName(semester)
+                      : `${testName(semester)} (${labelSemester(semester)})`}
                   </th>
                 ))}
-                <th>Kategori</th>
+                <th>Level Public Test</th>
                 <th>Status</th>
                 <th>Aturan Terpenuhi / Tidak</th>
               </tr>
@@ -425,26 +522,33 @@ function CandidatesPage() {
                   const ruleClass = recommended
                     ? `${styles.ar} ${styles.arOk}`
                     : styles.ar
-                  const s5Class = `${styles.n} ${styles.s5} ${
-                    candidate.s5 === null
-                      ? styles.na
-                      : Number(candidate.s5) >= activeThreshold
-                        ? ''
-                        : styles.off
-                  }`
+                  const cek = candidate.rincian.cek_kegiatan ?? []
+                  const cellClass = (semester: number) => {
+                    const nilai = candidate[NILAI_KEY[semester as keyof typeof NILAI_KEY]]
+                    const hasil = cek.find((item) => item.semester === semester)
+                    return [
+                      styles.n,
+                      semester === 5 ? styles.s5 : '',
+                      !dinilai.has(semester) || nilai === null ? styles.na : '',
+                      hasil && !hasil.tercapai ? styles.under : '',
+                      semester === 5 && hasil?.tercapai === false ? styles.off : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')
+                  }
 
                   return (
                     <tr key={candidate.nim}>
                       <td>{candidate.nim}</td>
                       <td className={styles.nm}>{candidate.nama}</td>
                       <td className={styles.pr}>{candidate.prodi.nama}</td>
-                      <td className={styles.n}>{formatScore(candidate.s1)}</td>
-                      <td className={styles.n}>{formatScore(candidate.s2)}</td>
-                      <td className={styles.n}>{formatScore(candidate.s3)}</td>
-                      <td className={styles.n}>{formatScore(candidate.s4)}</td>
-                      <td className={s5Class}>
-                        {formatScore(candidate.s5)}
-                      </td>
+                      {SEMUA_KEGIATAN.map((semester) => (
+                        <td key={semester} className={cellClass(semester)}>
+                          {formatScore(
+                            candidate[NILAI_KEY[semester as keyof typeof NILAI_KEY]],
+                          )}
+                        </td>
+                      ))}
                       <td
                         className={`${styles.kat} ${
                           incomplete ? styles.na : ''
@@ -458,7 +562,7 @@ function CandidatesPage() {
                         </span>
                       </td>
                       <td className={ruleClass}>
-                        {ruleDescription(candidate, activeThreshold, testShort)}
+                        {ruleDescription(candidate)}
                       </td>
                     </tr>
                   )

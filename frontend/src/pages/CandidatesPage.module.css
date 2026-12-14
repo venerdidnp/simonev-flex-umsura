@@ -313,3 +313,80 @@
   cursor: wait;
   opacity: 0.65;
 }
+
+/* Centang kegiatan yang dinilai (S1-Public Test). */
+.keg {
+  flex: 1 1 100%;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.keg legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  color: var(--muted);
+}
+
+.kegList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kegItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--soft);
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.kegItem input {
+  accent-color: var(--green);
+  margin: 0;
+}
+
+.kegItem.on {
+  border-color: var(--green);
+  background: #f1f8f2;
+}
+
+.kegItem small {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.kegAksi {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--green);
+  cursor: pointer;
+  padding: 8px 4px;
+}
+
+.kegNote {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+/* Nilai kegiatan terpilih di bawah minimal. */
+.kt td.under {
+  color: #b42318;
+  font-weight: 600;
+}

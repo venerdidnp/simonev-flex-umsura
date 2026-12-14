@@ -288,6 +288,8 @@ def _student_summary(nim):
         'ambang_kelulusan': rincian.get('ambang_kelulusan'),
         'kode_tes_kelulusan': rincian.get('kode_tes_kelulusan'),
         'semester_kosong': rincian.get('semester_kosong') or [],
+        # Nilai tiap kegiatan dibanding minimalnya (Mapping 550, MKU 85, ...).
+        'cek_kegiatan': rincian.get('cek_kegiatan') or [],
     }
 
 
@@ -625,6 +627,7 @@ def _fallback_answer(results):
             return (
                 f"Aturan KELULUSAN_FLEX versi {result.get('versi')} aktif: "
                 f"TOEIC minimal {parameter.get('nilai_min_kelulusan')} "
+                f"dan minimal kegiatan {parameter.get('nilai_min_kegiatan') or 'default'} "
                 f"dengan semester wajib {parameter.get('semester_wajib')}."
             )
         if result.get('jumlah_mahasiswa') is not None:

@@ -59,9 +59,28 @@ KATEGORI_TOAFL = {
     'Mumtaz (Istimewa)': {'min': 600, 'maks': 677},
 }
 
+# Nilai minimal tiap kegiatan S1-S4 (dikonfirmasi user 2026-12-14).
+# Public Test memakai nilai_min_kelulusan. Mapping sempat 500, dinaikkan
+# ke 550; MKU dan Conversation 85 (nilai AB); TOEIC Pembelajaran = Mapping.
+MIN_KEGIATAN_NON_FAI = {
+    'MAPPING': 550,
+    'MKU': 85,
+    'CONVERSATION': 85,
+    'TOEIC_PEMBELAJARAN': 550,
+}
+# FAI: kegiatan Bahasa Arab (0-100) 85. TOAFL Pembelajaran (310-677)
+# belum ditentukan: tanpa minimal (cukup ada nilainya) sampai diisi di Aturan.
+MIN_KEGIATAN_FAI = {
+    'MAPPING_ARAB': 85,
+    'MKU_ARAB': 85,
+    'CONVERSATION_ARAB': 85,
+    'TOAFL_PEMBELAJARAN': None,
+}
+
 DEFAULT_PARAMETER = {
     'kode_tes_kelulusan': 'TOEIC_INTERNASIONAL',
     'nilai_min_kelulusan': 440,
+    'nilai_min_kegiatan': MIN_KEGIATAN_NON_FAI,
     'semester_wajib': [1, 2, 3, 4, 5],
     'kategori': KATEGORI_TOEIC,
 }
@@ -71,6 +90,7 @@ DEFAULT_PARAMETER_FAI = {
     'nama': 'Standar Kelulusan Program FLEX FAI',
     'kode_tes_kelulusan': 'TOAFL_PUBLIC',
     'nilai_min_kelulusan': 400,
+    'nilai_min_kegiatan': MIN_KEGIATAN_FAI,
     'semester_wajib': [1, 2, 3, 4, 5],
     'kategori': KATEGORI_TOAFL,
 }
@@ -203,6 +223,12 @@ def save_rule(tujuan, parameter, admin):
             )
         # Rentang level sudah resmi untuk kedua jalur.
         parameter.pop('kategori_sementara', None)
+        if 'nilai_min_kegiatan' in parameter:
+            parameter['nilai_min_kegiatan'] = validasi_min_kegiatan(
+                parameter['nilai_min_kegiatan'],
+                jalur,
+                parameter['kode_tes_kelulusan'],
+            )
 
     with transaction.atomic():
         # Isi sama dengan aturan aktif: tidak perlu versi baru (mencegah
@@ -236,6 +262,43 @@ def save_rule(tujuan, parameter, admin):
             ),
         )
     return serialize_rule(rule)
+
+
+def validasi_min_kegiatan(minimal, jalur, kode_tes_kelulusan):
+    """{kode_tes: angka|None} untuk kegiatan S1-S4 jalur, dalam skala tesnya."""
+    if not isinstance(minimal, dict):
+        raise APIError('Nilai minimal kegiatan harus berupa objek.', 400)
+    jenis_map = {
+        jenis.kode_tes: jenis
+        for jenis in JenisTes.objects.filter(jalur=jalur).exclude(
+            pk=kode_tes_kelulusan,
+        )
+    }
+    hasil = {}
+    for kode_tes, nilai in minimal.items():
+        jenis = jenis_map.get(kode_tes)
+        if jenis is None:
+            raise APIError(
+                f'Kegiatan {kode_tes} tidak ada di jalur ini '
+                '(nilai minimal Public Test diatur terpisah).',
+                400,
+            )
+        if nilai in (None, ''):
+            hasil[kode_tes] = None
+            continue
+        try:
+            angka = Decimal(str(nilai))
+        except Exception as error:
+            raise APIError(f'Nilai minimal {jenis.nama} tidak valid.', 400) from error
+        if not jenis.nilai_min <= angka <= jenis.nilai_maks:
+            raise APIError(
+                f'Nilai minimal {jenis.nama} harus antara '
+                f'{format_decimal(jenis.nilai_min)} dan '
+                f'{format_decimal(jenis.nilai_maks)}.',
+                400,
+            )
+        hasil[kode_tes] = int(angka) if angka == angka.to_integral() else float(angka)
+    return hasil
 
 
 def _semester_values(parameter):
@@ -328,7 +391,51 @@ def validasi_kategori(kategori, nilai_maks, levels):
     return hasil
 
 
-def evaluate_score_map(score_map, parameter, rule=None):
+SEMUA_KEGIATAN = (1, 2, 3, 4, 5)
+
+
+def minimal_tes(kode_tes, parameter):
+    """Nilai minimal satu tes menurut aturan, atau None (tanpa minimal).
+
+    Tes kelulusan (Public Test) memakai nilai_min_kelulusan. Aturan lama
+    yang belum punya nilai_min_kegiatan memakai default jalurnya.
+    """
+    parameter = parameter or DEFAULT_PARAMETER
+    if kode_tes == parameter.get('kode_tes_kelulusan', 'TOEIC_INTERNASIONAL'):
+        return _final_threshold(parameter)
+    minimal = parameter.get('nilai_min_kegiatan')
+    if not isinstance(minimal, dict):
+        minimal = default_parameter(_jalur_parameter(parameter))[
+            'nilai_min_kegiatan'
+        ]
+    nilai = minimal.get(kode_tes)
+    return Decimal(str(nilai)) if nilai not in (None, '') else None
+
+
+def parse_kegiatan(value):
+    """Semester yang dinilai (1-5); None = aturan lengkap."""
+    if value in (None, '', []):
+        return None
+    if isinstance(value, str):
+        value = [item for item in value.split(',') if item.strip()]
+    if not isinstance(value, (list, tuple)):
+        raise APIError('Kegiatan harus berupa daftar semester.', 400)
+    try:
+        hasil = sorted({int(item) for item in value})
+    except (TypeError, ValueError) as error:
+        raise APIError('Kegiatan harus berupa angka semester.', 400) from error
+    if not hasil or any(item not in SEMUA_KEGIATAN for item in hasil):
+        raise APIError('Pilih kegiatan S1 sampai Public Test.', 400)
+    return hasil
+
+
+def evaluate_score_map(score_map, parameter, rule=None, kegiatan=None):
+    """Status rekomendasi dari skor per semester.
+
+    kegiatan: semester yang dinilai (mis. [1] untuk Mapping saja). Setiap
+    kegiatan terpilih wajib ada nilainya dan mencapai nilai minimalnya.
+    None = aturan lengkap: semester wajib aturan + Public Test.
+    """
     parameter = parameter or DEFAULT_PARAMETER
     semester_wajib = _semester_values(parameter)
     kode_tes_kelulusan = parameter.get(
@@ -336,33 +443,56 @@ def evaluate_score_map(score_map, parameter, rule=None):
         'TOEIC_INTERNASIONAL',
     )
     threshold = _final_threshold(parameter)
+    if kegiatan is None:
+        # Aturan resmi selalu menilai Public Test.
+        dinilai = sorted(set(semester_wajib) | {5})
+    else:
+        dinilai = sorted(set(kegiatan))
 
     scores_by_code = {
         skor.kode_tes_id: skor
         for skor in score_map.values()
     }
+    final_score = scores_by_code.get(kode_tes_kelulusan)
     missing_semesters = [
-        semester
-        for semester in semester_wajib
-        if semester not in score_map
+        semester for semester in dinilai if semester not in score_map
     ]
 
-    final_score = scores_by_code.get(kode_tes_kelulusan)
-    if final_score is None and kode_tes_kelulusan not in scores_by_code:
-        if 5 not in missing_semesters:
-            missing_semesters.append(5)
+    cek_kegiatan = []
+    for semester in dinilai:
+        skor = score_map.get(semester)
+        if skor is None:
+            continue
+        minimal = minimal_tes(skor.kode_tes_id, parameter)
+        cek_kegiatan.append(
+            {
+                'semester': semester,
+                'kode_tes': skor.kode_tes_id,
+                'nilai': format_decimal(skor.nilai),
+                'minimal': format_decimal(minimal) if minimal is not None else None,
+                'tercapai': minimal is None or skor.nilai >= minimal,
+            },
+        )
 
+    # Level capaian selalu dari Public Test, bila sudah ada.
+    kategori = (
+        _category_for(final_score.nilai, parameter)
+        if final_score is not None
+        else None
+    )
     rincian = {
         'semester_wajib': semester_wajib,
+        'kegiatan_dinilai': dinilai,
         'semester_terisi': sorted(score_map),
         'semester_kosong': missing_semesters,
+        'cek_kegiatan': cek_kegiatan,
         'nilai': {
             skor.kode_tes_id: format_decimal(skor.nilai)
             for skor in score_map.values()
         },
         'kode_tes_kelulusan': kode_tes_kelulusan,
         'ambang_kelulusan': format_decimal(threshold),
-        'kategori': None,
+        'kategori': kategori,
         'nilai_akhir': (
             format_decimal(final_score.nilai)
             if final_score is not None
@@ -372,26 +502,36 @@ def evaluate_score_map(score_map, parameter, rule=None):
     if rule is not None:
         rincian['aturan_versi'] = rule.versi
 
-    if missing_semesters or final_score is None:
-        rincian['semester_kosong'] = sorted(set(missing_semesters))
-        return {
-            'status': HasilRekomendasi.Status.DATA_BELUM_LENGKAP,
-            'kategori': None,
-            'rincian': rincian,
-        }
-
-    kategori = _category_for(final_score.nilai, parameter)
-    rincian['kategori'] = kategori
-    status = (
-        HasilRekomendasi.Status.RECOMMENDED
-        if final_score.nilai >= threshold
-        else HasilRekomendasi.Status.NOT_RECOMMENDED
-    )
+    if missing_semesters:
+        status = HasilRekomendasi.Status.DATA_BELUM_LENGKAP
+    elif all(item['tercapai'] for item in cek_kegiatan):
+        status = HasilRekomendasi.Status.RECOMMENDED
+    else:
+        status = HasilRekomendasi.Status.NOT_RECOMMENDED
     return {
         'status': status,
         'kategori': kategori,
         'rincian': rincian,
     }
+
+
+def daftar_minimal(jalur, parameter):
+    """Kegiatan S1-Public Test jalur beserta nilai minimalnya."""
+    return [
+        {
+            'semester': jenis.semester,
+            'kode_tes': jenis.kode_tes,
+            'nama': jenis.nama,
+            'nilai_min': format_decimal(jenis.nilai_min),
+            'nilai_maks': format_decimal(jenis.nilai_maks),
+            'minimal': (
+                format_decimal(minimal)
+                if (minimal := minimal_tes(jenis.kode_tes, parameter)) is not None
+                else None
+            ),
+        }
+        for jenis in JenisTes.objects.filter(jalur=jalur).order_by('semester')
+    ]
 
 
 def get_score_map(mahasiswa):
@@ -469,9 +609,55 @@ def calculate_recommendations(admin, filters):
     ):
         raise APIError('Parameter simulasi harus berupa objek JSON.', 400)
 
+    kegiatan = parse_kegiatan(filters.get('kegiatan'))
     rule = ensure_active_rule(jalur, admin)
-
     parameter = parameter_simulation or rule.parameter
+    hasil = _hitung_kandidat(
+        jalur,
+        tujuan,
+        rule,
+        parameter,
+        filters,
+        kegiatan,
+        simulasi=parameter_simulation is not None,
+    )
+    # Hasil resmi hanya disimpan untuk aturan lengkap; centang sebagian
+    # kegiatan adalah tampilan sementara (tidak menimpa hasil tersimpan).
+    if hasil['lengkap']:
+        student_ids = [row.nim_id for row in hasil['rows']]
+        with transaction.atomic():
+            HasilRekomendasi.objects.filter(
+                nim_id__in=student_ids,
+                tujuan=tujuan,
+                versi=rule,
+            ).delete()
+            HasilRekomendasi.objects.bulk_create(hasil['rows'])
+    return hasil['data']
+
+
+def kandidat_untuk_ekspor(filters):
+    """Kandidat seperti di halaman Kandidat (tanpa menyimpan hasil)."""
+    jalur = parse_jalur(filters.get('jalur'))
+    rule, parameter = active_rule_parameter(jalur)
+    return _hitung_kandidat(
+        jalur,
+        tujuan_for_jalur(jalur),
+        rule,
+        parameter,
+        filters,
+        parse_kegiatan(filters.get('kegiatan')),
+    )['data']
+
+
+def _hitung_kandidat(
+    jalur,
+    tujuan,
+    rule,
+    parameter,
+    filters,
+    kegiatan,
+    simulasi=False,
+):
     students = list(
         _student_queryset(
             prodi=filters.get('prodi'),
@@ -490,6 +676,12 @@ def calculate_recommendations(admin, filters):
         for skor in skor_rows:
             score_map_by_nim[skor.nim_id][skor.kode_tes.semester] = skor
 
+    lengkap = kegiatan is None or set(kegiatan) >= (
+        set(_semester_values(parameter)) | {5}
+    )
+    if lengkap:
+        kegiatan = None
+
     hasil_rows = []
     hasil_data = []
     for student in students:
@@ -497,9 +689,10 @@ def calculate_recommendations(admin, filters):
             score_map_by_nim[student.nim],
             parameter,
             rule=rule,
+            kegiatan=kegiatan,
         )
         rincian = evaluation['rincian']
-        if parameter_simulation is not None:
+        if simulasi:
             rincian['simulasi'] = True
         hasil_rows.append(
             HasilRekomendasi(
@@ -552,14 +745,6 @@ def calculate_recommendations(admin, filters):
             },
         )
 
-    with transaction.atomic():
-        HasilRekomendasi.objects.filter(
-            nim_id__in=student_ids,
-            tujuan=tujuan,
-            versi=rule,
-        ).delete()
-        HasilRekomendasi.objects.bulk_create(hasil_rows)
-
     summary = {
         'total': len(hasil_data),
         'recommended': sum(
@@ -579,14 +764,22 @@ def calculate_recommendations(admin, filters):
         ),
     }
 
+    dinilai = kegiatan or sorted(set(_semester_values(parameter)) | {5})
     return {
-        'aturan': serialize_rule(rule),
-        'parameter': parameter,
-        'filter': {
-            'prodi': filters.get('prodi') or None,
-            'angkatan': filters.get('angkatan') or None,
-            'jalur': jalur,
+        'lengkap': lengkap,
+        'rows': hasil_rows,
+        'data': {
+            'aturan': serialize_rule(rule) if rule is not None else None,
+            'parameter': parameter,
+            'filter': {
+                'prodi': filters.get('prodi') or None,
+                'angkatan': filters.get('angkatan') or None,
+                'jalur': jalur,
+            },
+            'kegiatan_dinilai': dinilai,
+            'aturan_lengkap': lengkap,
+            'minimal': daftar_minimal(jalur, parameter),
+            'ringkasan': summary,
+            'hasil': hasil_data,
         },
-        'ringkasan': summary,
-        'hasil': hasil_data,
     }

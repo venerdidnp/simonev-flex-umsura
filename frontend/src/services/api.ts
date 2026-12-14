@@ -628,8 +628,20 @@ export type TrendPoint = {
   nilai: string | null
 }
 
+/** Nilai satu kegiatan dibanding minimalnya (null = tanpa minimal). */
+export type CekKegiatan = {
+  semester: number
+  kode_tes: string
+  nilai: string
+  minimal: string | null
+  tercapai: boolean
+}
+
 export type RecommendationDetail = {
   semester_wajib: number[]
+  /** Semester yang dinilai (dicentang); tidak ada di hasil lama. */
+  kegiatan_dinilai?: number[]
+  cek_kegiatan?: CekKegiatan[]
   semester_terisi: number[]
   semester_kosong: number[]
   nilai: Record<string, string>
@@ -880,6 +892,8 @@ export const LEVEL_JALUR: Record<Jalur, readonly string[]> = {
 export type RuleParameter = {
   kode_tes_kelulusan?: string
   nilai_min_kelulusan?: number
+  /** Nilai minimal kegiatan S1-S4 per kode tes; null = tanpa minimal. */
+  nilai_min_kegiatan?: Record<string, number | null>
   semester_wajib?: number[]
   kategori?: Record<string, RuleCategory>
   nama?: string
@@ -933,13 +947,26 @@ export type CandidateResult = {
   rincian: RecommendationDetail
 }
 
+export type MinimalKegiatan = {
+  semester: number
+  kode_tes: string
+  nama: string
+  nilai_min: string
+  nilai_maks: string
+  minimal: string | null
+}
+
 export type CalculateResponse = {
-  aturan: Rule
+  aturan: Rule | null
   parameter: RuleParameter
   filter: {
     prodi: string | null
     angkatan: string | null
   }
+  kegiatan_dinilai: number[]
+  /** False bila hanya sebagian kegiatan dicentang (hasil tidak disimpan). */
+  aturan_lengkap: boolean
+  minimal: MinimalKegiatan[]
   ringkasan: {
     total: number
     recommended: number
@@ -1383,6 +1410,8 @@ export const api = {
     jalur?: Jalur
     prodi?: string
     angkatan?: string | number
+    /** Semester yang dinilai; kosong = aturan lengkap. */
+    kegiatan?: number[]
     parameter?: RuleParameter
   }) {
     return request<CalculateResponse>('/rekomendasi/hitung', {

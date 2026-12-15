@@ -8,8 +8,8 @@ semua kolom atau hanya satu. Tidak ada tes ulang (kolom "Tes 2" ditolak).
 
 Laporan Pusat Bahasa (Skor Listening, Skor Reading, Total) juga bisa
 langsung diunggah: admin memilih kegiatan untuk kolom "Total", komponen
-diabaikan, dan Total 0 dianggap tidak hadir. Semua sheet yang baris
-pertamanya berisi kolom NIM dibaca; sheet lain (jadwal, grafik) dilewati.
+diabaikan, dan Total 0 dianggap tidak hadir. Hanya sheet yang aktif
+(terbuka saat file disimpan) yang dibaca, satu sheet per unggahan.
 
 Setiap sel dibandingkan dengan data di sistem:
   BARU     belum ada di sistem          -> disimpan
@@ -322,14 +322,16 @@ def _baca_baris(worksheet, sheet, nim_col, nama_col, tanggal_col, kolom, urutan)
 
 
 def _baca_file(workbook, kegiatan_total, alias, semester_valid, semester_lulus):
-    """Baca semua sheet yang berisi daftar skor (baris 1 punya kolom NIM).
+    """Baca sheet yang aktif saja (sheet yang terbuka saat file disimpan).
 
-    Sheet lain (jadwal, rekap, grafik) dilewati dan dilaporkan di pratinjau.
+    File laporan berisi banyak sheet (jadwal, rekap, grafik, per fakultas);
+    admin membuka sheet yang mau diimpor, menyimpan, lalu mengunggah.
     """
     dibaca = []
     sheet_info = []
     ada_total = False
-    for worksheet in workbook.worksheets:
+    aktif = workbook.active
+    for worksheet in [aktif] if aktif is not None else []:
         try:
             header_cells = next(worksheet.iter_rows(min_row=1, max_row=1))
         except StopIteration:
@@ -369,16 +371,20 @@ def _baca_file(workbook, kegiatan_total, alias, semester_valid, semester_lulus):
         dibaca.append((worksheet, hasil))
 
     if not dibaca:
+        nama_aktif = aktif.title if aktif is not None else '-'
+        alasan = sheet_info[0]['alasan'] if sheet_info else 'sheet kosong'
         raise APIError(
             (
-                'Tidak ada sheet berisi daftar skor. Baris pertama sheet harus '
-                'berisi judul kolom NIM, Nama, dan kolom nilai (S1-S4, '
-                '"Public Test", nama tes, atau "Total").'
+                f'Sheet aktif "{nama_aktif}" bukan daftar skor ({alasan}). '
+                'Buka sheet yang mau diimpor di Excel, simpan, lalu unggah '
+                'ulang. Baris pertama sheet harus berisi judul kolom NIM, '
+                'Nama, dan kolom nilai (S1-S4, "Public Test", nama tes, '
+                'atau "Total").'
             ),
             400,
         )
 
-    # Gabungan kolom nilai dari semua sheet, urut S1..Public Test.
+    # Kolom nilai sheet ini, urut S1..Public Test.
     gabungan = {}
     diabaikan = []
     ada_tanggal = False

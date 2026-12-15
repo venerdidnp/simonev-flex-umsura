@@ -185,8 +185,6 @@ function ImporGabunganPreview({
     kunciBerubah.length > 0 && approved.size === kunciBerubah.length
   const ditolak = ringkasan.ditolak + ringkasan.baris_ditolak
   const sheetDibaca = (preview.sheet ?? []).filter((item) => item.dibaca)
-  const sheetDilewati = (preview.sheet ?? []).filter((item) => !item.dibaca)
-  const banyakSheet = sheetDibaca.length > 1
   const bisaSimpan =
     ringkasan.baru + approved.size + ringkasan.mahasiswa_baru > 0 && !isSaving
   const rows = preview.baris.filter((row) => cocok(row, filter))
@@ -322,11 +320,10 @@ function ImporGabunganPreview({
         </div>
         {sheetDibaca.length > 0 && (
           <p className={styles.gNote}>
-            Sheet dibaca: {sheetDibaca.map((item) => `${item.nama} (${item.baris})`).join(', ')}
-            {sheetDilewati.length > 0 &&
-              ` • dilewati (bukan daftar skor): ${sheetDilewati
-                .map((item) => item.nama)
-                .join(', ')}`}
+            Sheet dibaca: <b>{sheetDibaca.map((item) => item.nama).join(', ')}</b>{' '}
+            ({sheetDibaca.reduce((jumlah, item) => jumlah + item.baris, 0)}{' '}
+            baris). Sheet lain di file tidak dibaca; untuk mengimpornya, buka
+            sheet tersebut di Excel, simpan, lalu unggah lagi.
           </p>
         )}
         {(ringkasan.tidak_hadir ?? 0) > 0 && (
@@ -363,7 +360,6 @@ function ImporGabunganPreview({
                   className={row.valid ? undefined : styles.err}
                 >
                   <td>
-                    {banyakSheet && row.sheet ? `${row.sheet} \u00b7 ` : ''}
                     {row.baris}
                   </td>
                   <td>{row.nim || '—'}</td>

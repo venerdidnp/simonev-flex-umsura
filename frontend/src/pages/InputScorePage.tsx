@@ -841,8 +841,9 @@ function InputScorePage() {
                   <span className={styles.cap}>
                     Untuk file laporan Pusat Bahasa (Skor Listening, Skor
                     Reading, Total): hanya kolom Total yang dibaca, komponen
-                    diabaikan, Total 0 dianggap tidak hadir. Semua sheet
-                    fakultas dibaca sekaligus; FAI otomatis ke tes Arab.
+                    diabaikan, Total 0 dianggap tidak hadir. Hanya sheet yang
+                    terbuka saat file disimpan yang dibaca (satu sheet per
+                    unggahan); FAI otomatis ke tes Arab.
                   </span>
                 </div>
               )}

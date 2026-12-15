@@ -619,6 +619,7 @@ function DashboardPage() {
     <AppLayout
       activeNav="dashboard"
       label="Dashboard Analitik"
+      labelSebagaiH1={peserta !== 'MAHASISWA'}
       labelIcon={dashboardIcon}
       actions={
         <>

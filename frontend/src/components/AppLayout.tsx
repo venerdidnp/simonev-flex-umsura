@@ -90,6 +90,11 @@ type AppLayoutProps = {
   label: string
   labelIcon: ReactNode
   actions?: ReactNode
+  /**
+   * Label halaman dijadikan judul tingkat 1 (a11y). Matikan bila halaman
+   * sudah punya <h1> sendiri, agar tidak ada dua h1 dalam satu halaman.
+   */
+  labelSebagaiH1?: boolean
   children: ReactNode
 }
 
@@ -98,6 +103,7 @@ function AppLayout({
   label,
   labelIcon,
   actions,
+  labelSebagaiH1 = true,
   children,
 }: AppLayoutProps) {
   const { admin, logout } = useAuth()
@@ -280,9 +286,13 @@ function AppLayout({
         </div>
       </aside>
 
-      <div className={styles.main}>
+      <main className={styles.main}>
         <header className={styles.top}>
-          <div className={styles.label}>
+          <div
+            className={styles.label}
+            role={labelSebagaiH1 ? 'heading' : undefined}
+            aria-level={labelSebagaiH1 ? 1 : undefined}
+          >
             {typeof labelIcon === 'string' ? (
               <img src={labelIcon} alt="" aria-hidden="true" />
             ) : (
@@ -293,7 +303,7 @@ function AppLayout({
           {actions && <div className={styles.ctrl}>{actions}</div>}
         </header>
         {children}
-      </div>
+      </main>
       <ChatAssistant />
     </div>
   )

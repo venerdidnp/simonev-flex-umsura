@@ -314,6 +314,7 @@ function SearchPage() {
             value={query}
             placeholder="Cari berdasarkan NIM atau nama mahasiswa"
             aria-label="Cari mahasiswa"
+            autoFocus
             autoComplete="off"
             role="combobox"
             aria-expanded={daftarTampil}

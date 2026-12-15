@@ -904,7 +904,8 @@
 }
 
 .gUbah s {
-  color: #8d6e63;
+  /* Kontras >= 5,5:1 di latar chip biasa dan terpilih (sebelumnya #8d6e63 = 4,35:1). */
+  color: #795548;
   font-weight: 500;
 }
 
@@ -920,7 +921,8 @@
 }
 
 .imp td.gDim {
-  color: #93a597;
+  /* --muted: kontras >= 5:1 di semua latar baris (sebelumnya #93a597 = 2,4:1). */
+  color: var(--muted);
 }
 
 .cnt.gCntUbah {

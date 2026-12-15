@@ -413,7 +413,9 @@ def _semester_legend_text():
 
 
 def _semester_legend_html():
-    items = ''.join(
+    # Dipisah spasi agar baris boleh turun di antara item (tiap item tetap utuh);
+    # tanpa spasi, seluruh deretan menjadi satu kata dan terpotong di tepi kertas.
+    items = ' '.join(
         f'<span class="item"><b>{escape(kode)}</b> = {escape(nama)}</span>'
         for kode, nama in _semester_legend_items()
     )
@@ -1287,14 +1289,15 @@ PDF_CSS = """
   }
   .legend .item { white-space: nowrap; margin-right: 3mm; }
 
-  table.data { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+  /* Font tabel 10pt (target UI >= 10pt); padding dirapatkan agar tetap muat A4 potret. */
+  table.data { width: 100%; border-collapse: collapse; font-size: 10pt; }
   table.data thead { display: table-header-group; }
   table.data th {
     background: #1b5e20; color: #fff; font-weight: 700; text-align: left;
-    padding: 2mm 1.6mm; border: 0.5pt solid #1b5e20; vertical-align: middle;
+    padding: 2mm 1mm; border: 0.5pt solid #1b5e20; vertical-align: middle;
   }
   table.data td {
-    padding: 1.4mm 1.6mm; border-bottom: 0.5pt solid #cfdcd2;
+    padding: 1.4mm 1mm; border-bottom: 0.5pt solid #cfdcd2;
     vertical-align: top;
   }
   table.data tbody tr:nth-child(even) td { background: #f3f8f4; }

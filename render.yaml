@@ -2,7 +2,7 @@
 # Nilai rahasia (sync: false) diisi di dashboard Render, bukan di file ini.
 services:
   - type: web
-    name: simonev-flex-umsura
+    name: flex-pusba-umsura
     runtime: docker
     plan: free
     # Samakan dengan region Supabase (Singapore) agar akses database cepat.

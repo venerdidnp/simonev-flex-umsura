@@ -9,6 +9,7 @@ from django.utils import timezone
 from flex.models import (
     Admin,
     AturanRekomendasi,
+    Fakultas,
     HasilRekomendasi,
     JenisTes,
     Jalur,
@@ -596,13 +597,18 @@ def serialize_hasil(hasil):
     }
 
 
-def _student_queryset(prodi=None, angkatan=None, jalur=None):
+def _student_queryset(prodi=None, angkatan=None, jalur=None, kode_fakultas=None):
     queryset = Mahasiswa.objects.select_related(
         'kode_prodi',
         'kode_prodi__kode_fakultas',
     ).order_by('nim')
     if jalur is not None:
         queryset = queryset.filter(kode_prodi__kode_fakultas__jalur=jalur)
+
+    if kode_fakultas:
+        if not Fakultas.objects.filter(pk=kode_fakultas).exists():
+            raise APIError('Fakultas tidak ditemukan.', 404)
+        queryset = queryset.filter(kode_prodi__kode_fakultas_id=kode_fakultas)
 
     if prodi:
         if not Prodi.objects.filter(pk=prodi).exists():
@@ -698,6 +704,7 @@ def _hitung_kandidat(
             prodi=filters.get('prodi'),
             angkatan=filters.get('angkatan'),
             jalur=jalur,
+            kode_fakultas=filters.get('kode_fakultas'),
         ),
     )
     student_ids = [student.nim for student in students]

@@ -60,6 +60,8 @@ def _filter_label(filters):
         'jalur',
         'kode_tes',
         'kegiatan',
+        'urut',
+        'teratas',
         'tujuan',
         'nim',
         'q',
@@ -579,6 +581,12 @@ def _rekap_kegiatan(filters, jenis_tes):
         key=lambda mahasiswa: (-nilai[mahasiswa.nim], mahasiswa.nim),
     )
     belum = [mahasiswa for mahasiswa in students if mahasiswa.nim not in nilai]
+    # Statistik tetap untuk seluruh lingkup; tabel bisa dibatasi N terbaik.
+    sudah_semua = sudah
+    teratas = _teratas(filters)
+    if teratas is not None:
+        sudah = sudah[:teratas]
+        belum = []
 
     # Public Test: tampilkan semester saat tes diambil dan statusnya.
     kode_lulus, _ = aturan_kelulusan(jenis_tes.jalur)
@@ -640,11 +648,11 @@ def _rekap_kegiatan(filters, jenis_tes):
         f'{jenis_tes.nilai_min.normalize():f}\u2013'
         f'{jenis_tes.nilai_maks.normalize():f})'
     )
-    daftar_nilai = [nilai[mahasiswa.nim] for mahasiswa in sudah]
+    daftar_nilai = [nilai[mahasiswa.nim] for mahasiswa in sudah_semua]
     info = scope['rows'] + [
         ['Kegiatan', kegiatan],
         ['Jumlah Mahasiswa', len(students)],
-        ['Sudah Mengikuti Tes', len(sudah)],
+        ['Sudah Mengikuti Tes', len(sudah_semua)],
         ['Belum Mengikuti Tes', len(belum)],
     ]
     if minimal is not None:
@@ -652,7 +660,7 @@ def _rekap_kegiatan(filters, jenis_tes):
         info.append(
             [
                 f'Capai Minimal (\u2265 {_angka(minimal)})',
-                f'{capai} dari {len(sudah)} yang sudah tes',
+                f'{capai} dari {len(sudah_semua)} yang sudah tes',
             ],
         )
     if daftar_nilai:
@@ -665,6 +673,10 @@ def _rekap_kegiatan(filters, jenis_tes):
                 ['Nilai Tertinggi', format_decimal(max(daftar_nilai))],
             ],
         )
+    if teratas is not None:
+        info.append(
+            ['Ditampilkan', f'{len(sudah)} terbaik dari {len(sudah_semua)} yang sudah tes'],
+        )
     if kelulusan:
         info.extend(
             _info_status_s5(
@@ -673,7 +685,11 @@ def _rekap_kegiatan(filters, jenis_tes):
             ),
         )
     return {
-        'title': f'Rekap Skor {judul_tes}',
+        'title': (
+            f'{teratas} Terbaik {judul_tes}'
+            if teratas is not None
+            else f'Rekap Skor {judul_tes}'
+        ),
         'subtitle': scope['judul'],
         'header': f"{judul_tes} \u2022 {scope['judul']}",
         'info': info,
@@ -702,7 +718,11 @@ def _rekap_seluruh(filters):
     jenis_list = list(
         JenisTes.objects.filter(jalur=jalur).order_by('semester'),
     )
-    peringkat = peringkat_seluruh_kegiatan(students, jenis_list)
+    peringkat_semua = peringkat_seluruh_kegiatan(students, jenis_list)
+    teratas = _teratas(filters)
+    peringkat = (
+        peringkat_semua[:teratas] if teratas is not None else peringkat_semua
+    )
 
     rows = []
     for nomor, item in enumerate(peringkat, start=1):
@@ -733,13 +753,20 @@ def _rekap_seluruh(filters):
         )
     info = scope['rows'] + [
         ['Jumlah Mahasiswa', jumlah],
-        ['Nilai Lengkap (diperingkat)', len(peringkat)],
-        ['Belum Lengkap (tidak diperingkat)', jumlah - len(peringkat)],
+        ['Nilai Lengkap (diperingkat)', len(peringkat_semua)],
+        ['Belum Lengkap (tidak diperingkat)', jumlah - len(peringkat_semua)],
+        *(
+            [['Ditampilkan', f'{len(peringkat)} terbaik dari {len(peringkat_semua)}']]
+            if teratas is not None
+            else []
+        ),
         ['Metode Peringkat', METODE_SEMUA],
     ]
     pertama = headers.index('Angkatan')
     return {
-        'title': f'Peringkat {judul}',
+        'title': (
+            f'{teratas} Terbaik {judul}' if teratas is not None else f'Peringkat {judul}'
+        ),
         'subtitle': scope['judul'],
         'header': f"{judul} • {scope['judul']}",
         'info': info,
@@ -865,6 +892,59 @@ def _angka(value):
     return f'{Decimal(str(value)).normalize():f}'
 
 
+def _urutkan_kandidat(hasil, urut):
+    """Urutan sama dengan halaman Kandidat: urut = '5-desc' / '1-asc'.
+
+    Yang belum punya nilai kegiatan itu selalu di bawah; '' = bawaan.
+    """
+    try:
+        semester_text, arah = str(urut or '').split('-')
+        kunci = f's{int(semester_text)}'
+    except ValueError:
+        return hasil
+    if kunci not in {'s1', 's2', 's3', 's4', 's5'} or arah not in {'asc', 'desc'}:
+        return hasil
+    faktor = 1 if arah == 'asc' else -1
+    ada = [item for item in hasil if item.get(kunci) not in (None, '')]
+    kosong = [item for item in hasil if item.get(kunci) in (None, '')]
+    ada.sort(
+        key=lambda item: (
+            faktor * Decimal(str(item[kunci])),
+            item['nama'],
+            item['nim'],
+        ),
+    )
+    kosong.sort(key=lambda item: (item['nama'], item['nim']))
+    return ada + kosong
+
+
+def _teratas(filters):
+    """Batas N terbaik (sama dengan panel Dashboard: 20/10/5), atau None."""
+    value = filters.get('teratas')
+    if value in (None, ''):
+        return None
+    try:
+        jumlah = int(value)
+    except (TypeError, ValueError) as error:
+        raise APIError('Jumlah teratas tidak valid.', 400) from error
+    if not 1 <= jumlah <= 1000:
+        raise APIError('Jumlah teratas harus 1 sampai 1000.', 400)
+    return jumlah
+
+
+def _label_urut(urut):
+    """'5-desc' -> 'Public Test: tertinggi ke terendah'; '' -> None."""
+    try:
+        semester_text, arah = str(urut or '').split('-')
+        semester = int(semester_text)
+    except ValueError:
+        return None
+    if semester not in range(1, 6) or arah not in {'asc', 'desc'}:
+        return None
+    teks = 'tertinggi ke terendah' if arah == 'desc' else 'terendah ke tertinggi'
+    return f'{semester_label(semester)}: {teks}'
+
+
 def _kandidat_data(filters):
     """Kandidat dengan kegiatan yang dicentang (sama dengan halaman)."""
     scope = _scope(filters)
@@ -889,6 +969,19 @@ def _kandidat_data(filters):
             return 'Di bawah minimal: ' + ', '.join(kurang)
         return 'Semua kegiatan capai minimal'
 
+    ditampilkan = _urutkan_kandidat(
+        [item for data in daftar_data for item in data['hasil']],
+        filters.get('urut'),
+    )
+    # Dashboard "Rekomendasi Kandidat Terbaik": hanya RECOMMENDED, N teratas.
+    status = str(filters.get('status') or '').strip().upper()
+    if status:
+        ditampilkan = [item for item in ditampilkan if item['status'] == status]
+    teratas = _teratas(filters)
+    jumlah_sesuai = len(ditampilkan)
+    if teratas is not None:
+        ditampilkan = ditampilkan[:teratas]
+
     rows = [
         [
             item['nim'],
@@ -900,8 +993,7 @@ def _kandidat_data(filters):
             item['kategori'] or '—',
             keterangan(item),
         ]
-        for data in daftar_data
-        for item in data['hasil']
+        for item in ditampilkan
     ]
 
     def syarat_jalur(data):
@@ -939,7 +1031,11 @@ def _kandidat_data(filters):
         )
     }
     return {
-        'title': 'Kandidat Rekomendasi Program FLEX',
+        'title': (
+            f'{teratas} Kandidat Rekomendasi Terbaik'
+            if teratas is not None
+            else 'Kandidat Rekomendasi Program FLEX'
+        ),
         'subtitle': scope['judul'],
         'header': f"Kandidat Rekomendasi • {scope['judul']}",
         'info': scope['rows'] + [
@@ -956,6 +1052,22 @@ def _kandidat_data(filters):
                 f"{ringkasan['data_belum_lengkap']} data belum lengkap "
                 f"dari {ringkasan['total']} mahasiswa",
             ],
+            *([['Urutan', _label_urut(filters.get('urut'))]] if _label_urut(filters.get('urut')) else []),
+            *(
+                [
+                    [
+                        'Ditampilkan',
+                        f'{len(ditampilkan)} teratas dari {jumlah_sesuai}'
+                        + (
+                            ' kandidat direkomendasikan'
+                            if status == HasilRekomendasi.Status.RECOMMENDED
+                            else ' mahasiswa'
+                        ),
+                    ],
+                ]
+                if teratas is not None
+                else []
+            ),
         ],
         'legend': True,
         'table': _table(

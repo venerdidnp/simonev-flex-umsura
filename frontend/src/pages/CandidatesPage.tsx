@@ -69,6 +69,31 @@ const samaKegiatan = (first: number[], second: number[]): boolean =>
 
 const NILAI_KEY = { 1: 's1', 2: 's2', 3: 's3', 4: 's4', 5: 's5' } as const
 
+/**
+ * Urutkan kandidat menurut nilai satu kegiatan: urut = '5-desc' (Public Test
+ * tertinggi dulu) atau '1-asc' (S1 terendah dulu). Yang belum punya nilai
+ * selalu di bawah. Sama dengan urutan di PDF (backend).
+ */
+function urutkanKandidat(
+  hasil: CandidateResult[],
+  urut: string,
+): CandidateResult[] {
+  const [semesterText, arah] = urut.split('-')
+  const key = NILAI_KEY[Number(semesterText) as keyof typeof NILAI_KEY]
+  if (!key) return hasil
+  const faktor = arah === 'asc' ? 1 : -1
+  return [...hasil].sort((first, second) => {
+    const a = numberValue(first[key])
+    const b = numberValue(second[key])
+    if (a === null || b === null) {
+      if (a !== b) return a === null ? 1 : -1
+    } else if (a !== b) {
+      return (a - b) * faktor
+    }
+    return first.nama.localeCompare(second.nama) || first.nim.localeCompare(second.nim)
+  })
+}
+
 function ruleDescription(candidate: CandidateResult): string {
   const missing = candidate.rincian.semester_kosong
   if (candidate.status === 'DATA_BELUM_LENGKAP') {
@@ -96,6 +121,8 @@ function CandidatesPage() {
   const [standard, setStandard] = useState('440')
   const [prodi, setProdi] = useState('')
   const [angkatan, setAngkatan] = useState('')
+  // '' = bawaan (NIM); '5-desc' = Public Test tertinggi dulu, dst.
+  const [urut, setUrut] = useState('')
   // Kegiatan yang dinilai; default = kegiatan wajib aturan (hasil resmi disimpan).
   const [kegiatan, setKegiatan] = useState<number[]>(SEMUA_KEGIATAN)
   const [activeThreshold, setActiveThreshold] = useState(440)
@@ -191,6 +218,8 @@ function CandidatesPage() {
       : (minimalList.find((item) => item.semester === semester)?.minimal ?? null)
   // Kegiatan yang dinilai pada hasil yang sedang tampil.
   const dinilai = new Set(result?.kegiatan_dinilai ?? SEMUA_KEGIATAN)
+  // Urutan hanya untuk kegiatan yang sedang dinilai; selain itu kembali bawaan.
+  const urutAktif = dinilai.has(Number(urut.split('-')[0])) ? urut : ''
   const syaratText = (result?.kegiatan_dinilai ?? [])
     .map((semester) => {
       const minimal =
@@ -286,6 +315,7 @@ function CandidatesPage() {
         prodi: prodi || undefined,
         angkatan: angkatan || undefined,
         kegiatan: result?.kegiatan_dinilai,
+        urut: urutAktif || undefined,
       })
     } catch (exportError: unknown) {
       setError(getErrorMessage(exportError))
@@ -294,7 +324,8 @@ function CandidatesPage() {
     }
   }
 
-  const candidates = result?.hasil ?? []
+  // Urutan tabel (langsung, tanpa Hitung ulang); dipakai juga saat ekspor PDF.
+  const candidates = urutkanKandidat(result?.hasil ?? [], urutAktif)
 
   return (
     <AppLayout
@@ -418,6 +449,41 @@ function CandidatesPage() {
                     {year}
                   </option>
                 ))}
+              </select>
+              <img
+                className={styles.sel}
+                src={chevronDownIcon}
+                alt=""
+                aria-hidden="true"
+              />
+            </div>
+          </div>
+
+          <div className={styles.fl}>
+            <label htmlFor="candidate-urut">Urutkan</label>
+            <div className={styles.selw}>
+              <select
+                id="candidate-urut"
+                value={urutAktif}
+                onChange={(event) => setUrut(event.target.value)}
+              >
+                <option value="">Bawaan (NIM)</option>
+                {SEMUA_KEGIATAN.filter((semester) => dinilai.has(semester)).flatMap(
+                  (semester) => {
+                    const nama =
+                      semester === 5
+                        ? testName(semester)
+                        : `${labelSemester(semester)} ${testName(semester)}`
+                    return [
+                      <option key={`${semester}-desc`} value={`${semester}-desc`}>
+                        {nama}: tertinggi → terendah
+                      </option>,
+                      <option key={`${semester}-asc`} value={`${semester}-asc`}>
+                        {nama}: terendah → tertinggi
+                      </option>,
+                    ]
+                  },
+                )}
               </select>
               <img
                 className={styles.sel}

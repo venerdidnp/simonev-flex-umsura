@@ -471,11 +471,32 @@ function DashboardPage() {
   }
 
   // Rekap satu kegiatan (mis. Mapping S1) tanpa menunggu Public Test.
-  const handleExportKegiatan = async (kodeTes: string) => {
+  // Sama dengan tabel "Rekomendasi Kandidat Terbaik": RECOMMENDED, urut
+  // Public Test tertinggi, N teratas (20 universitas, 10 fakultas, 5 prodi).
+  const handleExportKandidatTerbaik = async () => {
+    if (!candidates) return
     setIsExporting(true)
     setExportError('')
     try {
-      await openPreview('rekap', { ...rekapFilters(), kode_tes: kodeTes })
+      await openPreview('kandidat', {
+        ...rekapFilters(),
+        status: 'RECOMMENDED',
+        urut: `${SEMESTER_PUBLIC_TEST}-desc`,
+        teratas: candidates.jumlah_maks,
+      })
+    } catch (exportFailure: unknown) {
+      setExportError(getErrorMessage(exportFailure))
+    } finally {
+      setIsExporting(false)
+    }
+  }
+
+  const handleExportKegiatan = async (kodeTes: string, teratas: number) => {
+    setIsExporting(true)
+    setExportError('')
+    try {
+      // Sama dengan daftar di panel: 20 universitas, 10 fakultas, 5 prodi.
+      await openPreview('rekap', { ...rekapFilters(), kode_tes: kodeTes, teratas })
     } catch (exportFailure: unknown) {
       setExportError(getErrorMessage(exportFailure))
     } finally {
@@ -1043,6 +1064,19 @@ function DashboardPage() {
             {current.level === 'universitas' ? 'Kampus' : current.nama}
           </span>
         </div>
+        <div className={styles.kegiatanBar}>
+          <button
+            type="button"
+            className={styles.pillbtn}
+            onClick={() => void handleExportKandidatTerbaik()}
+            disabled={!candidates || candidates.total === 0 || isExporting}
+          >
+            <img src={printIcon} alt="" aria-hidden="true" />
+            {isExporting
+              ? 'Menyiapkan...'
+              : `Ekspor PDF ${candidates?.jumlah_maks ?? ''} Kandidat Terbaik`}
+          </button>
+        </div>
         <div
           className={styles.candList}
           tabIndex={0}
@@ -1098,7 +1132,7 @@ function DashboardPage() {
         angkatan={angkatan}
         jalur={jalur}
         isExporting={isExporting}
-        onExport={(kodeTes) => void handleExportKegiatan(kodeTes)}
+        onExport={(kodeTes, teratas) => void handleExportKegiatan(kodeTes, teratas)}
       />
       </>
       )}

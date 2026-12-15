@@ -18,7 +18,8 @@ type TerbaikKegiatanProps = {
   angkatan: string
   jalur: Jalur
   isExporting: boolean
-  onExport: (kodeTes: string) => void
+  /** Ekspor PDF N terbaik (sama dengan daftar di panel: 20/10/5). */
+  onExport: (kodeTes: string, teratas: number) => void
 }
 
 type Loaded = {
@@ -152,13 +153,13 @@ function TerbaikKegiatan({
         <button
           type="button"
           className={styles.pillbtn}
-          onClick={() => selected && onExport(selected)}
-          disabled={!selected || isExporting}
+          onClick={() => selected && data && onExport(selected, data.jumlah_maks)}
+          disabled={!selected || !data || isExporting}
         >
           <img src={printIcon} alt="" aria-hidden="true" />
           {isExporting
             ? 'Menyiapkan...'
-            : `Ekspor PDF ${semua ? 'Semua' : dipilih?.label ?? ''}`}
+            : `Ekspor PDF ${data?.jumlah_maks ?? ''} Terbaik ${semua ? 'Semua' : dipilih?.label ?? ''}`}
         </button>
       </div>
 

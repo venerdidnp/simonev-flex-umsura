@@ -93,6 +93,11 @@ KOSONG = 'KOSONG'
 TEKS_KOSONG = {'', '-', '--', '–', '—'}
 HEADER_NIM = {'nim', 'no nim', 'nomor induk mahasiswa'}
 HEADER_NAMA = {'nama', 'nama mahasiswa'}
+# Prodi di file hanya ditampilkan untuk membantu mengecek NIM salah ketik;
+# prodi mahasiswa tetap ditentukan dari NIM.
+HEADER_PRODI = {'prodi', 'program studi', 'nama prodi'}
+# Batas koreksi NIM yang boleh dikirim dari pratinjau.
+MAKS_KOREKSI = 5000
 # Kolom nilai akhir di laporan Pusat Bahasa (komponen Listening/Reading
 # diabaikan); dipetakan ke kegiatan yang dipilih admin.
 # ("Nilai Total" / "Nilai Akhir" jadi "total" / "akhir" setelah awalan "nilai" dibuang.)
@@ -172,6 +177,7 @@ def _kolom_tes(
     nim_col = None
     nama_col = None
     tanggal_col = None
+    prodi_col = None
     kolom = []
     diabaikan = []
     dipakai = {}
@@ -189,6 +195,9 @@ def _kolom_tes(
             continue
         if h in HEADER_TANGGAL and tanggal_col is None:
             tanggal_col = index
+            continue
+        if h in HEADER_PRODI and prodi_col is None:
+            prodi_col = index
             continue
 
         percobaan = 1
@@ -252,7 +261,7 @@ def _kolom_tes(
     if not kolom and nama_col is None:
         raise _SheetDilewati('tidak ada kolom Nama maupun kolom nilai')
     kolom.sort(key=lambda item: (item['semester'], item['percobaan']))
-    return nim_col, nama_col, tanggal_col, kolom, diabaikan, ada_total
+    return nim_col, nama_col, tanggal_col, kolom, diabaikan, ada_total, prodi_col
 
 
 def _baca_nilai(value):
@@ -269,6 +278,28 @@ def _baca_nilai(value):
     return nilai.quantize(DUA_DESIMAL, rounding=ROUND_HALF_UP), None
 
 
+def _teks_prodi(value):
+    text = ' '.join(str(value).split()) if value is not None else ''
+    return text[:100] or None
+
+
+def kunci_baris(sheet, baris):
+    """Kunci baris di file untuk koreksi NIM (sheet + nomor baris)."""
+    return f'{sheet}|{baris}'
+
+
+def _terapkan_koreksi(raw_rows, koreksi):
+    """Ganti NIM salah ketik dengan NIM yang dibetulkan admin."""
+    if not koreksi:
+        return
+    for raw in raw_rows:
+        nim_baru = koreksi.get(kunci_baris(raw['sheet'], raw['baris']))
+        if nim_baru is None or nim_baru == raw['nim']:
+            continue
+        raw['nim_file'] = raw['nim']
+        raw['nim'] = nim_baru
+
+
 def _teks_sel(value):
     if value is None:
         return None
@@ -276,11 +307,20 @@ def _teks_sel(value):
     return text[:20] if text else None
 
 
-def _baca_baris(worksheet, sheet, nim_col, nama_col, tanggal_col, kolom, urutan):
+def _baca_baris(
+    worksheet,
+    sheet,
+    nim_col,
+    nama_col,
+    tanggal_col,
+    kolom,
+    urutan,
+    prodi_col=None,
+):
     """Baris data satu sheet; sel disejajarkan dengan urutan kolom gabungan."""
     raw_rows = []
     max_col = max(
-        [nim_col, nama_col or 0, tanggal_col or 0]
+        [nim_col, nama_col or 0, tanggal_col or 0, prodi_col or 0]
         + [k['index'] for k in kolom],
     )
     per_kunci = {(k['semester'], k['percobaan']): k for k in kolom}
@@ -316,6 +356,9 @@ def _baca_baris(worksheet, sheet, nim_col, nama_col, tanggal_col, kolom, urutan)
                 'sel': sel,
                 'total': total,
                 'tanggal': tanggal,
+                'prodi_file': (
+                    _teks_prodi(values[prodi_col]) if prodi_col is not None else None
+                ),
             },
         )
     return raw_rows
@@ -388,7 +431,7 @@ def _baca_file(workbook, kegiatan_total, alias, semester_valid, semester_lulus):
     gabungan = {}
     diabaikan = []
     ada_tanggal = False
-    for _, (_, _, tanggal_col, kolom, abaikan, _) in dibaca:
+    for _, (_, _, tanggal_col, kolom, abaikan, _, _) in dibaca:
         ada_tanggal = ada_tanggal or tanggal_col is not None
         for judul in abaikan:
             if judul not in diabaikan:
@@ -415,7 +458,7 @@ def _baca_file(workbook, kegiatan_total, alias, semester_valid, semester_lulus):
         )
 
     raw_rows = []
-    for worksheet, (nim_col, nama_col, tanggal_col, kolom, _, _) in dibaca:
+    for worksheet, (nim_col, nama_col, tanggal_col, kolom, _, _, prodi_col) in dibaca:
         rows = _baca_baris(
             worksheet,
             worksheet.title,
@@ -424,6 +467,7 @@ def _baca_file(workbook, kegiatan_total, alias, semester_valid, semester_lulus):
             tanggal_col,
             kolom,
             urutan,
+            prodi_col,
         )
         sheet_info.append(
             {
@@ -449,6 +493,18 @@ def _baca_file(workbook, kegiatan_total, alias, semester_valid, semester_lulus):
     return kolom_gabungan, diabaikan, ada_tanggal, raw_rows, sheet_info
 
 
+def _prodi_nim(resolver, nim, mahasiswa, info_baru):
+    """Nama prodi menurut NIM (terdaftar, atau dari kode prodi di NIM)."""
+    if mahasiswa is not None:
+        return mahasiswa.kode_prodi.nama
+    if info_baru is not None:
+        return info_baru['prodi'].nama
+    if not NIM_PATTERN.match(nim or ''):
+        return None
+    info, _ = resolver.resolve(nim)
+    return info['prodi'].nama if info else None
+
+
 def _skor_sistem(nims):
     """{(nim, kode_tes, percobaan): (id_skor, nilai, tanggal_tes)}."""
     result = {}
@@ -460,7 +516,13 @@ def _skor_sistem(nims):
     return result
 
 
-def _validasi(file_path, terapkan=None, tanggal_tes=None, kegiatan_total=None):
+def _validasi(
+    file_path,
+    terapkan=None,
+    tanggal_tes=None,
+    kegiatan_total=None,
+    koreksi=None,
+):
     """Baca dan bandingkan isi file dengan data di sistem.
 
     terapkan: kumpulan kunci sel BERUBAH yang disetujui admin, atau None
@@ -468,6 +530,7 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None, kegiatan_total=None):
     tanggal_tes: tanggal Public Test untuk nilai Public Test baru; kolom
     "Tanggal Tes" di file (jika ada) mengalahkannya per baris.
     kegiatan_total: semester untuk kolom "Total" (laporan Pusat Bahasa).
+    koreksi: {kunci_baris: NIM benar} untuk NIM yang salah ketik di file.
     """
     try:
         workbook = load_workbook(
@@ -494,6 +557,8 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None, kegiatan_total=None):
     finally:
         workbook.close()
 
+    _terapkan_koreksi(raw_rows, koreksi)
+
     nim_counts = {}
     for raw in raw_rows:
         raw_nim = raw['nim']
@@ -513,6 +578,7 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None, kegiatan_total=None):
 
     ringkasan = {
         'total': len(raw_rows),
+        'nim_dikoreksi': sum(1 for raw in raw_rows if raw.get('nim_file')),
         'baris_ditolak': 0,
         'mahasiswa_baru': 0,
         BARU: 0,
@@ -548,7 +614,12 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None, kegiatan_total=None):
         row_payload = {
             'baris': row_number,
             'sheet': raw['sheet'],
+            'kunci_baris': kunci_baris(raw['sheet'], row_number),
             'nim': raw_nim,
+            # NIM asli di file bila sudah dibetulkan admin.
+            'nim_file': raw.get('nim_file'),
+            'prodi_file': raw.get('prodi_file'),
+            'prodi_nim': _prodi_nim(resolver, raw_nim, mahasiswa, info_baru),
             'nama': nama,
             'valid': alasan is None,
             'alasan': alasan,
@@ -749,8 +820,14 @@ def _validasi(file_path, terapkan=None, tanggal_tes=None, kegiatan_total=None):
             's5_tanpa_tanggal': ringkasan['s5_tanpa_tanggal'],
             'peringatan': ringkasan['peringatan'],
             'tidak_hadir': ringkasan['tidak_hadir'],
+            'nim_dikoreksi': ringkasan['nim_dikoreksi'],
         },
         'ada_kolom_tanggal': ada_tanggal,
+        'koreksi': [
+            {'nim_file': raw['nim_file'], 'nim': raw['nim']}
+            for raw in raw_rows
+            if raw.get('nim_file')
+        ],
         'sheet': sheet_info,
         'rows': rows,
         'simpan': simpan,
@@ -767,6 +844,72 @@ def _parse_kegiatan_total(value):
         return int(value)
     except (TypeError, ValueError) as error:
         raise APIError('Kegiatan untuk kolom Total tidak valid.', 400) from error
+
+
+def _payload(metadata, parsed):
+    tanggal = metadata.get('tanggal_tes')
+    return {
+        'token': metadata['token'],
+        'mode': MODE,
+        'nama_berkas': metadata.get('nama_berkas', ''),
+        'kedaluwarsa_pada': datetime.fromtimestamp(
+            float(metadata['created_at']) + settings.FLEX_IMPORT_TOKEN_TTL,
+            tz=timezone.get_current_timezone(),
+        ).isoformat(),
+        'kolom': parsed['kolom'],
+        'kolom_diabaikan': parsed['kolom_diabaikan'],
+        'tanggal_tes': tanggal,
+        'ada_kolom_tanggal': parsed['ada_kolom_tanggal'],
+        'sheet': parsed['sheet'],
+        'kegiatan_total': metadata.get('kegiatan_total'),
+        'koreksi_nim': metadata.get('koreksi_nim') or {},
+        'ringkasan': parsed['ringkasan'],
+        'baris': parsed['rows'],
+    }
+
+
+def _parse_koreksi(value):
+    """{kunci_baris: NIM}; NIM kosong = batalkan koreksi baris itu."""
+    if value in (None, ''):
+        return {}
+    if not isinstance(value, dict) or len(value) > MAKS_KOREKSI:
+        raise APIError('Daftar koreksi NIM tidak valid.', 400)
+    result = {}
+    for kunci_item, nim in value.items():
+        if not isinstance(kunci_item, str) or len(kunci_item) > 120:
+            raise APIError('Daftar koreksi NIM tidak valid.', 400)
+        if nim is None:
+            nim = ''
+        if not isinstance(nim, (str, int)):
+            raise APIError('Daftar koreksi NIM tidak valid.', 400)
+        nim = _normalize_nim(nim)
+        if nim and not NIM_PATTERN.match(nim):
+            raise APIError(f'NIM koreksi "{nim}": {PESAN_FORMAT_NIM}.', 400)
+        result[kunci_item] = nim
+    return result
+
+
+def koreksi_gabungan(token, admin, koreksi):
+    """Betulkan NIM salah ketik di pratinjau, lalu validasi ulang."""
+    file_path, metadata_path, metadata = _load_preview(token, admin)
+    if metadata.get('mode') != MODE:
+        raise APIError('Pratinjau ini bukan impor gabungan.', 400)
+    gabungan = dict(metadata.get('koreksi_nim') or {})
+    for kunci_item, nim in _parse_koreksi(koreksi).items():
+        if nim:
+            gabungan[kunci_item] = nim
+        else:
+            gabungan.pop(kunci_item, None)
+    tanggal = metadata.get('tanggal_tes')
+    parsed = _validasi(
+        file_path,
+        tanggal_tes=date.fromisoformat(tanggal) if tanggal else None,
+        kegiatan_total=metadata.get('kegiatan_total'),
+        koreksi=gabungan,
+    )
+    metadata['koreksi_nim'] = gabungan
+    _write_metadata(metadata_path, metadata)
+    return _payload(metadata, parsed)
 
 
 def preview_gabungan(uploaded_file, admin, tanggal_tes=None, kegiatan_total=None):
@@ -790,19 +933,18 @@ def preview_gabungan(uploaded_file, admin, tanggal_tes=None, kegiatan_total=None
             tanggal_tes=tanggal,
             kegiatan_total=kegiatan_total,
         )
-        _write_metadata(
-            metadata_path,
-            {
-                'token': token,
-                'mode': MODE,
-                'tanggal_tes': tanggal.isoformat() if tanggal else None,
-                'peserta': Peserta.MAHASISWA,
-                'kegiatan_total': kegiatan_total,
-                'nama_berkas': filename[:255],
-                'created_at': created_at,
-                'admin_id': admin.pk,
-            },
-        )
+        metadata = {
+            'token': token,
+            'mode': MODE,
+            'tanggal_tes': tanggal.isoformat() if tanggal else None,
+            'peserta': Peserta.MAHASISWA,
+            'kegiatan_total': kegiatan_total,
+            'koreksi_nim': {},
+            'nama_berkas': filename[:255],
+            'created_at': created_at,
+            'admin_id': admin.pk,
+        }
+        _write_metadata(metadata_path, metadata)
     except Exception:
         for path in (file_path, metadata_path):
             try:
@@ -811,23 +953,7 @@ def preview_gabungan(uploaded_file, admin, tanggal_tes=None, kegiatan_total=None
                 pass
         raise
 
-    return {
-        'token': token,
-        'mode': MODE,
-        'nama_berkas': filename,
-        'kedaluwarsa_pada': datetime.fromtimestamp(
-            created_at + settings.FLEX_IMPORT_TOKEN_TTL,
-            tz=timezone.get_current_timezone(),
-        ).isoformat(),
-        'kolom': parsed['kolom'],
-        'kolom_diabaikan': parsed['kolom_diabaikan'],
-        'tanggal_tes': tanggal.isoformat() if tanggal else None,
-        'ada_kolom_tanggal': parsed['ada_kolom_tanggal'],
-        'sheet': parsed['sheet'],
-        'kegiatan_total': kegiatan_total,
-        'ringkasan': parsed['ringkasan'],
-        'baris': parsed['rows'],
-    }
+    return _payload(metadata, parsed)
 
 
 def _parse_terapkan(value):
@@ -852,6 +978,11 @@ def _detail_log(batch, parsed, ubah):
         f'ditolak, {len(parsed["mahasiswa_baru"])} mahasiswa baru '
         'didaftarkan.'
     )
+    if parsed.get('koreksi'):
+        detail += ' Koreksi NIM: ' + '; '.join(
+            f"{item['nim_file']} → {item['nim']}"
+            for item in parsed['koreksi'][:MAKS_DETAIL_LOG]
+        ) + '.'
     if ubah:
         items = [
             f'{item["nim"]} {item["kode_tes"]}'
@@ -877,6 +1008,7 @@ def confirm_gabungan(token, admin, terapkan=None):
         _parse_terapkan(terapkan),
         date.fromisoformat(tanggal) if tanggal else None,
         metadata.get('kegiatan_total'),
+        metadata.get('koreksi_nim') or None,
     )
     simpan = parsed['simpan']
     ubah = parsed['ubah']

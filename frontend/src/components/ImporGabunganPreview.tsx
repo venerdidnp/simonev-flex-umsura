@@ -163,16 +163,43 @@ function ImporGabunganPreview({
   isCancelling,
   onSave,
   onCancel,
+  onKoreksi,
 }: {
   preview: Preview
   isSaving: boolean
   isCancelling: boolean
   onSave: (terapkan: string[]) => void
   onCancel: () => void
+  /** Kirim koreksi NIM; pratinjau dimuat ulang oleh halaman. */
+  onKoreksi: (koreksi: Record<string, string>) => Promise<boolean>
 }) {
   const [approved, setApproved] = useState<Set<string>>(() => new Set())
   const [filter, setFilter] = useState<Filter>('semua')
+  // Koreksi NIM yang sedang diketik (belum diterapkan): kunci_baris -> NIM.
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const [isKoreksi, setIsKoreksi] = useState(false)
   const { ringkasan } = preview
+  const jumlahDraft = Object.keys(draft).length
+
+  const mulaiUbah = (row: ImporGabunganRow) => {
+    if (!row.kunci_baris) return
+    setDraft((current) => ({ ...current, [row.kunci_baris as string]: row.nim }))
+  }
+
+  const batalUbah = (kunci: string) => {
+    setDraft((current) => {
+      const next = { ...current }
+      delete next[kunci]
+      return next
+    })
+  }
+
+  const terapkanKoreksi = async (koreksi: Record<string, string>) => {
+    setIsKoreksi(true)
+    const berhasil = await onKoreksi(koreksi)
+    setIsKoreksi(false)
+    if (berhasil) setDraft({})
+  }
 
   const kunciBerubah = preview.baris.flatMap((row) =>
     row.valid
@@ -185,8 +212,12 @@ function ImporGabunganPreview({
     kunciBerubah.length > 0 && approved.size === kunciBerubah.length
   const ditolak = ringkasan.ditolak + ringkasan.baris_ditolak
   const sheetDibaca = (preview.sheet ?? []).filter((item) => item.dibaca)
+  // Koreksi NIM yang belum diterapkan harus diterapkan atau dibatalkan dulu.
   const bisaSimpan =
-    ringkasan.baru + approved.size + ringkasan.mahasiswa_baru > 0 && !isSaving
+    ringkasan.baru + approved.size + ringkasan.mahasiswa_baru > 0 &&
+    !isSaving &&
+    !isKoreksi &&
+    jumlahDraft === 0
   const rows = preview.baris.filter((row) => cocok(row, filter))
 
   const toggle = (kunci: string) => {
@@ -338,6 +369,36 @@ function ImporGabunganPreview({
           </p>
         )}
 
+        <div className={styles.nimBar} role="status">
+          <span>
+            {jumlahDraft > 0
+              ? `${jumlahDraft} koreksi NIM belum diterapkan.`
+              : (ringkasan.nim_dikoreksi ?? 0) > 0
+                ? `${ringkasan.nim_dikoreksi} NIM sudah dibetulkan (file Excel tidak diubah).`
+                : 'NIM salah ketik (mis. NIM ganda)? Klik "Ubah" di kolom NIM; bandingkan Prodi di File dengan Prodi menurut NIM.'}
+          </span>
+          {jumlahDraft > 0 && (
+            <span className={styles.nimBarActions}>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={isKoreksi}
+                onClick={() => setDraft({})}
+              >
+                Batal Semua
+              </button>
+              <button
+                type="button"
+                className={styles.save}
+                disabled={isKoreksi || isSaving}
+                onClick={() => void terapkanKoreksi(draft)}
+              >
+                {isKoreksi ? 'Mengecek...' : `Terapkan ${jumlahDraft} Koreksi NIM`}
+              </button>
+            </span>
+          )}
+        </div>
+
         <div className={styles.tw}>
           <table className={`${styles.imp} ${styles.gTable}`}>
             <thead>
@@ -345,6 +406,12 @@ function ImporGabunganPreview({
                 <th>Baris</th>
                 <th>NIM</th>
                 <th>Nama</th>
+                <th title="Prodi yang tertulis di file (hanya informasi)">
+                  Prodi di File
+                </th>
+                <th title="Prodi menurut kode prodi di NIM">
+                  Prodi menurut NIM
+                </th>
                 {preview.kolom.map((kolom) => (
                   <th key={kolom.kolom} className={styles.n} title={kolom.judul}>
                     {kolom.kolom}
@@ -362,13 +429,70 @@ function ImporGabunganPreview({
                   <td>
                     {row.baris}
                   </td>
-                  <td>{row.nim || '—'}</td>
+                  <td className={styles.nimCell}>
+                    {row.kunci_baris && draft[row.kunci_baris] !== undefined ? (
+                      <span className={styles.nimEdit}>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={12}
+                          aria-label={`NIM baris ${row.baris}`}
+                          value={draft[row.kunci_baris]}
+                          onChange={(event) => {
+                            const kunci = row.kunci_baris as string
+                            const nilai = event.target.value.replace(/\D/g, '')
+                            setDraft((current) => ({ ...current, [kunci]: nilai }))
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className={styles.nimLink}
+                          onClick={() => batalUbah(row.kunci_baris as string)}
+                        >
+                          Batal
+                        </button>
+                      </span>
+                    ) : (
+                      <>
+                        {row.nim || '—'}
+                        {row.kunci_baris && (
+                          <button
+                            type="button"
+                            className={styles.nimLink}
+                            disabled={isKoreksi || isSaving}
+                            onClick={() => mulaiUbah(row)}
+                          >
+                            Ubah
+                          </button>
+                        )}
+                        {row.nim_file && (
+                          <small className={styles.nimFile}>
+                            Di file: {row.nim_file}{' '}
+                            <button
+                              type="button"
+                              className={styles.nimLink}
+                              disabled={isKoreksi || isSaving}
+                              onClick={() =>
+                                void terapkanKoreksi({
+                                  [row.kunci_baris as string]: '',
+                                })
+                              }
+                            >
+                              Kembalikan
+                            </button>
+                          </small>
+                        )}
+                      </>
+                    )}
+                  </td>
                   <td>
                     {row.nama || '—'}
                     {row.mahasiswa_baru && (
                       <span className={styles.baruTag}>Baru</span>
                     )}
                   </td>
+                  <td className={styles.gDim}>{row.prodi_file || '—'}</td>
+                  <td>{row.prodi_nim || '—'}</td>
                   {row.sel.map((sel) => (
                     <Sel
                       key={sel.kolom}
@@ -383,7 +507,7 @@ function ImporGabunganPreview({
               ))}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={preview.kolom.length + 4} className={styles.gDim}>
+                  <td colSpan={preview.kolom.length + 6} className={styles.gDim}>
                     Tidak ada baris untuk saringan ini.
                   </td>
                 </tr>

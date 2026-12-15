@@ -448,6 +448,22 @@ function InputScorePage() {
     setError('')
   }
 
+  // Betulkan NIM salah ketik di pratinjau; hasil validasi ulang menggantikan pratinjau.
+  const handleKoreksiGabungan = async (
+    koreksi: Record<string, string>,
+  ): Promise<boolean> => {
+    if (!gabPreview) return false
+    setError('')
+    try {
+      const response = await api.koreksiImportGabungan(gabPreview.token, koreksi)
+      setGabPreview(response)
+      return true
+    } catch (koreksiError: unknown) {
+      setError(getErrorMessage(koreksiError))
+      return false
+    }
+  }
+
   const handleSaveGabungan = async (terapkan: string[]) => {
     if (!gabPreview) return
 
@@ -1099,6 +1115,7 @@ function InputScorePage() {
               isCancelling={isCancelling}
               onSave={(terapkan) => void handleSaveGabungan(terapkan)}
               onCancel={() => void handleCancelGabungan()}
+              onKoreksi={handleKoreksiGabungan}
             />
           )}
 

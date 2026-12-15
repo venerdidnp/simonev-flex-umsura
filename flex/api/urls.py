@@ -41,6 +41,11 @@ urlpatterns = [
         name='impor-gabungan-pratinjau',
     ),
     path(
+        'impor/gabungan/<str:token>/koreksi',
+        impor.koreksi_gabungan_view,
+        name='impor-gabungan-koreksi',
+    ),
+    path(
         'impor/gabungan/<str:token>/konfirmasi',
         impor.konfirmasi_gabungan,
         name='impor-gabungan-konfirmasi',

@@ -818,6 +818,14 @@ export type ImporGabunganRow = {
   baris: number
   /** Nama sheet asal (file laporan berisi beberapa sheet fakultas). */
   sheet?: string
+  /** Kunci baris untuk koreksi NIM (sheet + nomor baris). */
+  kunci_baris?: string
+  /** NIM asli di file bila sudah dibetulkan admin. */
+  nim_file?: string | null
+  /** Prodi tertulis di file (hanya informasi). */
+  prodi_file?: string | null
+  /** Prodi menurut NIM (terdaftar atau dari kode prodi di NIM). */
+  prodi_nim?: string | null
   nim: string
   nama: string
   valid: boolean
@@ -840,6 +848,8 @@ export type ImporGabunganPreview = {
   sheet?: { nama: string; dibaca: boolean; baris: number; alasan: string | null }[]
   /** Semester yang dipakai untuk kolom "Total" (null = tidak dipilih). */
   kegiatan_total?: number | null
+  /** Koreksi NIM yang sudah diterapkan: kunci_baris -> NIM benar. */
+  koreksi_nim?: Record<string, string>
   ringkasan: {
     total: number
     baris_ditolak: number
@@ -853,6 +863,8 @@ export type ImporGabunganPreview = {
     peringatan?: number
     /** Total 0 (komponen kosong) dianggap tidak hadir. */
     tidak_hadir?: number
+    /** Baris yang NIM-nya dibetulkan admin. */
+    nim_dikoreksi?: number
   }
   baris: ImporGabunganRow[]
 }
@@ -1365,6 +1377,14 @@ export const api = {
       method: 'POST',
       body: formData,
     })
+  },
+
+  /** Betulkan NIM salah ketik di pratinjau (NIM kosong = batalkan koreksi). */
+  koreksiImportGabungan(token: string, koreksi: Record<string, string>) {
+    return request<ImporGabunganPreview>(
+      `/impor/gabungan/${encodeURIComponent(token)}/koreksi`,
+      { method: 'POST', body: jsonBody({ koreksi }) },
+    )
   },
 
   confirmImportGabungan(token: string, terapkan: string[]) {

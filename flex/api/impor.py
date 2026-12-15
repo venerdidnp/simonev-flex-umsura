@@ -4,6 +4,7 @@ from flex.api.common import api_view, json_response, parse_body
 from flex.services.impor_gabungan_service import (
     confirm_gabungan,
     generate_template_gabungan,
+    koreksi_gabungan,
     preview_gabungan,
 )
 from flex.services.impor_service import (
@@ -52,6 +53,15 @@ def pratinjau_gabungan(request):
             tanggal_tes=request.POST.get('tanggal_tes'),
             kegiatan_total=request.POST.get('kegiatan_total'),
         ),
+    )
+
+
+@api_view('POST')
+def koreksi_gabungan_view(request, token):
+    """Betulkan NIM salah ketik di pratinjau impor gabungan."""
+    data = parse_body(request)
+    return json_response(
+        koreksi_gabungan(token, request.flex_admin, data.get('koreksi')),
     )
 
 

@@ -138,7 +138,9 @@ function AppLayout({
     setIsMenuOpen(false)
     if (returnFocus) menuButtonRef.current?.focus()
   }
+  // Username email: inisial dari bagian sebelum "@" (venerdi.dinarsa -> VD).
   const initials = (admin?.username ?? 'AP')
+    .split('@')[0]
     .split(/[^A-Za-z0-9]+/)
     .filter(Boolean)
     .map((part) => part[0])

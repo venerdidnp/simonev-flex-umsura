@@ -13,7 +13,9 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 import os
 import tempfile
 from pathlib import Path
+from urllib.parse import parse_qsl, unquote, urlsplit
 
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -37,6 +39,10 @@ ALLOWED_HOSTS = [
     for host in os.getenv('ALLOWED_HOSTS', '').split(',')
     if host.strip()
 ]
+# Render mengisi RENDER_EXTERNAL_HOSTNAME (mis. nama-app.onrender.com).
+RENDER_HOST = os.getenv('RENDER_EXTERNAL_HOSTNAME', '').strip()
+if RENDER_HOST and RENDER_HOST not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(RENDER_HOST)
 
 
 def _env_bool(name, default):
@@ -59,13 +65,17 @@ SECURE_HSTS_SECONDS = int(os.getenv('SECURE_HSTS_SECONDS', '0') or 0)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = False
 # Isi BEHIND_PROXY=True jika Django berada di belakang Nginx/load balancer
 # yang meneruskan header X-Forwarded-Proto (tanpa ini SSL redirect berulang).
-if _env_bool('BEHIND_PROXY', False):
+# Di Render (dan Cloudflare Tunnel) HTTPS diurus proxy, jadi default True
+# saat berjalan di Render.
+if _env_bool('BEHIND_PROXY', bool(RENDER_HOST)):
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
     for origin in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',')
     if origin.strip()
 ]
+if RENDER_HOST and f'https://{RENDER_HOST}' not in CSRF_TRUSTED_ORIGINS:
+    CSRF_TRUSTED_ORIGINS.append(f'https://{RENDER_HOST}')
 SECURE_REFERRER_POLICY = 'same-origin'
 SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin'
 X_FRAME_OPTIONS = 'DENY'
@@ -123,8 +133,44 @@ DB_USER = os.getenv('DB_USER', '').strip()
 DB_PASSWORD = os.getenv('DB_PASSWORD', '')
 DB_HOST = os.getenv('DB_HOST', '').strip()
 DB_PORT = os.getenv('DB_PORT', '').strip()
+# PostgreSQL (mis. Supabase): satu connection string, mis.
+# postgresql://user:password@host:5432/postgres
+DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
 
-if DB_ENGINE and DB_NAME:
+
+def _postgres_dari_url(url):
+    """Konfigurasi DATABASES dari DATABASE_URL PostgreSQL (wajib SSL)."""
+    parsed = urlsplit(url)
+    if parsed.scheme not in ('postgres', 'postgresql'):
+        raise ImproperlyConfigured(
+            'DATABASE_URL harus diawali postgresql:// (PostgreSQL/Supabase).',
+        )
+    query = dict(parse_qsl(parsed.query))
+    port = parsed.port or 5432
+    options = {'sslmode': query.get('sslmode', 'require')}
+    config = {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': unquote(parsed.path.lstrip('/')) or 'postgres',
+        'USER': unquote(parsed.username or ''),
+        'PASSWORD': unquote(parsed.password or ''),
+        'HOST': parsed.hostname or '',
+        'PORT': str(port),
+        'OPTIONS': options,
+        # Pakai ulang koneksi sebentar; health check membuang koneksi mati.
+        'CONN_MAX_AGE': int(os.getenv('DB_CONN_MAX_AGE', '60') or 0),
+        'CONN_HEALTH_CHECKS': True,
+    }
+    # Pooler mode transaksi Supabase (port 6543) tidak mendukung server-side
+    # cursor dan koneksi yang disimpan lama.
+    if port == 6543:
+        config['DISABLE_SERVER_SIDE_CURSORS'] = True
+        config['CONN_MAX_AGE'] = 0
+    return config
+
+
+if DATABASE_URL:
+    DATABASES = {'default': _postgres_dari_url(DATABASE_URL)}
+elif DB_ENGINE and DB_NAME:
     import pymysql
 
     pymysql.install_as_MySQLdb()

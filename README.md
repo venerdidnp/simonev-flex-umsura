@@ -8,7 +8,8 @@ Pusat Bahasa UMSURA
 
 - Python 3.12 atau lebih baru
 - Node.js 20.19 atau lebih baru
-- SQLite (default) atau MySQL
+- SQLite (default), PostgreSQL/Supabase, atau MySQL
+- Docker (hanya untuk deploy)
 
 ## Setup Backend
 
@@ -47,10 +48,11 @@ Jalankan dari root project.
    python -c "import secrets; print(secrets.token_urlsafe(50))"
    ```
 
-   Biarkan semua variabel `DB_*` kosong untuk memakai SQLite
-   (`db.sqlite3`). Untuk MySQL, isi `DB_ENGINE` dengan
-   `django.db.backends.mysql` beserta nama database, user, password,
-   host, dan port.
+   Biarkan `DATABASE_URL` dan semua variabel `DB_*` kosong untuk memakai
+   SQLite (`db.sqlite3`). Untuk PostgreSQL/Supabase, isi `DATABASE_URL`
+   (lihat [Deploy](#deploy-render--supabase)). Untuk MySQL, isi
+   `DB_ENGINE` dengan `django.db.backends.mysql` beserta nama database,
+   user, password, host, dan port.
 
 4. Jalankan migrasi:
 
@@ -128,7 +130,10 @@ Chatbot di Dashboard memakai Groq dan hanya aktif setelah API key diisi.
 
 Tanpa `GROQ_API_KEY`, aplikasi tetap berjalan tetapi endpoint chatbot
 mengembalikan `503`. Endpoint chat tersedia di `POST /api/v1/chat` dan
-memerlukan sesi admin.~
+memerlukan sesi admin.
+
+Catatan data: saat admin bertanya, data mahasiswa yang relevan (nama,
+NIM, nilai) dikirim ke Groq untuk dijawab.
 
 ## Perintah Pemeriksaan
 
@@ -137,21 +142,153 @@ python manage.py check
 cd frontend && npm run lint && npm run build
 ```
 
+## Deploy (Render + Supabase)
+
+Aplikasi dijalankan dengan Docker (`Dockerfile`): frontend di-build,
+library PDF (WeasyPrint) dipasang, lalu `docker-entrypoint.sh`
+menjalankan `migrate` dan Gunicorn (timeout 120 detik karena ekspor PDF
+besar bisa lebih dari 30 detik). Image yang sama bisa dipakai di server
+lain (mis. STB ARM) tanpa mengubah kode.
+
+Yang dibutuhkan: akun **GitHub** (repo boleh private), **Supabase**
+(database), dan **Render** (aplikasi). Semuanya punya paket gratis.
+
+### 1. Database di Supabase
+
+1. Buat project baru di Supabase. Pilih region terdekat (mis.
+   Singapore) dan simpan password database.
+2. Buka **Connect**, pilih **Session pooler**, salin connection
+   string-nya (port `5432`). Ganti `[YOUR-PASSWORD]` dengan password
+   database. Jika password mengandung `@`, `/`, `#`, atau `:`, tulis
+   dalam bentuk encode (`@` → `%40`, `/` → `%2F`, `#` → `%23`,
+   `:` → `%3A`).
+
+   ```text
+   postgresql://postgres.xxxx:PASSWORD@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres
+   ```
+
+   Pakai Session pooler, bukan Direct connection: koneksi langsung
+   Supabase memakai IPv6, sedangkan banyak hosting (termasuk paket
+   gratis) hanya IPv4.
+
+### 2. Pindahkan data lokal ke Supabase
+
+Jalankan di laptop (folder project, virtualenv aktif).
+
+1. Ekspor data dari SQLite lokal:
+
+   ```bash
+   python manage.py dumpdata \
+       --exclude contenttypes --exclude auth.permission \
+       --exclude sessions --exclude admin.logentry \
+       -o data_flex.json
+   ```
+
+2. Buat tabel di Supabase lalu muat datanya (connection string hanya
+   dipakai di terminal ini, tidak disimpan):
+
+   ```bash
+   export DATABASE_URL='postgresql://postgres.xxxx:PASSWORD@...pooler.supabase.com:5432/postgres'
+   python manage.py migrate
+   python manage.py loaddata data_flex.json
+   ```
+
+3. Akun admin ikut terbawa. Username boleh berupa email (mis.
+   `pusba@um-surabaya.ac.id`). Pastikan tidak ada akun yang masih
+   memakai password dummy `seed_dummy` di bawah; ganti password atau
+   buat akun dengan:
+
+   ```bash
+   python manage.py buat_admin pusba@um-surabaya.ac.id
+   unset DATABASE_URL
+   ```
+
+4. Hapus `data_flex.json` setelah selesai karena berisi data mahasiswa
+   dan hash password (file ini sudah diabaikan Git).
+
+### 3. Aplikasi di Render
+
+1. Push repo ke GitHub.
+2. Di Render: **New → Blueprint**, pilih repo ini. Render membaca
+   `render.yaml` (web service Docker, paket free). Alternatif manual:
+   **New → Web Service**, pilih repo, runtime **Docker**, plan **Free**.
+3. Isi Environment variable:
+
+   | Variabel | Isi |
+   |---|---|
+   | `DATABASE_URL` | connection string Supabase (langkah 1) |
+   | `GROQ_API_KEY` | API key Groq |
+   | `DEBUG` | `False` (sudah diisi blueprint) |
+   | `SECRET_KEY` | dibuat otomatis oleh blueprint; jika manual, buat baru (jangan pakai yang dari laptop) |
+   | `GUNICORN_WORKERS` | `1` (RAM paket free kecil) |
+   | `SECURE_HSTS_SECONDS` | `3600` |
+
+   `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, dan `BEHIND_PROXY` untuk
+   alamat `*.onrender.com` diatur otomatis. Jika memakai domain sendiri,
+   tambahkan domain itu ke `ALLOWED_HOSTS` dan
+   `CSRF_TRUSTED_ORIGINS=https://domain-anda`.
+4. Deploy. Setiap push ke GitHub memicu deploy ulang. Migrasi database
+   dijalankan otomatis saat aplikasi start.
+
+### Batasan paket gratis
+
+- **Render free** tidur setelah 15 menit tanpa pengunjung; akses
+  berikutnya menunggu sekitar 1 menit. CPU kecil, jadi ekspor PDF besar
+  (rekap semua kegiatan, kandidat semua mahasiswa) bisa lambat:
+  ekspor per fakultas/kegiatan bila perlu. Jatah 750 jam/bulan cukup
+  untuk satu web service.
+- **Supabase free**: database 500 MB (data saat ini sekitar 2 MB).
+  Project di-pause bila 7 hari tanpa aktivitas; Supabase mengirim email
+  peringatan dan project bisa diaktifkan lagi dari dashboard tanpa
+  kehilangan data.
+- Aturan paket gratis bisa berubah sewaktu-waktu; cek halaman harga
+  masing-masing layanan.
+
+### Backup rutin
+
+Minimal seminggu sekali, dari laptop:
+
+```bash
+export DATABASE_URL='postgresql://...'
+python manage.py dumpdata \
+    --exclude contenttypes --exclude auth.permission \
+    --exclude sessions --exclude admin.logentry \
+    -o backup/flex-$(date +%Y%m%d).json
+unset DATABASE_URL
+```
+
+Folder `backup/` tidak ikut Git. Untuk memulihkan: `migrate` lalu
+`loaddata` file backup ke database kosong.
+
+### Menjalankan di server sendiri (mis. STB)
+
+```bash
+docker build -t simonev-flex .
+docker run -d --name simonev-flex --restart unless-stopped \
+    --env-file .env -p 8000:8000 simonev-flex
+```
+
+Isi `.env` sama seperti di Render (`DATABASE_URL` boleh tetap Supabase).
+Agar bisa diakses dari luar dengan HTTPS tanpa port forwarding, pakai
+Cloudflare Tunnel dan isi `BEHIND_PROXY=True`,
+`ALLOWED_HOSTS=domain-anda`, `CSRF_TRUSTED_ORIGINS=https://domain-anda`.
+
 ## Catatan
 
 - `.env` berisi secret dan sudah di-ignore Git. Jangan commit file tersebut.
-- Untuk produksi, jalankan `npm run build` di folder `frontend`, set
-  `DEBUG=False` dan `ALLOWED_HOSTS`, lalu jalankan Gunicorn:
-  `gunicorn config.wsgi:application --bind 0.0.0.0:8000`.
 - Produksi wajib memakai HTTPS. Saat `DEBUG=False`, cookie sesi hanya
-  dikirim lewat HTTPS dan HTTP dialihkan ke HTTPS. Variabel `.env` terkait:
-  - `BEHIND_PROXY=True` jika Django berada di belakang Nginx/load
-    balancer yang mengirim `X-Forwarded-Proto` (tanpa ini terjadi
-    redirect berulang).
+  dikirim lewat HTTPS dan HTTP dialihkan ke HTTPS. Variabel terkait:
+  - `BEHIND_PROXY=True` jika Django berada di belakang Nginx/Cloudflare
+    yang mengirim `X-Forwarded-Proto` (tanpa ini terjadi redirect
+    berulang). Otomatis aktif di Render.
   - `CSRF_TRUSTED_ORIGINS=https://domain-anda` jika login ditolak dengan
     pesan CSRF di balik proxy.
   - `SECURE_HSTS_SECONDS`: aktifkan setelah HTTPS stabil, mulai dari
     `3600`.
   - `HTTPS=False` hanya untuk server uji tanpa HTTPS.
+- Tanpa Docker: `npm run build` di folder `frontend`, set `DEBUG=False`
+  dan `ALLOWED_HOSTS`, lalu `./docker-entrypoint.sh` (atau Gunicorn
+  dengan `--timeout 120`). Jika di belakang Nginx, naikkan juga
+  `proxy_read_timeout 120s`.
 - Buat akun admin produksi dengan `buat_admin`, jangan dengan
   `seed_dummy`.

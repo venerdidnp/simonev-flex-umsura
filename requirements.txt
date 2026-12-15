@@ -8,6 +8,8 @@ fonttools==4.69.1
 gunicorn==27.0.1
 openpyxl==3.1.5
 pillow==13.0.0
+psycopg==3.3.10
+psycopg-binary==3.3.10
 pycparser==3.12
 pydyf==0.13.0
 PyMySQL==1.2.4

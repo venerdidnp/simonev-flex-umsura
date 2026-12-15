@@ -25,6 +25,10 @@ db.sqlite3
 *.xlsx
 *.pdf
 
+# Ekspor data (dumpdata) berisi data mahasiswa
+data_flex*.json
+backup/
+
 # Node
 node_modules/
 

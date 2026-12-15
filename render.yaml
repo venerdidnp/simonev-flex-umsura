@@ -1,0 +1,28 @@
+# Blueprint Render: Dashboard Render -> New -> Blueprint -> pilih repo ini.
+# Nilai rahasia (sync: false) diisi di dashboard Render, bukan di file ini.
+services:
+  - type: web
+    name: simonev-flex-umsura
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    autoDeploy: true
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_FALLBACK_MODEL
+        value: qwen/qwen3.8-27b
+      - key: GROQ_TIMEOUT_SECONDS
+        value: "25"
+      - key: GUNICORN_WORKERS
+        value: "1"
+      - key: SECURE_HSTS_SECONDS
+        value: "3600"

@@ -1,0 +1,22 @@
+# Jangan ikut dimasukkan ke image Docker.
+.git
+.venv
+venv
+**/__pycache__
+**/*.pyc
+.env
+.env.*
+!.env.example
+db.sqlite3
+*.sqlite3
+backup
+staticfiles
+media
+*.xlsx
+*.pdf
+*.log
+frontend/node_modules
+frontend/dist
+.idea
+.vscode
+.DS_Store

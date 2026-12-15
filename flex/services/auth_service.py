@@ -46,10 +46,25 @@ def _pesan_gagal():
 
 
 def _normalize_username(value):
-    username = str(value or '').strip()
-    if '@' in username:
-        username = username.split('@', 1)[0].strip()
-    return username
+    return str(value or '').strip()
+
+
+def _cari_admin(username):
+    """Username boleh berupa email (mis. pusba@um-surabaya.ac.id).
+
+    Cocokkan persis dulu; untuk akun lama tanpa "@", email yang diketik
+    tetap dicocokkan dengan bagian sebelum "@" seperti sebelumnya.
+    """
+    admin = Admin.objects.filter(username__iexact=username).first()
+    if admin is None and '@' in username:
+        lokal = username.split('@', 1)[0].strip()
+        if lokal:
+            admin = (
+                Admin.objects.filter(username__iexact=lokal)
+                .exclude(username__contains='@')
+                .first()
+            )
+    return admin
 
 
 def _lock_message(admin):
@@ -67,7 +82,7 @@ def authenticate_admin(request, username, password):
     if not username_input or not password:
         raise APIError('Username dan password wajib diisi.', 400)
 
-    admin = Admin.objects.filter(username__iexact=username_input).first()
+    admin = _cari_admin(username_input)
     now = timezone.now()
 
     if admin is None:

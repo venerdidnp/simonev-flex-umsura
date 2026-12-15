@@ -3,6 +3,7 @@ from getpass import getpass
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.core.management.base import BaseCommand, CommandError
 
 from flex.models import Admin
@@ -25,10 +26,16 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         username = options['username'].strip()
-        if not username or len(username) > 50 or '@' in username:
-            raise CommandError(
-                'Username wajib diisi, maksimal 50 karakter, tanpa "@".',
-            )
+        if not username or len(username) > 50:
+            raise CommandError('Username wajib diisi, maksimal 50 karakter.')
+        # Username boleh nama biasa atau email (mis. pusba@um-surabaya.ac.id).
+        if '@' in username:
+            try:
+                validate_email(username)
+            except ValidationError as error:
+                raise CommandError(
+                    'Username berisi "@" harus berupa email yang valid.',
+                ) from error
 
         admin = Admin.objects.filter(username__iexact=username).first()
 

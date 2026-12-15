@@ -118,14 +118,14 @@ function LoginPage() {
             onSubmit={handleSubmit}
           >
             <div className={styles.field}>
-              <label htmlFor="username">Username Admin</label>
+              <label htmlFor="username">Email / Username Admin</label>
               <div className={styles.input}>
                 <input
                   id="username"
                   name="username"
                   type="text"
                   autoComplete="username"
-                  placeholder="Masukkan username admin"
+                  placeholder="Masukkan email atau username admin"
                   value={username}
                   onChange={(event) => setUsername(event.target.value)}
                   required

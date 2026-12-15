@@ -743,6 +743,30 @@
   flex: 1 1 100%;
 }
 
+/* Kegiatan + Tanggal sejajar: rata atas, tinggi isian sama. */
+.fieldRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+  flex: 1 1 100%;
+}
+
+.fieldRow .field {
+  flex: 0 1 280px;
+}
+
+/* Tanggal tetap ringkas seperti semula. */
+.fieldRow .dateField {
+  flex: 0 1 240px;
+}
+
+.fieldRow .field select,
+.fieldRow .field input {
+  box-sizing: border-box;
+  height: 38px;
+}
+
 .gWarn {
   display: flex;
   flex-wrap: wrap;

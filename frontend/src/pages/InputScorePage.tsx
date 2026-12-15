@@ -831,37 +831,37 @@ function InputScorePage() {
                 </div>
               </fieldset>
               {mode === 'gabungan' && (
-                <TanggalTesField
-                  id="import-tanggal-gabungan"
-                  value={tanggalTes}
-                  onChange={handleTanggalTesChange}
-                  hint="Opsional, untuk nilai Public Test baru di file. Semester tes dihitung otomatis per mahasiswa. Kosongkan jika file tidak berisi Public Test."
-                />
-              )}
-              {mode === 'gabungan' && (
-                <div className={styles.field}>
-                  <label htmlFor="import-kegiatan-total">Kegiatan</label>
-                  <select
-                    id="import-kegiatan-total"
-                    value={kegiatanTotal}
-                    onChange={(event) => {
-                      setKegiatanTotal(event.target.value)
-                      setGabPreview(null)
-                      setFileName(null)
-                    }}
-                  >
-                    <option value="">Pilih kegiatan</option>
-                    {opsiKegiatanTotal.map((item) => (
-                      <option key={item.semester} value={item.semester}>
-                        {item.label}
-                      </option>
-                    ))}
-                  </select>
-                  <span className={styles.cap}>
-                    Wajib dipilih. Nilai diambil dari kolom Total saja; kolom
-                    lain (Skor Listening, Skor Reading, dll.) diabaikan.
-                    FAI otomatis ke tes Arab.
-                  </span>
+                <div className={styles.fieldRow}>
+                  <div className={styles.field}>
+                    <label htmlFor="import-kegiatan-total">Kegiatan</label>
+                    <select
+                      id="import-kegiatan-total"
+                      value={kegiatanTotal}
+                      onChange={(event) => {
+                        setKegiatanTotal(event.target.value)
+                        setGabPreview(null)
+                        setFileName(null)
+                      }}
+                    >
+                      <option value="">Pilih kegiatan</option>
+                      {opsiKegiatanTotal.map((item) => (
+                        <option key={item.semester} value={item.semester}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                    <span className={styles.cap}>
+                      Wajib dipilih. Nilai diambil dari kolom Total saja; kolom
+                      lain (Skor Listening, Skor Reading, dll.) diabaikan.
+                      FAI otomatis ke tes Arab.
+                    </span>
+                  </div>
+                  <TanggalTesField
+                    id="import-tanggal-gabungan"
+                    value={tanggalTes}
+                    onChange={handleTanggalTesChange}
+                    hint="Opsional, untuk nilai Public Test baru di file. Semester tes dihitung otomatis per mahasiswa. Kosongkan jika file tidak berisi Public Test."
+                  />
                 </div>
               )}
               {mode === 'gabungan' ? (

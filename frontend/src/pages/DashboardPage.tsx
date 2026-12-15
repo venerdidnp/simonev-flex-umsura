@@ -226,13 +226,25 @@ function categorySummary(capaian: CapaianStats): string {
 }
 
 /** Kelompok dengan rata-rata Public Test tertinggi lebih dulu; tanpa data di akhir. */
-function byS5Average(first: DashboardGroup, second: DashboardGroup): number {
-  const a = numberValue(first.capaian.rata_rata)
-  const b = numberValue(second.capaian.rata_rata)
-  if (a === null && b === null) return first.nama.localeCompare(second.nama)
-  if (a === null) return 1
-  if (b === null) return -1
-  return b - a
+/** Rata-rata kelompok pada kegiatan dasar peringkat (Public Test = capaian). */
+function rataKegiatan(group: DashboardGroup, semester: number): number | null {
+  return numberValue(
+    semester === SEMESTER_PUBLIC_TEST
+      ? group.capaian.rata_rata
+      : semesterOf(group.per_semester, semester)?.rata_rata,
+  )
+}
+
+/** Urut rata-rata tertinggi; kelompok tanpa nilai di bawah. */
+function byRataKegiatan(semester: number) {
+  return (first: DashboardGroup, second: DashboardGroup): number => {
+    const a = rataKegiatan(first, semester)
+    const b = rataKegiatan(second, semester)
+    if (a === null && b === null) return first.nama.localeCompare(second.nama)
+    if (a === null) return 1
+    if (b === null) return -1
+    return b - a || first.nama.localeCompare(second.nama)
+  }
 }
 
 /**
@@ -520,7 +532,19 @@ function DashboardPage() {
   )
   const totalStudents = capaian?.jumlah_mahasiswa ?? 0
   const groups = data?.kelompok ?? []
-  const rankedGroups = [...groups].sort(byS5Average)
+  // Dasar peringkat "Skor per ...": kegiatan terakhir yang sudah punya nilai
+  // di lingkup ini (mis. Mapping S1 sebelum ada Public Test).
+  const kegiatanBerisi = (summary?.per_semester ?? [])
+    .filter((item) => item.n > 0)
+    .sort((first, second) => first.semester - second.semester)
+  const basis = kegiatanBerisi[kegiatanBerisi.length - 1] ?? null
+  const basisSemester = basis?.semester ?? SEMESTER_PUBLIC_TEST
+  const basisNama = basis
+    ? basis.semester === SEMESTER_PUBLIC_TEST
+      ? basis.nama
+      : `${basis.nama} ${basis.label}`
+    : namaTes
+  const rankedGroups = [...groups].sort(byRataKegiatan(basisSemester))
   const groupUnit =
     current.level === 'universitas'
       ? 'Fakultas'
@@ -888,6 +912,9 @@ function DashboardPage() {
               {groups.length} {groupUnit}
             </span>
           </div>
+          <span className={styles.muted}>
+            3 {groupUnit.toLowerCase()} dengan rata-rata {basisNama} tertinggi
+          </span>
           <div className={styles.list}>
             {isLoading && groups.length === 0 ? (
               <p className={styles.state}>Memuat data skor...</p>
@@ -896,7 +923,9 @@ function DashboardPage() {
             ) : (
               rankedGroups.slice(0, 3).map((group, index) => {
                 const featured =
-                  index === 0 && group.capaian.rata_rata !== null
+                  index === 0 && rataKegiatan(group, basisSemester) !== null
+                const basisAntara =
+                  basisSemester !== 1 && basisSemester !== SEMESTER_PUBLIC_TEST
                 return (
                   <button
                     key={group.kode}
@@ -919,7 +948,7 @@ function DashboardPage() {
                     </div>
                     {featured && (
                       <span className={styles.muted}>
-                        Rata-rata {namaTes} tertinggi
+                        Rata-rata {basisNama} tertinggi
                       </span>
                     )}
                     <div className={styles.tags}>
@@ -929,10 +958,21 @@ function DashboardPage() {
                           semesterOf(group.per_semester, 1)?.rata_rata,
                         )}
                       </span>
-                      <span className={featured ? styles.t2 : styles.t4}>
-                        Public Test: {formatScore(group.capaian.rata_rata)} (
-                        {formatGain(group.capaian.peningkatan.rata_rata, '')})
-                      </span>
+                      {basisAntara && (
+                        <span className={featured ? styles.t2 : styles.t4}>
+                          {basis?.label}:{' '}
+                          {formatScore(
+                            semesterOf(group.per_semester, basisSemester)
+                              ?.rata_rata,
+                          )}
+                        </span>
+                      )}
+                      {basisSemester === SEMESTER_PUBLIC_TEST && (
+                        <span className={featured ? styles.t2 : styles.t4}>
+                          Public Test: {formatScore(group.capaian.rata_rata)} (
+                          {formatGain(group.capaian.peningkatan.rata_rata, '')})
+                        </span>
+                      )}
                     </div>
                   </button>
                 )

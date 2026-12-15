@@ -185,7 +185,7 @@
 }
 
 .kt {
-  min-width: 980px;
+  min-width: 760px;
   width: 100%;
   border-collapse: collapse;
 }
@@ -388,5 +388,60 @@
 /* Nilai kegiatan terpilih di bawah minimal. */
 .kt td.under {
   color: #b42318;
+  font-weight: 600;
+}
+
+/* Saring status di atas tabel (sekaligus ringkasan jumlah). */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chip {
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--muted);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.chip b {
+  color: var(--ink);
+  margin-left: 4px;
+}
+
+.chipOn {
+  background: var(--mint);
+  border-color: #66bb6a;
+  color: var(--green);
+}
+
+.chipOn b {
+  color: var(--green);
+}
+
+/* Teks kecil di bawah isi sel: NIM, level Public Test, alasan status. */
+.sub {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.kt td .sub.arOk {
+  color: var(--green);
+}
+
+.kt td.s5 .sub {
   font-weight: 600;
 }

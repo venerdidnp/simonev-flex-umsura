@@ -1465,6 +1465,7 @@ export const api = {
   calculate(params: {
     tujuan?: string
     jalur?: Jalur
+    kode_fakultas?: string
     prodi?: string
     angkatan?: string | number
     /** Semester yang dinilai; kosong = aturan lengkap. */

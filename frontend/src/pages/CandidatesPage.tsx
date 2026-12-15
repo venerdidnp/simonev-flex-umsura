@@ -18,6 +18,7 @@ import type {
   RuleParameter,
 } from '../services/api'
 import { labelSemester } from '../services/periodeS5'
+import { TAMPILKAN_SIMULASI_STANDAR } from '../fitur'
 import styles from './CandidatesPage.module.css'
 
 function numberValue(value: string | null | undefined): number | null {
@@ -54,6 +55,8 @@ const TEST_SHORT: Record<Jalur, string> = {
 }
 
 const SEMUA_KEGIATAN = [1, 2, 3, 4, 5]
+
+type StatusFilter = '' | CandidateResult['status']
 
 /** Kegiatan wajib menurut aturan (semester_wajib + Public Test) = default centang. */
 function kegiatanWajib(parameter: RuleParameter): number[] {
@@ -119,8 +122,11 @@ function CandidatesPage() {
   const [jalur, setJalur] = useState<Jalur>('NON_FAI')
   const [ruleParameter, setRuleParameter] = useState<RuleParameter>({})
   const [standard, setStandard] = useState('440')
+  const [fakultas, setFakultas] = useState('')
   const [prodi, setProdi] = useState('')
   const [angkatan, setAngkatan] = useState('')
+  // Saring tabel per status (langsung, tanpa Hitung ulang).
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('')
   // '' = bawaan (NIM); '5-desc' = Public Test tertinggi dulu, dst.
   const [urut, setUrut] = useState('')
   // Kegiatan yang dinilai; default = kegiatan wajib aturan (hasil resmi disimpan).
@@ -197,13 +203,14 @@ function CandidatesPage() {
     jenisJalur.find((item) => item.semester === semester)?.nama ??
     `Semester ${semester}`
   const testShort = TEST_SHORT[jalur]
+  const fakultasOptions = (references?.fakultas ?? []).filter(
+    (item) => item.jalur === jalur,
+  )
   const fakultasJalur = new Set(
-    (references?.fakultas ?? [])
-      .filter((item) => item.jalur === jalur)
-      .map((item) => item.kode_fakultas),
+    fakultasOptions.map((item) => item.kode_fakultas),
   )
   const prodiOptions = (references?.prodi ?? []).filter((item) =>
-    fakultasJalur.has(item.kode_fakultas),
+    fakultas ? item.kode_fakultas === fakultas : fakultasJalur.has(item.kode_fakultas),
   )
   const wajib = kegiatanWajib(ruleParameter)
   // Sama dengan aturan: tidak perlu dikirim (backend pakai aturan aktif).
@@ -220,18 +227,22 @@ function CandidatesPage() {
   const dinilai = new Set(result?.kegiatan_dinilai ?? SEMUA_KEGIATAN)
   // Urutan hanya untuk kegiatan yang sedang dinilai; selain itu kembali bawaan.
   const urutAktif = dinilai.has(Number(urut.split('-')[0])) ? urut : ''
-  const syaratText = (result?.kegiatan_dinilai ?? [])
-    .map((semester) => {
-      const minimal =
-        semester === 5
-          ? String(activeThreshold)
-          : (minimalList.find((item) => item.semester === semester)?.minimal ??
-            null)
-      return `${testName(semester)} ${
-        minimal === null ? '(ada nilai)' : `≥ ${formatScore(minimal)}`
-      }`
-    })
-    .join(', ')
+  const kolomKegiatan = SEMUA_KEGIATAN.filter((semester) => dinilai.has(semester))
+  const ringkasan = result?.ringkasan
+  const STATUS_CHIPS: { key: StatusFilter; label: string; jumlah: number }[] = [
+    { key: '', label: 'Semua', jumlah: ringkasan?.total ?? 0 },
+    { key: 'RECOMMENDED', label: 'Recommended', jumlah: ringkasan?.recommended ?? 0 },
+    {
+      key: 'NOT_RECOMMENDED',
+      label: 'Belum Capai Minimal',
+      jumlah: ringkasan?.not_recommended ?? 0,
+    },
+    {
+      key: 'DATA_BELUM_LENGKAP',
+      label: 'Data Belum Lengkap',
+      jumlah: ringkasan?.data_belum_lengkap ?? 0,
+    },
+  ]
 
   const toggleKegiatan = (semester: number) => {
     setKegiatan((current) =>
@@ -245,6 +256,7 @@ function CandidatesPage() {
 
   const handleJalurChange = async (value: Jalur) => {
     setJalur(value)
+    setFakultas('')
     setProdi('')
     setIsLoading(true)
     setError('')
@@ -289,6 +301,7 @@ function CandidatesPage() {
             }
       const response = await api.calculate({
         jalur,
+        kode_fakultas: fakultas || undefined,
         prodi: prodi || undefined,
         angkatan: angkatan || undefined,
         kegiatan: kegiatanParam,
@@ -312,10 +325,12 @@ function CandidatesPage() {
     try {
       await openPreview('kandidat', {
         jalur,
+        kode_fakultas: fakultas || undefined,
         prodi: prodi || undefined,
         angkatan: angkatan || undefined,
         kegiatan: result?.kegiatan_dinilai,
         urut: urutAktif || undefined,
+        status: statusFilter || undefined,
       })
     } catch (exportError: unknown) {
       setError(getErrorMessage(exportError))
@@ -325,7 +340,9 @@ function CandidatesPage() {
   }
 
   // Urutan tabel (langsung, tanpa Hitung ulang); dipakai juga saat ekspor PDF.
-  const candidates = urutkanKandidat(result?.hasil ?? [], urutAktif)
+  const candidates = urutkanKandidat(result?.hasil ?? [], urutAktif).filter(
+    (candidate) => !statusFilter || candidate.status === statusFilter,
+  )
 
   return (
     <AppLayout
@@ -333,20 +350,6 @@ function CandidatesPage() {
       label="Kandidat Rekomendasi"
       labelIcon={<RecommendationIcon name="candidate" />}
     >
-      <div className={styles.rule}>
-        <span className={styles.ms}>rule</span>
-        <p>
-          <b>
-            {result?.aturan_lengkap === false
-              ? `Penilaian Sebagian Kegiatan (${JALUR_LABEL[jalur]}):`
-              : `Aturan Evaluasi Aktif (${JALUR_LABEL[jalur]}):`}
-          </b>{' '}
-          Direkomendasikan bila setiap kegiatan yang dinilai sudah ada nilainya
-          dan mencapai minimal
-          {syaratText ? `: ${syaratText}.` : '.'}
-        </p>
-      </div>
-
       {error && (
         <p className={styles.state} role="alert">
           {error}
@@ -381,6 +384,34 @@ function CandidatesPage() {
             </div>
           </div>
 
+          <div className={styles.fl}>
+            <label htmlFor="candidate-fakultas">Fakultas</label>
+            <div className={styles.selw}>
+              <select
+                id="candidate-fakultas"
+                value={fakultas}
+                onChange={(event) => {
+                  setFakultas(event.target.value)
+                  setProdi('')
+                }}
+              >
+                <option value="">Semua Fakultas</option>
+                {fakultasOptions.map((item) => (
+                  <option key={item.kode_fakultas} value={item.kode_fakultas}>
+                    {item.nama}
+                  </option>
+                ))}
+              </select>
+              <img
+                className={styles.sel}
+                src={chevronDownIcon}
+                alt=""
+                aria-hidden="true"
+              />
+            </div>
+          </div>
+
+          {TAMPILKAN_SIMULASI_STANDAR && (
           <div className={`${styles.fl} ${styles.w}`}>
             <label htmlFor="candidate-standard">Standar</label>
             <div className={styles.selw}>
@@ -410,6 +441,7 @@ function CandidatesPage() {
               />
             </div>
           </div>
+          )}
 
           <div className={styles.fl}>
             <label htmlFor="candidate-prodi">Prodi</label>
@@ -529,11 +561,10 @@ function CandidatesPage() {
               )}
             </div>
             <p className={styles.kegNote}>
-              {sesuaiAturan
-                ? `Sesuai aturan aktif (kegiatan wajib: ${wajib.map(labelSemester).join(', ')}): hasil disimpan sebagai rekomendasi resmi.`
-                : mencakupWajib
-                  ? 'Mencakup semua kegiatan wajib + tambahan: hasil tetap disimpan sebagai rekomendasi resmi. Tekan Hitung setelah mengubah centang.'
-                  : 'Sebagian kegiatan: hasil hanya untuk dilihat/diekspor, tidak menimpa rekomendasi resmi. Tekan Hitung setelah mengubah centang.'}
+              {mencakupWajib
+                ? '✓ Hasil disimpan sebagai rekomendasi resmi.'
+                : '⚠ Sebagian kegiatan: hanya untuk dilihat/ekspor, tidak menimpa rekomendasi resmi.'}
+              {!sesuaiAturan && ' Tekan Hitung setelah mengubah centang.'}
             </p>
           </fieldset>
 
@@ -561,32 +592,39 @@ function CandidatesPage() {
       </section>
 
       <section className={`${styles.card} ${styles.tcard2}`}>
+        <div className={styles.chips} role="group" aria-label="Saring status">
+          {STATUS_CHIPS.map((chip) => (
+            <button
+              key={chip.key || 'semua'}
+              type="button"
+              className={`${styles.chip} ${statusFilter === chip.key ? styles.chipOn : ''}`}
+              aria-pressed={statusFilter === chip.key}
+              onClick={() => setStatusFilter(chip.key)}
+            >
+              {chip.label} <b>{chip.jumlah}</b>
+            </button>
+          ))}
+        </div>
         <div className={styles.tw}>
           <table className={styles.kt}>
             <thead>
               <tr>
-                <th>NIM</th>
-                <th>Nama</th>
+                <th>Nama / NIM</th>
                 <th>Prodi</th>
-                {SEMUA_KEGIATAN.map((semester) => (
-                  <th
-                    key={semester}
-                    className={`${styles.n} ${dinilai.has(semester) ? '' : styles.na}`}
-                  >
+                {kolomKegiatan.map((semester) => (
+                  <th key={semester} className={styles.n}>
                     {semester === 5
                       ? testName(semester)
-                      : `${testName(semester)} (${labelSemester(semester)})`}
+                      : `${labelSemester(semester)} ${testName(semester)}`}
                   </th>
                 ))}
-                <th>Level Public Test</th>
                 <th>Status</th>
-                <th>Aturan Terpenuhi / Tidak</th>
               </tr>
             </thead>
             <tbody>
               {candidates.length === 0 ? (
                 <tr>
-                  <td colSpan={11}>
+                  <td colSpan={kolomKegiatan.length + 3}>
                     <span className={styles.state}>
                       {isLoading
                         ? 'Menghitung rekomendasi...'
@@ -614,7 +652,7 @@ function CandidatesPage() {
                     return [
                       styles.n,
                       semester === 5 ? styles.s5 : '',
-                      !dinilai.has(semester) || nilai === null ? styles.na : '',
+                      nilai === null ? styles.na : '',
                       hasil && !hasil.tercapai ? styles.under : '',
                       semester === 5 && hasil?.tercapai === false ? styles.off : '',
                     ]
@@ -624,30 +662,30 @@ function CandidatesPage() {
 
                   return (
                     <tr key={candidate.nim}>
-                      <td>{candidate.nim}</td>
-                      <td className={styles.nm}>{candidate.nama}</td>
-                      <td className={styles.pr}>{candidate.prodi.nama}</td>
-                      {SEMUA_KEGIATAN.map((semester) => (
-                        <td key={semester} className={cellClass(semester)}>
-                          {formatScore(
-                            candidate[NILAI_KEY[semester as keyof typeof NILAI_KEY]],
-                          )}
-                        </td>
-                      ))}
-                      <td
-                        className={`${styles.kat} ${
-                          incomplete ? styles.na : ''
-                        }`}
-                      >
-                        {candidate.kategori ?? '–'}
+                      <td className={styles.nm}>
+                        {candidate.nama}
+                        <span className={styles.sub}>{candidate.nim}</span>
                       </td>
+                      <td className={styles.pr}>{candidate.prodi.nama}</td>
+                      {kolomKegiatan.map((semester) => {
+                        const nilai =
+                          candidate[NILAI_KEY[semester as keyof typeof NILAI_KEY]]
+                        return (
+                          <td key={semester} className={cellClass(semester)}>
+                            {formatScore(nilai)}
+                            {semester === 5 && nilai !== null && candidate.kategori && (
+                              <span className={styles.sub}>{candidate.kategori}</span>
+                            )}
+                          </td>
+                        )
+                      })}
                       <td>
                         <span className={`${styles.st} ${statusClass}`}>
                           {statusLabel(candidate)}
                         </span>
-                      </td>
-                      <td className={ruleClass}>
-                        {ruleDescription(candidate)}
+                        <span className={`${styles.sub} ${ruleClass}`}>
+                          {ruleDescription(candidate)}
+                        </span>
                       </td>
                     </tr>
                   )

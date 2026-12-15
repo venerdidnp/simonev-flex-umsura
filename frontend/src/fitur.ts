@@ -14,3 +14,9 @@ export const TAMPILKAN_DOSEN_TENDIK = false
  * memunculkan lagi pilihan Mode Impor.
  */
 export const TAMPILKAN_IMPOR_PER_TES = false
+
+/**
+ * Pilihan "Standar" simulasi (mis. Public Test >= 500) di halaman Kandidat
+ * disembunyikan: standar resmi diatur di halaman Aturan Kelulusan.
+ */
+export const TAMPILKAN_SIMULASI_STANDAR = false

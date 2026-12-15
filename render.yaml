@@ -5,6 +5,8 @@ services:
     name: simonev-flex-umsura
     runtime: docker
     plan: free
+    # Samakan dengan region Supabase (Singapore) agar akses database cepat.
+    region: singapore
     dockerfilePath: ./Dockerfile
     autoDeploy: true
     envVars:

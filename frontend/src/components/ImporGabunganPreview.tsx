@@ -248,6 +248,12 @@ function ImporGabunganPreview({
 
   return (
     <>
+      {preview.peringatan_kegiatan && (
+        <div className={styles.warnBox} role="alert">
+          <span className={styles.ms}>warning</span>
+          <span>{preview.peringatan_kegiatan}</span>
+        </div>
+      )}
       {(tanpaTanggal > 0 || peringatan > 0) && (
         <div className={styles.warnBox} role="status">
           <span className={styles.ms}>event</span>

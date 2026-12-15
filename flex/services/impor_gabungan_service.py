@@ -101,7 +101,17 @@ MAKS_KOREKSI = 5000
 # Kolom nilai akhir di laporan Pusat Bahasa (komponen Listening/Reading
 # diabaikan); dipetakan ke kegiatan yang dipilih admin.
 # ("Nilai Total" / "Nilai Akhir" jadi "total" / "akhir" setelah awalan "nilai" dibuang.)
-HEADER_TOTAL = {'total', 'total skor', 'skor total', 'akhir'}
+# "Nilai" juga diterima (format template lama per jenis tes).
+HEADER_TOTAL = {'total', 'total skor', 'skor total', 'akhir', 'nilai'}
+# Kata di nama file/sheet yang menandai kegiatan, untuk peringatan bila
+# kegiatan yang dipilih berbeda (mis. file Conversation dipilih S2 MKU).
+KATA_KEGIATAN = {
+    1: ('mapping',),
+    2: ('mku',),
+    3: ('conversation', 'percakapan'),
+    4: ('pembelajaran',),
+    5: ('public test', 'publik test', 'public tes', 'publictest'),
+}
 TES_2 = re.compile(r'\s+(?:tes\s*(?:ke\s*)?2|ulang|remedial|percobaan\s*2)$')
 TES_1 = re.compile(r'\s+(?:tes\s*(?:ke\s*)?1|percobaan\s*1)$')
 # Batas jumlah kunci perubahan yang boleh dikirim saat konfirmasi.
@@ -841,6 +851,38 @@ def _parse_kegiatan_total(value):
         raise APIError('Kegiatan untuk kolom Total tidak valid.', 400) from error
 
 
+def _peringatan_kegiatan(kegiatan, nama_berkas, sheet_info):
+    """Peringatan bila nama file/sheet menyebut kegiatan lain.
+
+    Hanya peringatan (tidak memblokir): nama file sering tidak rapi.
+    """
+    if kegiatan is None:
+        return None
+    sumber = [('Nama file', nama_berkas or '')] + [
+        ('Nama sheet', item['nama'])
+        for item in sheet_info or []
+        if item.get('dibaca')
+    ]
+    for asal, teks in sumber:
+        h = ' '.join(re.sub(r'[^a-z0-9]+', ' ', teks.lower()).split())
+        disebut = [
+            semester
+            for semester, kata in KATA_KEGIATAN.items()
+            if any(re.search(rf'\b{re.escape(k)}\b', h) for k in kata)
+        ]
+        if disebut and kegiatan not in disebut:
+            nama = ' / '.join(
+                KATA_KEGIATAN[semester][0].title() for semester in disebut
+            )
+            return (
+                f'{asal} "{teks}" menyebut {nama} '
+                f'({", ".join(semester_label(s) for s in disebut)}), '
+                f'tetapi kegiatan yang dipilih {semester_label(kegiatan)}. '
+                'Pastikan kegiatannya benar sebelum menyimpan.'
+            )
+    return None
+
+
 def _payload(metadata, parsed):
     tanggal = metadata.get('tanggal_tes')
     return {
@@ -857,6 +899,11 @@ def _payload(metadata, parsed):
         'ada_kolom_tanggal': parsed['ada_kolom_tanggal'],
         'sheet': parsed['sheet'],
         'kegiatan_total': metadata.get('kegiatan_total'),
+        'peringatan_kegiatan': _peringatan_kegiatan(
+            metadata.get('kegiatan_total'),
+            metadata.get('nama_berkas', ''),
+            parsed['sheet'],
+        ),
         'koreksi_nim': metadata.get('koreksi_nim') or {},
         'ringkasan': parsed['ringkasan'],
         'baris': parsed['rows'],

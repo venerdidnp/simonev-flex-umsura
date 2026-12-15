@@ -848,6 +848,8 @@ export type ImporGabunganPreview = {
   sheet?: { nama: string; dibaca: boolean; baris: number; alasan: string | null }[]
   /** Semester yang dipakai untuk kolom "Total" (null = tidak dipilih). */
   kegiatan_total?: number | null
+  /** Nama file/sheet menyebut kegiatan lain dari yang dipilih (peringatan). */
+  peringatan_kegiatan?: string | null
   /** Koreksi NIM yang sudah diterapkan: kunci_baris -> NIM benar. */
   koreksi_nim?: Record<string, string>
   ringkasan: {

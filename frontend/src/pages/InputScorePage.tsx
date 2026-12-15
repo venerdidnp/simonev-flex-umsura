@@ -27,6 +27,7 @@ import {
   semesterPada,
   todayIso,
 } from '../services/periodeS5'
+import { TAMPILKAN_IMPOR_PER_TES } from '../fitur'
 import styles from './InputScorePage.module.css'
 
 // NIM 11 digit; FKG 12 digit (kode fakultas 3 digit, mis. 202511090020).
@@ -810,6 +811,7 @@ function InputScorePage() {
             </div>
 
             <div className={styles.config}>
+              {TAMPILKAN_IMPOR_PER_TES && (
               <fieldset className={styles.attempt}>
                 <legend>Mode Impor</legend>
                 <div className={styles.attemptOptions}>
@@ -830,6 +832,7 @@ function InputScorePage() {
                   ))}
                 </div>
               </fieldset>
+              )}
               {mode === 'gabungan' && (
                 <div className={styles.fieldRow}>
                   <div className={styles.field}>

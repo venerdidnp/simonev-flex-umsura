@@ -7,3 +7,10 @@
  * pilihan peserta di Dashboard, dan aturan Dosen/Tendik.
  */
 export const TAMPILKAN_DOSEN_TENDIK = false
+
+/**
+ * Impor "Per jenis tes" disembunyikan: cukup satu cara impor (laporan Pusat
+ * Bahasa, kolom Total, satu file per kegiatan). Ubah ke true untuk
+ * memunculkan lagi pilihan Mode Impor.
+ */
+export const TAMPILKAN_IMPOR_PER_TES = false

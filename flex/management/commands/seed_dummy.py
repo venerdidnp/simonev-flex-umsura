@@ -147,11 +147,11 @@ JENIS_TES = [
     ('TOEIC_PEMBELAJARAN', 4, 'TOEIC Pembelajaran', '10', '990', Jalur.NON_FAI),
     ('TOEIC_INTERNASIONAL', 5, 'TOEIC Public Test', '10', '990', Jalur.NON_FAI),
     # Juga dibuat oleh migration 0008_isi_jalur_fai.
-    ('MAPPING_ARAB', 1, 'Mapping Bahasa Arab', '310', '677', Jalur.FAI),
+    ('MAPPING_ARAB', 1, 'Mapping Bahasa Arab', '0', '677', Jalur.FAI),
     ('MKU_ARAB', 2, 'MKU Bahasa Arab', '0', '100', Jalur.FAI),
     ('CONVERSATION_ARAB', 3, 'Conversation Bahasa Arab', '0', '100', Jalur.FAI),
-    ('TOAFL_PEMBELAJARAN', 4, 'TOAFL Pembelajaran', '310', '677', Jalur.FAI),
-    ('TOAFL_PUBLIC', 5, 'TOAFL Public Test', '310', '677', Jalur.FAI),
+    ('TOAFL_PEMBELAJARAN', 4, 'TOAFL Pembelajaran', '0', '677', Jalur.FAI),
+    ('TOAFL_PUBLIC', 5, 'TOAFL Public Test', '0', '677', Jalur.FAI),
 ]
 
 RULE_PARAMETER_FAI = {
@@ -163,7 +163,7 @@ RULE_PARAMETER_FAI = {
 }
 
 # Mahasiswa dummy FAI: (angkatan, S1, S2, S3, S4, S5).
-# Kolom: angkatan, S1 Mapping Arab (TOAFL 310-677), S2 MKU, S3 Conversation
+# Kolom: angkatan, S1 Mapping Arab (TOAFL 0-677), S2 MKU, S3 Conversation
 # (0-100), S4 TOAFL Pembelajaran, Public Test TOAFL.
 FAI_SCORES = [
     (2024, 390, 78, 80, 420, 455),

@@ -506,7 +506,7 @@ def _category_distribution(capaian_stats):
 
 
 def _filter_jalur(queryset, jalur):
-    """Non-FAI (TOEIC) atau FAI (TOAFL), berdasarkan fakultas."""
+    """Non-FSIP (TOEIC) atau FSIP (TOAFL), berdasarkan fakultas."""
     return queryset.filter(kode_prodi__kode_fakultas__jalur=jalur)
 
 

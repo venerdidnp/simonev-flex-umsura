@@ -856,7 +856,7 @@ function InputScorePage() {
                     <span className={styles.cap}>
                       Wajib dipilih. Nilai diambil dari kolom Total saja; kolom
                       lain (Skor Listening, Skor Reading, dll.) diabaikan.
-                      FAI otomatis ke tes Arab.
+                      FSIP otomatis ke tes Arab.
                     </span>
                   </div>
                   <TanggalTesField

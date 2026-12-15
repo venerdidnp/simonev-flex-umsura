@@ -32,12 +32,12 @@ export type JenisTes = {
   minimal?: string | null
 }
 
-/** Jalur Program FLEX: Non-FAI (TOEIC) atau FAI/FSIP (TOAFL). */
+/** Jalur Program FLEX: Non-FSIP (TOEIC) atau FSIP (TOAFL); kode tetap NON_FAI/FAI. */
 export type Jalur = 'NON_FAI' | 'FAI'
 
 export const JALUR_LABEL: Record<Jalur, string> = {
-  NON_FAI: 'Non-FAI (TOEIC)',
-  FAI: 'FAI (TOAFL)',
+  NON_FAI: 'Non-FSIP (TOEIC)',
+  FAI: 'FSIP (TOAFL)',
 }
 
 export const TUJUAN_JALUR: Record<Jalur, string> = {

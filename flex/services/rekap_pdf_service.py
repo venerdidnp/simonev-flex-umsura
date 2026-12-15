@@ -148,7 +148,7 @@ def _scope(filters):
     if jalur is not None:
         rows.append(['Jalur', Jalur(jalur).label])
         if nama == 'Universitas':
-            label = 'FAI' if jalur == Jalur.FAI else 'Non-FAI'
+            label = 'FSIP' if jalur == Jalur.FAI else 'Non-FSIP'
             nama = f'Universitas {label}'
             judul = f'{judul} • {label}'
     rows.append(['Angkatan', angkatan or 'Semua angkatan'])
@@ -388,7 +388,7 @@ def _info_table(rows):
 
 
 def _semester_legend_items():
-    """Satu keterangan per semester; tes FAI diberi tanda (FAI)."""
+    """Satu keterangan per semester; tes FSIP diberi tanda (FSIP)."""
     per_semester = {}
     jenis_list = sorted(
         JenisTes.objects.all(),
@@ -397,7 +397,7 @@ def _semester_legend_items():
     for jenis in jenis_list:
         nama = jenis.nama
         if jenis.jalur != Jalur.NON_FAI:
-            nama = f'{nama} (FAI)'
+            nama = f'{nama} (FSIP)'
         per_semester.setdefault(jenis.semester, []).append(nama)
     return [
         (semester_label(semester), ' / '.join(names))

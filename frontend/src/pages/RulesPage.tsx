@@ -44,7 +44,7 @@ function parsePeserta(value: string | null): PesertaPilihan {
 
 const DEFAULT_NAME: Record<Jalur, string> = {
   NON_FAI: 'Standar Kelulusan Program FLEX 2024/2025',
-  FAI: 'Standar Kelulusan Program FLEX FAI',
+  FAI: 'Standar Kelulusan Program FLEX FSIP',
 }
 
 type SemesterRequirement = {

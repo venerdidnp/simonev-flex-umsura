@@ -2,10 +2,10 @@ from django.db import models
 
 
 class Jalur(models.TextChoices):
-    """Jalur Program FLEX. FAI = fakultas studi Islam (Bahasa Arab)."""
+    """Jalur Program FLEX. Kode FAI = FSIP (Bahasa Arab); label tampil FSIP."""
 
-    NON_FAI = 'NON_FAI', 'Non-FAI (TOEIC)'
-    FAI = 'FAI', 'FAI (TOAFL)'
+    NON_FAI = 'NON_FAI', 'Non-FSIP (TOEIC)'
+    FAI = 'FAI', 'FSIP (TOAFL)'
 
 
 class Peserta(models.TextChoices):
@@ -385,7 +385,7 @@ class AturanRekomendasi(models.Model):
     class Tujuan(models.TextChoices):
         KATEGORI = 'KATEGORI', 'Kategori'
         KELULUSAN_FLEX = 'KELULUSAN_FLEX', 'Kelulusan FLEX'
-        KELULUSAN_FLEX_FAI = 'KELULUSAN_FLEX_FAI', 'Kelulusan FLEX FAI'
+        KELULUSAN_FLEX_FAI = 'KELULUSAN_FLEX_FAI', 'Kelulusan FLEX FSIP'
         TOEFL_DOSEN = 'TOEFL_DOSEN', 'TOEFL Dosen'
         OFFICE_TENDIK = 'OFFICE_TENDIK', 'Office Communication Tendik'
 

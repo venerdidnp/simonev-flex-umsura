@@ -42,7 +42,7 @@ Aturan wajib:
 - Jangan menetapkan kelulusan sendiri; gunakan kategori dan status dari sistem.
 - Jangan mengurangkan skor dari tes yang skalanya berbeda (mis. Mapping dan
   TOEIC). Untuk peningkatan, pakai field peningkatan dari sistem saja.
-- Mahasiswa jalur FAI dan Non-FAI menempuh tes berbeda (TOAFL/Bahasa Arab vs
+- Mahasiswa jalur FSIP dan Non-FSIP menempuh tes berbeda (TOAFL/Bahasa Arab vs
   TOEIC); skor keduanya tidak sebanding.
 - Untuk dosen dan tendik gunakan tool cari_dosen_tendik dan
   statistik_dosen_tendik. Skor dosen, tendik, dan mahasiswa tidak sebanding.
@@ -162,8 +162,8 @@ TOOLS = [
             'name': 'aturan_aktif',
             'description': (
                 'Ambil aturan kelulusan yang sedang aktif beserta '
-                'parameter dan versinya: KELULUSAN_FLEX (Non-FAI, TOEIC), '
-                'aturan_fai (FAI/FSIP, TOAFL), serta aturan_dosen_tendik '
+                'parameter dan versinya: KELULUSAN_FLEX (Non-FSIP, TOEIC), '
+                'aturan_fai (FSIP, TOAFL), serta aturan_dosen_tendik '
                 '(batas lulus dan target TOEFL dosen & Office '
                 'Communication tendik).'
             ),

@@ -3,7 +3,7 @@
 
 Kolom tes dikenali dari judulnya (S1..S4, "Semester 1", "Public Test",
 nama atau kode tes; "S5" tetap diterima untuk Public Test), lalu dipetakan
-ke jenis tes sesuai jalur mahasiswa (Non-FAI / FAI). File boleh berisi
+ke jenis tes sesuai jalur mahasiswa (Non-FSIP / FSIP). File boleh berisi
 semua kolom atau hanya satu. Tidak ada tes ulang (kolom "Tes 2" ditolak).
 
 Laporan Pusat Bahasa (Skor Listening, Skor Reading, Total) juga bisa
@@ -1181,7 +1181,7 @@ def generate_template_gabungan():
     worksheet.freeze_panes = 'C2'
 
     info = workbook.create_sheet('Informasi')
-    info.append(['Kegiatan', 'Non-FAI', 'FAI'])
+    info.append(['Kegiatan', 'Non-FSIP', 'FSIP'])
     for cell in info[1]:
         cell.font = Font(bold=True)
         cell.fill = fill
@@ -1204,7 +1204,7 @@ def generate_template_gabungan():
         'diabaikan. Total 0 dianggap tidak hadir; sel kosong dilewati dan '
         'tidak menghapus nilai lama.',
         'Hanya sheet yang terbuka saat file disimpan yang dibaca.',
-        'Kegiatan diterjemahkan sesuai jalur mahasiswa (Non-FAI / FAI).',
+        'Kegiatan diterjemahkan sesuai jalur mahasiswa (Non-FSIP / FSIP).',
         'Kolom Prodi opsional, untuk membantu memeriksa NIM yang salah.',
         'NIM 11 digit: angkatan (4) + kode fakultas (2) + kode prodi (2) + '
         'nomor urut (3); FKG 12 digit (kode fakultas 3 digit, mis. '

@@ -91,7 +91,7 @@ DEFAULT_PARAMETER = {
 
 # Default jalur FAI (TOAFL 310-677). Batas lulus 400 = awal level Maqbul.
 DEFAULT_PARAMETER_FAI = {
-    'nama': 'Standar Kelulusan Program FLEX FAI',
+    'nama': 'Standar Kelulusan Program FLEX FSIP',
     'kode_tes_kelulusan': 'TOAFL_PUBLIC',
     'nilai_min_kelulusan': 400,
     'nilai_min_kegiatan': MIN_KEGIATAN_FAI,

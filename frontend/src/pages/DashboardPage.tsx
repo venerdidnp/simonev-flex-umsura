@@ -613,7 +613,7 @@ function DashboardPage() {
     ? `${peningkatan.ke_label} − ${peningkatan.dari_label}`
     : 'Public Test'
   const isFai = jalur === 'FAI'
-  const jalurText = isFai ? 'FAI (Bahasa Arab)' : 'Non-FAI'
+  const jalurText = isFai ? 'FSIP (Bahasa Arab)' : 'Non-FSIP'
 
   return (
     <AppLayout
@@ -652,7 +652,7 @@ function DashboardPage() {
               aria-pressed={!isFai}
               onClick={() => handleJalurChange('NON_FAI')}
             >
-              Non-FAI (TOEIC)
+              Non-FSIP (TOEIC)
             </button>
             <button
               type="button"
@@ -660,7 +660,7 @@ function DashboardPage() {
               aria-pressed={isFai}
               onClick={() => handleJalurChange('FAI')}
             >
-              FAI (TOAFL)
+              FSIP (TOAFL)
             </button>
           </div>
           <div className={styles.selw}>

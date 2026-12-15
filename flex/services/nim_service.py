@@ -5,7 +5,7 @@ Format NIM: AAAA FF PP NNN (11 digit) atau AAAA FFF PP NNN (12 digit)
   FF   = kode fakultas   (mis. 13 = Fakultas Teknik). Umumnya 2 digit; FKG
          memakai 3 digit (110), sehingga NIM-nya 12 digit, mis.
          2025 110 90 020. Satu fakultas bisa punya lebih dari satu kode,
-         mis. FIK: 16 untuk S1, 06 untuk D3 (Prodi.kode_nim_fakultas).
+         mis. FIK: 16 untuk S1, 06 untuk D3/D4 (Prodi.kode_nim_fakultas).
   PP   = kode prodi      (mis. 37 = S1 Informatika). Selalu 2 digit tepat
          sebelum nomor urut. Unik bersama FF: FIK 06 60 = D3 Keperawatan,
          FIK 16 60 = S1 Keperawatan.

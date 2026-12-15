@@ -68,6 +68,7 @@ PRODI = [
     ('PSI', 'S1 Psikologi', 'FPSI'),
     ('D3KP', 'D3 Keperawatan', 'FIK'),
     ('D3TLM', 'D3 Teknologi Laboratorium Medis', 'FIK'),
+    ('D4TLM', 'D4 Teknologi Laboratorium Medis', 'FIK'),
     ('KP', 'S1 Keperawatan', 'FIK'),
     ('KB', 'S1 Kebidanan', 'FIK'),
     ('FAR', 'S1 Farmasi', 'FIK'),
@@ -94,11 +95,12 @@ KODE_NIM_FAKULTAS = {
     # FKG 3 digit: NIM-nya 12 digit, mis. 2025 110 90 020.
     'FKG': '110',
 }
-# Prodi yang memakai kode fakultas berbeda di NIM (D3 FIK = 06).
-KODE_NIM_FAKULTAS_PRODI = {'D3KP': '06', 'D3TLM': '06'}
+# Prodi yang memakai kode fakultas berbeda di NIM (D3/D4 FIK = 06).
+KODE_NIM_FAKULTAS_PRODI = {'D3KP': '06', 'D3TLM': '06', 'D4TLM': '06'}
 KODE_NIM_PRODI = {
     'D3KP': '60',
     'D3TLM': '62',
+    'D4TLM': '67',
     'KP': '60',
     'KB': '64',
     'FAR': '66',

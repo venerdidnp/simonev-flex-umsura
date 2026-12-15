@@ -557,16 +557,55 @@ function DashboardPage() {
   const yearsWithStudents = (data?.tahunan ?? []).filter(
     (year) => year.jumlah_mahasiswa > 0,
   )
-  const yearsWithScores = (data?.tahunan ?? []).filter(
-    (year) => year.n_tes > 0,
-  )
+  // Perkembangan Tahunan memakai kegiatan dasar yang sama dengan "Skor per
+  // ...": Public Test bila sudah ada; sebelum itu kegiatan terakhir berisi
+  // (mis. capaian minimal Mapping S1 per angkatan).
+  const tahunPublic = basisSemester === SEMESTER_PUBLIC_TEST
+  const yearsWithScores = (data?.tahunan ?? [])
+    .map((year) => {
+      if (tahunPublic) {
+        return {
+          angkatan: year.angkatan,
+          n: year.n_tes,
+          capai: year.lulus,
+          persen: year.persen_lulus,
+          tercapai: year.tercapai,
+          rata: year.rata_rata,
+          jumlah: year.jumlah_mahasiswa,
+          belumPublic: year.status_s5?.belum_tes_boleh ?? 0,
+          semesterMulai: year.status_s5?.semester_mulai ?? 5,
+        }
+      }
+      const kegiatan = year.kegiatan?.find(
+        (item) => item.semester === basisSemester,
+      )
+      return {
+        angkatan: year.angkatan,
+        n: kegiatan?.n ?? 0,
+        capai: kegiatan?.capai ?? 0,
+        persen: kegiatan?.persen_capai ?? null,
+        tercapai: false,
+        rata: kegiatan?.rata_rata ?? null,
+        jumlah: year.jumlah_mahasiswa,
+        belumPublic: 0,
+        semesterMulai: 5,
+      }
+    })
+    .filter((year) => year.n > 0)
   const latestYear = yearsWithScores[yearsWithScores.length - 1]
   const previousYear = yearsWithScores[yearsWithScores.length - 2]
   const yearDelta =
     latestYear && previousYear
-      ? (numberValue(latestYear.persen_lulus) ?? 0) -
-        (numberValue(previousYear.persen_lulus) ?? 0)
+      ? (numberValue(latestYear.persen) ?? 0) -
+        (numberValue(previousYear.persen) ?? 0)
       : null
+  const minimalBasis = capaian?.kegiatan?.find(
+    (item) => item.semester === basisSemester,
+  )?.minimal
+  // Label baris kartu: "Kelulusan Public Test" atau "Capai Minimal Mapping S1".
+  const labelTahun = tahunPublic
+    ? 'Kelulusan Public Test'
+    : `Capai Minimal ${basisNama}`
   const candidates = data?.kandidat_teratas
   const scopeLabel =
     current.level === 'universitas' ? 'Kampus' : current.nama
@@ -984,40 +1023,45 @@ function DashboardPage() {
         <section className={`${styles.card} ${styles.col} ${styles.y}`}>
           <div className={styles.row}>
             <h2 className={styles.h2}>
-              Perkembangan Tahunan &amp; Target {target}%
+              {tahunPublic
+                ? `Perkembangan Tahunan & Target ${target}%`
+                : `Perkembangan Tahunan • ${basisNama}`}
             </h2>
             <span
               className={`${styles.chip} ${
-                latestYear?.tercapai ? styles.chipOk : ''
+                tahunPublic && latestYear?.tercapai ? styles.chipOk : ''
               }`}
             >
-              {latestYear
-                ? `Target: ${target}% • ${
-                    latestYear.tercapai
-                      ? `Tercapai (${latestYear.angkatan})`
-                      : 'Belum Tercapai'
-                  }`
-                : `Target: ${target}%`}
+              {!tahunPublic
+                ? `Minimal ≥ ${formatScore(minimalBasis)}`
+                : latestYear
+                  ? `Target: ${target}% • ${
+                      latestYear.tercapai
+                        ? `Tercapai (${latestYear.angkatan})`
+                        : 'Belum Tercapai'
+                    }`
+                  : `Target: ${target}%`}
             </span>
           </div>
           {isLoading && !data ? (
             <p className={styles.state}>Memuat perkembangan tahunan...</p>
           ) : !latestYear ? (
             <p className={styles.state}>
-              Belum ada nilai {namaTes} pada lingkup ini.
+              Belum ada nilai {basisNama} pada lingkup ini.
             </p>
           ) : (
             <div className={styles.yg}>
               {previousYear ? (
                 <div className={styles.yc}>
                   <div className={styles.yr}>{previousYear.angkatan}</div>
-                  <div className={styles.ylab}>Kelulusan Public Test</div>
+                  <div className={styles.ylab}>{labelTahun}</div>
                   <div className={styles.yv}>
-                    {formatPercent(previousYear.persen_lulus)}
+                    {formatPercent(previousYear.persen)}
                   </div>
                   <span className={styles.pill}>
-                    {previousYear.lulus}/{previousYear.n_tes} mhs •{' '}
-                    {previousYear.tercapai ? 'Tercapai' : 'Belum capai'}
+                    {previousYear.capai}/{previousYear.n} mhs
+                    {tahunPublic &&
+                      ` • ${previousYear.tercapai ? 'Tercapai' : 'Belum capai'}`}
                   </span>
                 </div>
               ) : (
@@ -1025,44 +1069,57 @@ function DashboardPage() {
                   <div className={styles.yr}>—</div>
                   <div className={styles.ylab}>Angkatan sebelumnya</div>
                   <div className={styles.yv}>—</div>
-                  <span className={styles.pill}>Belum ada nilai Public Test</span>
+                  <span className={styles.pill}>Belum ada nilai {basisNama}</span>
                 </div>
               )}
               <div className={styles.yc}>
                 <div className={`${styles.yr} ${styles.hi}`}>
                   {latestYear.angkatan}
                 </div>
-                <div className={styles.ylab}>Kelulusan Public Test</div>
+                <div className={styles.ylab}>{labelTahun}</div>
                 <div className={`${styles.yv} ${styles.gr}`}>
-                  {formatPercent(latestYear.persen_lulus)}
+                  {formatPercent(latestYear.persen)}
                 </div>
                 <span className={`${styles.dpill} ${styles.dk}`}>
                   {yearDelta !== null && previousYear
-                    ? `${yearDelta >= 0 ? '+' : ''}${formatPercent(yearDelta)} dr ${previousYear.angkatan} • `
-                    : `${latestYear.lulus}/${latestYear.n_tes} mhs • `}
-                  {latestYear.tercapai ? 'Tercapai' : `Target ${target}%`}
+                    ? `${yearDelta >= 0 ? '+' : ''}${formatPercent(yearDelta)} dr ${previousYear.angkatan}`
+                    : `${latestYear.capai}/${latestYear.n} mhs`}
+                  {tahunPublic &&
+                    ` • ${latestYear.tercapai ? 'Tercapai' : `Target ${target}%`}`}
                 </span>
               </div>
               <div className={styles.yc}>
                 <div className={styles.cap}>
-                  Rata-rata Public Test ({latestYear.angkatan})
+                  Rata-rata {basisNama} ({latestYear.angkatan})
                 </div>
-                <div className={styles.yv}>
-                  {formatScore(latestYear.rata_rata)}
-                </div>
-                <span className={styles.pill}>Standar ≥ {batas}</span>
-              </div>
-              <div className={styles.yc}>
-                <div className={styles.cap}>
-                  Belum Public Test ({latestYear.angkatan})
-                </div>
-                <div className={styles.yv}>
-                  {latestYear.status_s5?.belum_tes_boleh ?? 0} mhs
-                </div>
-                <span className={styles.dpill}>
-                  Sudah semester {latestYear.status_s5?.semester_mulai ?? 5}+
+                <div className={styles.yv}>{formatScore(latestYear.rata)}</div>
+                <span className={styles.pill}>
+                  {tahunPublic
+                    ? `Standar ≥ ${batas}`
+                    : `Minimal ≥ ${formatScore(minimalBasis)}`}
                 </span>
               </div>
+              {tahunPublic ? (
+                <div className={styles.yc}>
+                  <div className={styles.cap}>
+                    Belum Public Test ({latestYear.angkatan})
+                  </div>
+                  <div className={styles.yv}>{latestYear.belumPublic} mhs</div>
+                  <span className={styles.dpill}>
+                    Sudah semester {latestYear.semesterMulai}+
+                  </span>
+                </div>
+              ) : (
+                <div className={styles.yc}>
+                  <div className={styles.cap}>
+                    Sudah Ikut {basisNama} ({latestYear.angkatan})
+                  </div>
+                  <div className={styles.yv}>{latestYear.n} mhs</div>
+                  <span className={styles.dpill}>
+                    dari {latestYear.jumlah} mahasiswa
+                  </span>
+                </div>
+              )}
             </div>
           )}
         </section>

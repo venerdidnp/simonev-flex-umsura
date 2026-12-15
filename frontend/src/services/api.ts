@@ -444,6 +444,7 @@ export type KegiatanCapaian = {
   n: number
   capai: number
   persen_capai: string | null
+  rata_rata?: string | null
 }
 
 export type CapaianStats = {

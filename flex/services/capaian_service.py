@@ -157,6 +157,7 @@ class CapaianContext:
         per_semester_tes = Counter()
         kegiatan_n = Counter()
         kegiatan_capai = Counter()
+        kegiatan_total = Counter()
         direkomendasikan = 0
 
         for nim in nims:
@@ -190,6 +191,7 @@ class CapaianContext:
                 if skor is None:
                     continue
                 kegiatan_n[jenis.kode_tes] += 1
+                kegiatan_total[jenis.kode_tes] += skor.nilai
                 minimal = self.minimal.get(jenis.kode_tes)
                 if minimal is None or skor.nilai >= minimal:
                     kegiatan_capai[jenis.kode_tes] += 1
@@ -243,6 +245,15 @@ class CapaianContext:
                     'persen_capai': _persen(
                         kegiatan_capai[jenis.kode_tes],
                         kegiatan_n[jenis.kode_tes],
+                    ),
+                    # Rata-rata kegiatan ini (Perkembangan Tahunan sebelum Public Test).
+                    'rata_rata': (
+                        format_decimal(
+                            kegiatan_total[jenis.kode_tes]
+                            / Decimal(kegiatan_n[jenis.kode_tes]),
+                        )
+                        if kegiatan_n[jenis.kode_tes]
+                        else None
                     ),
                 }
                 for jenis in self.jenis_list

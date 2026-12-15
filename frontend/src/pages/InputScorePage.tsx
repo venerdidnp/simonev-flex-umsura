@@ -45,7 +45,7 @@ const LABEL_KEGIATAN_TOTAL: Record<number, string> = {
 }
 
 const IMPORT_MODES: { key: ImportMode; label: string }[] = [
-  { key: 'gabungan', label: 'Gabungan S1–S4 + Public Test (satu file)' },
+  { key: 'gabungan', label: 'Laporan Pusat Bahasa (kolom Total)' },
   { key: 'per_tes', label: 'Per jenis tes' },
 ]
 
@@ -357,6 +357,11 @@ function InputScorePage() {
 
     if (mode === 'per_tes' && !kodeTes) {
       setError('Pilih jenis tes sebelum mengunggah berkas.')
+      return
+    }
+
+    if (mode === 'gabungan' && !kegiatanTotal) {
+      setError('Pilih kegiatan sebelum mengunggah berkas.')
       return
     }
 
@@ -794,7 +799,7 @@ function InputScorePage() {
                 <h2>Unggah File Skor Program FLEX</h2>
                 <p>
                   {mode === 'gabungan'
-                    ? 'Unggah satu file berisi kolom S1–S4 dan Public Test. File yang sama boleh diunggah ulang tiap semester: nilai baru disimpan, nilai yang sama dilewati, dan nilai yang berbeda ditandai kuning.'
+                    ? 'Unggah satu file per kegiatan berisi kolom NIM, Nama, dan Total. Nilai baru disimpan, nilai yang sama dilewati, dan nilai yang berbeda ditandai kuning.'
                     : 'Pilih jenis tes, unduh template, lalu unggah file .xlsx untuk divalidasi sebelum disimpan.'}
                 </p>
               </div>
@@ -835,9 +840,7 @@ function InputScorePage() {
               )}
               {mode === 'gabungan' && (
                 <div className={styles.field}>
-                  <label htmlFor="import-kegiatan-total">
-                    Kolom “Total” untuk kegiatan
-                  </label>
+                  <label htmlFor="import-kegiatan-total">Kegiatan</label>
                   <select
                     id="import-kegiatan-total"
                     value={kegiatanTotal}
@@ -847,7 +850,7 @@ function InputScorePage() {
                       setFileName(null)
                     }}
                   >
-                    <option value="">Tidak ada kolom Total</option>
+                    <option value="">Pilih kegiatan</option>
                     {opsiKegiatanTotal.map((item) => (
                       <option key={item.semester} value={item.semester}>
                         {item.label}
@@ -855,22 +858,18 @@ function InputScorePage() {
                     ))}
                   </select>
                   <span className={styles.cap}>
-                    Untuk file laporan Pusat Bahasa (Skor Listening, Skor
-                    Reading, Total): hanya kolom Total yang dibaca, komponen
-                    diabaikan, Total 0 dianggap tidak hadir. Hanya sheet yang
-                    terbuka saat file disimpan yang dibaca (satu sheet per
-                    unggahan); FAI otomatis ke tes Arab.
+                    Wajib dipilih. Nilai diambil dari kolom Total saja; kolom
+                    lain (Skor Listening, Skor Reading, dll.) diabaikan.
+                    FAI otomatis ke tes Arab.
                   </span>
                 </div>
               )}
               {mode === 'gabungan' ? (
                 <span className={`${styles.cap} ${styles.modeHint}`}>
-                  Judul kolom: S1–S4 dan “Public Test” (atau nama tes, mis.
-                  Mapping, TOEIC Pembelajaran). Public Test cukup sekali,
-                  tidak ada tes ulang. Boleh hanya sebagian kolom, mis. S4
-                  saja. Kolom diterjemahkan sesuai
-                  jalur mahasiswa (Non-FAI / FAI). Untuk mendaftarkan
-                  mahasiswa dulu, cukup isi NIM dan Nama.
+                  File wajib punya kolom NIM, Nama, dan Total (Prodi
+                  opsional). Total 0 dianggap tidak hadir. Hanya sheet yang
+                  terbuka saat file disimpan yang dibaca (satu sheet per
+                  unggahan). Public Test cukup sekali, tidak ada tes ulang.
                 </span>
               ) : (
                 <>
@@ -1123,7 +1122,7 @@ function InputScorePage() {
             <section className={`${styles.card} ${styles.prev}`}>
               <div className={styles.ph}>
                 {mode === 'gabungan'
-                  ? 'Belum ada pratinjau. Unggah file .xlsx berisi kolom S1–S4 dan Public Test untuk memulai validasi.'
+                  ? 'Belum ada pratinjau. Pilih kegiatan, lalu unggah file .xlsx berisi kolom NIM, Nama, dan Total untuk memulai validasi.'
                   : 'Belum ada pratinjau. Pilih jenis tes dan unggah berkas .xlsx untuk memulai validasi.'}
               </div>
             </section>

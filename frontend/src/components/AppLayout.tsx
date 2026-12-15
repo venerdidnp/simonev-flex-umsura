@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/auth-context'
 import ChatAssistant from './ChatAssistant'
 import { clearChatSession } from './chatSession'
+import { TAMPILKAN_DOSEN_TENDIK } from '../fitur'
 import styles from './AppLayout.module.css'
 
 export type NavKey =
@@ -214,7 +215,13 @@ function AppLayout({
             </button>
           </div>
           <nav className={styles.menu} aria-label="Menu utama">
-            {navGroups.map((group) => {
+            {navGroups
+              .filter(
+                (group) =>
+                  TAMPILKAN_DOSEN_TENDIK ||
+                  (group.title !== 'Dosen' && group.title !== 'Tendik'),
+              )
+              .map((group) => {
               const headingId = group.title
                 ? `nav-group-${group.title.toLowerCase()}`
                 : undefined

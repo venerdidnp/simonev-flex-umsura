@@ -104,7 +104,6 @@ MAKS_KOREKSI = 5000
 HEADER_TOTAL = {'total', 'total skor', 'skor total', 'akhir'}
 TES_2 = re.compile(r'\s+(?:tes\s*(?:ke\s*)?2|ulang|remedial|percobaan\s*2)$')
 TES_1 = re.compile(r'\s+(?:tes\s*(?:ke\s*)?1|percobaan\s*1)$')
-SEMESTER = re.compile(r'^(?:s|sem|smt|semester)\s*([1-9])(?:\s|$)')
 # Batas jumlah kunci perubahan yang boleh dikirim saat konfirmasi.
 MAKS_TERAPKAN = 50000
 # Detail perubahan yang ditulis di satu entri log audit.
@@ -171,8 +170,9 @@ def _kolom_tes(
 ):
     """Kenali kolom NIM, Nama, dan kolom nilai dari baris judul.
 
-    kegiatan_total: semester untuk kolom "Total" (laporan Pusat Bahasa:
-    Skor Listening, Skor Reading, Total). Tanpa ini kolom Total dilewati.
+    Hanya kolom "Total" yang dibaca sebagai nilai kegiatan_total (laporan
+    Pusat Bahasa: Skor Listening, Skor Reading, Total). Kolom nilai lain
+    (komponen, S1, Mapping, dst.) diabaikan.
     """
     nim_col = None
     nama_col = None
@@ -220,8 +220,9 @@ def _kolom_tes(
                 continue
             semester = kegiatan_total
         else:
-            cocok = SEMESTER.match(h)
-            semester = int(cocok.group(1)) if cocok else alias.get(h)
+            # Hanya kolom Total yang dipakai; kolom lain diabaikan.
+            diabaikan.append(judul)
+            continue
         if semester is None or semester not in semester_valid:
             diabaikan.append(judul)
             continue
@@ -257,9 +258,8 @@ def _kolom_tes(
 
     if nim_col is None:
         raise _SheetDilewati('tidak ada kolom NIM di baris pertama')
-    # Tanpa kolom nilai, file hanya mendaftarkan mahasiswa (NIM + Nama).
-    if not kolom and nama_col is None:
-        raise _SheetDilewati('tidak ada kolom Nama maupun kolom nilai')
+    if not ada_total:
+        raise _SheetDilewati('tidak ada kolom Total di baris pertama')
     kolom.sort(key=lambda item: (item['semester'], item['percobaan']))
     return nim_col, nama_col, tanggal_col, kolom, diabaikan, ada_total, prodi_col
 
@@ -421,8 +421,7 @@ def _baca_file(workbook, kegiatan_total, alias, semester_valid, semester_lulus):
                 f'Sheet aktif "{nama_aktif}" bukan daftar skor ({alasan}). '
                 'Buka sheet yang mau diimpor di Excel, simpan, lalu unggah '
                 'ulang. Baris pertama sheet harus berisi judul kolom NIM, '
-                'Nama, dan kolom nilai (S1-S4, "Public Test", nama tes, '
-                'atau "Total").'
+                'Nama, dan Total.'
             ),
             400,
         )
@@ -446,16 +445,6 @@ def _baca_file(workbook, kegiatan_total, alias, semester_valid, semester_lulus):
         {**gabungan[key], 'judul': ' / '.join(gabungan[key]['judul_list'])}
         for key in urutan
     ]
-
-    if not kolom_gabungan and ada_total and kegiatan_total is None:
-        raise APIError(
-            (
-                'Kolom "Total" ditemukan tetapi belum dipilih kegiatannya. '
-                'Pilih "Kolom Total untuk kegiatan" (mis. S1 Mapping) lalu '
-                'unggah ulang.'
-            ),
-            400,
-        )
 
     raw_rows = []
     for worksheet, (nim_col, nama_col, tanggal_col, kolom, _, _, prodi_col) in dibaca:
@@ -545,8 +534,11 @@ def _validasi(
     try:
         jenis_by, alias, lulus, semester_lulus = _referensi()
         semester_valid = {semester for _, semester in jenis_by}
-        if kegiatan_total is not None and kegiatan_total not in semester_valid:
-            raise APIError('Kegiatan untuk kolom Total tidak valid.', 400)
+        if kegiatan_total not in semester_valid:
+            raise APIError(
+                'Pilih kegiatan untuk kolom Total lalu unggah ulang.',
+                400,
+            )
         kolom, diabaikan, ada_tanggal, raw_rows, sheet_info = _baca_file(
             workbook,
             kegiatan_total,
@@ -837,9 +829,12 @@ def _validasi(
 
 
 def _parse_kegiatan_total(value):
-    """Semester untuk kolom Total (1-5), atau None bila tidak dipilih."""
+    """Semester kegiatan untuk kolom Total (1-5); wajib dipilih."""
     if value in (None, ''):
-        return None
+        raise APIError(
+            'Pilih kegiatan dulu (nilai diambil dari kolom Total).',
+            400,
+        )
     try:
         return int(value)
     except (TypeError, ValueError) as error:
@@ -1124,7 +1119,7 @@ def generate_template_gabungan():
     worksheet.title = 'Template Impor'
     jenis_by, _, _, _ = _referensi()
     semesters = sorted({semester for _, semester in jenis_by})
-    headers = ['NIM', 'Nama'] + [semester_label(s) for s in semesters]
+    headers = ['NIM', 'Nama', 'Prodi', 'Total']
     fill = PatternFill('solid', fgColor='E2F0D9')
     for column, header in enumerate(headers, start=1):
         cell = worksheet.cell(row=1, column=column, value=header)
@@ -1133,13 +1128,13 @@ def generate_template_gabungan():
         cell.alignment = Alignment(horizontal='center')
     worksheet.column_dimensions['A'].width = 18
     worksheet.column_dimensions['B'].width = 32
-    for column in range(3, len(headers) + 1):
-        worksheet.column_dimensions[get_column_letter(column)].width = 13
+    worksheet.column_dimensions['C'].width = 28
+    worksheet.column_dimensions['D'].width = 13
     worksheet['A2'].number_format = '@'
     worksheet.freeze_panes = 'C2'
 
     info = workbook.create_sheet('Informasi')
-    info.append(['Kolom', 'Non-FAI', 'FAI'])
+    info.append(['Kegiatan', 'Non-FAI', 'FAI'])
     for cell in info[1]:
         cell.font = Font(bold=True)
         cell.fill = fill
@@ -1156,19 +1151,17 @@ def generate_template_gabungan():
         info.append(baris)
     info.append([])
     catatan = [
-        'Satu file untuk semua semester. Isi kolom yang sudah ada nilainya; '
-        'kolom atau sel yang kosong dilewati dan tidak menghapus nilai lama.',
-        'File yang sama boleh diunggah ulang setiap semester: nilai yang '
-        'sama dilewati, nilai baru disimpan, dan nilai yang berbeda '
-        'ditandai kuning untuk disetujui dulu.',
-        'Judul kolom boleh S1-S4, "Semester 1", "Public Test", atau nama '
-        'tes (mis. Mapping, TOEIC Pembelajaran).',
-        'Kolom diterjemahkan sesuai jalur mahasiswa (Non-FAI / FAI).',
+        'Satu file = satu kegiatan. Pilih kegiatannya di form unggah; '
+        'nilai diambil dari kolom Total saja.',
+        'Kolom lain (mis. Skor Listening, Skor Reading) boleh ada dan '
+        'diabaikan. Total 0 dianggap tidak hadir; sel kosong dilewati dan '
+        'tidak menghapus nilai lama.',
+        'Hanya sheet yang terbuka saat file disimpan yang dibaca.',
+        'Kegiatan diterjemahkan sesuai jalur mahasiswa (Non-FAI / FAI).',
+        'Kolom Prodi opsional, untuk membantu memeriksa NIM yang salah.',
         'NIM 11 digit: angkatan (4) + kode fakultas (2) + kode prodi (2) + '
         'nomor urut (3); FKG 12 digit (kode fakultas 3 digit, mis. '
         '202511090020). NIM baru didaftarkan otomatis; kolom Nama wajib.',
-        'Untuk mendaftarkan mahasiswa sebelum ada nilai, cukup isi NIM dan '
-        'Nama dan biarkan kolom nilai kosong (atau hapus kolom nilai).',
         'Tanggal Public Test diisi di form unggah (opsional) dan berlaku '
         'untuk nilai Public Test baru di file. Jika tanggalnya berbeda per '
         'mahasiswa, tambahkan kolom "Tanggal Tes" (DD/MM/YYYY).',

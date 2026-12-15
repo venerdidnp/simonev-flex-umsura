@@ -29,6 +29,7 @@ import {
   STATUS_S5_TONE,
   labelSemester,
 } from '../services/periodeS5'
+import { TAMPILKAN_DOSEN_TENDIK } from '../fitur'
 import styles from './DashboardPage.module.css'
 
 type ScopeLevel = 'universitas' | 'fakultas' | 'prodi'
@@ -558,6 +559,7 @@ function DashboardPage() {
       labelIcon={dashboardIcon}
       actions={
         <>
+          {TAMPILKAN_DOSEN_TENDIK && (
           <div className={styles.seg} role="group" aria-label="Jenis peserta">
             {(
               [
@@ -577,6 +579,7 @@ function DashboardPage() {
               </button>
             ))}
           </div>
+          )}
           {peserta === 'MAHASISWA' && (
           <>
           <div className={styles.seg} role="group" aria-label="Jalur fakultas">

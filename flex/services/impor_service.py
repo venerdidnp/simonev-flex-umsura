@@ -275,16 +275,20 @@ def _validate_workbook(file_path, jenis_tes, percobaan=1, tanggal_tes=None):
             str(cell.value).strip().lower() if cell.value is not None else ''
             for cell in header_cells
         ]
-        required = {'nim', 'nama', 'nilai'}
-        if not required.issubset(set(headers)):
+        # Kolom nilai boleh berjudul "Nilai" atau "Total" (laporan Pusat Bahasa).
+        judul_nilai = next(
+            (judul for judul in ('nilai', 'total') if judul in headers),
+            None,
+        )
+        if not {'nim', 'nama'}.issubset(set(headers)) or judul_nilai is None:
             raise APIError(
-                'Template tidak valid: kolom NIM, Nama, dan Nilai wajib ada.',
+                'Template tidak valid: kolom NIM, Nama, dan Nilai/Total wajib ada.',
                 400,
             )
 
         nim_column = headers.index('nim')
         nama_column = headers.index('nama')
-        nilai_column = headers.index('nilai')
+        nilai_column = headers.index(judul_nilai)
         tanggal_column = None
         if kelulusan:
             tanggal_column = next(

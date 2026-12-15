@@ -11,6 +11,7 @@ import LoginPage from './pages/LoginPage'
 import RulesPage from './pages/RulesPage'
 import SearchPage from './pages/SearchPage'
 import TendikPage from './pages/TendikPage'
+import { TAMPILKAN_DOSEN_TENDIK } from './fitur'
 
 function App() {
   return (
@@ -22,8 +23,18 @@ function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/cari-mahasiswa" element={<SearchPage />} />
             <Route path="/input-skor" element={<InputScorePage />} />
-            <Route path="/dosen" element={<DosenPage />} />
-            <Route path="/tendik" element={<TendikPage />} />
+            <Route
+              path="/dosen"
+              element={
+                TAMPILKAN_DOSEN_TENDIK ? <DosenPage /> : <Navigate to="/dashboard" replace />
+              }
+            />
+            <Route
+              path="/tendik"
+              element={
+                TAMPILKAN_DOSEN_TENDIK ? <TendikPage /> : <Navigate to="/dashboard" replace />
+              }
+            />
             <Route
               path="/kandidat-rekomendasi"
               element={<CandidatesPage />}

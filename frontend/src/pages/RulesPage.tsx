@@ -25,6 +25,7 @@ import {
   SEMESTER_PUBLIC_TEST,
   labelSemester,
 } from '../services/periodeS5'
+import { TAMPILKAN_DOSEN_TENDIK } from '../fitur'
 import styles from './RulesPage.module.css'
 
 type PesertaPilihan = 'MAHASISWA' | PesertaAturan
@@ -37,6 +38,7 @@ const PESERTA_LABEL: Record<PesertaPilihan, string> = {
 
 function parsePeserta(value: string | null): PesertaPilihan {
   const upper = (value ?? '').toUpperCase()
+  if (!TAMPILKAN_DOSEN_TENDIK) return 'MAHASISWA'
   return upper === 'DOSEN' || upper === 'TENDIK' ? upper : 'MAHASISWA'
 }
 
@@ -480,7 +482,7 @@ function RulesPage() {
       )
     : `Jalur ${JALUR_LABEL[jalur]} belum punya aturan aktif. Form di bawah berisi nilai default; simpan untuk mengaktifkannya.`
 
-  const pesertaSwitch = (
+  const pesertaSwitch = TAMPILKAN_DOSEN_TENDIK && (
     <div className={styles.jalur} role="group" aria-label="Peserta">
       {(Object.keys(PESERTA_LABEL) as PesertaPilihan[]).map((item) => (
         <button

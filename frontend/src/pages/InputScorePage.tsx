@@ -35,6 +35,15 @@ const NIM_POLA = /^\d{11,12}$/
 type TabKey = 'excel' | 'manual' | 'riwayat'
 type ImportMode = 'gabungan' | 'per_tes'
 
+/** Label singkat pilihan kolom Total: Non-FAI (TOEIC) / FAI (TOAFL). */
+const LABEL_KEGIATAN_TOTAL: Record<number, string> = {
+  1: 'Mapping TOEIC / TOAFL',
+  2: 'MKU Inggris / Arab',
+  3: 'Conversation Inggris / Arab',
+  4: 'Pembelajaran TOEIC / TOAFL',
+  5: 'TOEIC / TOAFL',
+}
+
 const IMPORT_MODES: { key: ImportMode; label: string }[] = [
   { key: 'gabungan', label: 'Gabungan S1–S4 + Public Test (satu file)' },
   { key: 'per_tes', label: 'Per jenis tes' },
@@ -316,12 +325,13 @@ function InputScorePage() {
     .sort((first, second) => first - second)
     .map((semester) => ({
       semester,
-      label: `${semester === 5 ? 'Public Test' : `S${semester}`} – ${(
-        references?.jenis_tes ?? []
-      )
-        .filter((item) => item.semester === semester)
-        .map((item) => item.nama)
-        .join(' / ')}`,
+      label: `${semester === 5 ? 'Public Test' : `S${semester}`} – ${
+        LABEL_KEGIATAN_TOTAL[semester] ??
+        (references?.jenis_tes ?? [])
+          .filter((item) => item.semester === semester)
+          .map((item) => item.nama)
+          .join(' / ')
+      }`,
     }))
   const badCount = preview?.baris.filter((row) => !row.valid).length ?? 0
   const validCount = preview?.baris.filter((row) => row.valid).length ?? 0

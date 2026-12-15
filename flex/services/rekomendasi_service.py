@@ -69,10 +69,11 @@ MIN_KEGIATAN_NON_FAI = {
     'CONVERSATION': 85,
     'TOEIC_PEMBELAJARAN': 550,
 }
-# FAI: kegiatan Bahasa Arab (0-100) 85. TOAFL Pembelajaran (310-677)
+# FAI: Mapping Arab (skala TOAFL 310-677) 400; MKU dan Conversation Arab
+# (0-100) 85. TOAFL Pembelajaran (310-677)
 # belum ditentukan: tanpa minimal (cukup ada nilainya) sampai diisi di Aturan.
 MIN_KEGIATAN_FAI = {
-    'MAPPING_ARAB': 85,
+    'MAPPING_ARAB': 400,  # skala TOAFL 310-677 (Lulus 400 di laporan FSIP)
     'MKU_ARAB': 85,
     'CONVERSATION_ARAB': 85,
     'TOAFL_PEMBELAJARAN': None,

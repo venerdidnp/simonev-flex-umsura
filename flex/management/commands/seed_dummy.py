@@ -145,7 +145,7 @@ JENIS_TES = [
     ('TOEIC_PEMBELAJARAN', 4, 'TOEIC Pembelajaran', '10', '990', Jalur.NON_FAI),
     ('TOEIC_INTERNASIONAL', 5, 'TOEIC Public Test', '10', '990', Jalur.NON_FAI),
     # Juga dibuat oleh migration 0008_isi_jalur_fai.
-    ('MAPPING_ARAB', 1, 'Mapping Bahasa Arab', '0', '100', Jalur.FAI),
+    ('MAPPING_ARAB', 1, 'Mapping Bahasa Arab', '310', '677', Jalur.FAI),
     ('MKU_ARAB', 2, 'MKU Bahasa Arab', '0', '100', Jalur.FAI),
     ('CONVERSATION_ARAB', 3, 'Conversation Bahasa Arab', '0', '100', Jalur.FAI),
     ('TOAFL_PEMBELAJARAN', 4, 'TOAFL Pembelajaran', '310', '677', Jalur.FAI),
@@ -161,19 +161,21 @@ RULE_PARAMETER_FAI = {
 }
 
 # Mahasiswa dummy FAI: (angkatan, S1, S2, S3, S4, S5).
+# Kolom: angkatan, S1 Mapping Arab (TOAFL 310-677), S2 MKU, S3 Conversation
+# (0-100), S4 TOAFL Pembelajaran, Public Test TOAFL.
 FAI_SCORES = [
-    (2024, 70, 78, 80, 420, 455),
-    (2024, 82, 85, 88, 480, 530),
-    (2024, 64, 70, 72, 360, 385),
-    (2024, 75, 80, 83, 430, 410),
-    (2024, 58, 66, 69, 340, 372),
-    (2024, 88, 90, 91, 500, 560),
-    (2025, 72, 79, 81, 440, 470),
-    (2025, 80, 84, 86, 470, 505),
-    (2025, 66, 73, 75, 380, 398),
-    (2025, 77, 82, 84, 450, 445),
-    (2025, 85, 88, 90, 490, 540),
-    (2025, 69, 74, 78, 410, 430),
+    (2024, 390, 78, 80, 420, 455),
+    (2024, 450, 85, 88, 480, 530),
+    (2024, 330, 70, 72, 360, 385),
+    (2024, 400, 80, 83, 430, 410),
+    (2024, 320, 66, 69, 340, 372),
+    (2024, 470, 90, 91, 500, 560),
+    (2025, 410, 79, 81, 440, 470),
+    (2025, 440, 84, 86, 470, 505),
+    (2025, 350, 73, 75, 380, 398),
+    (2025, 420, 82, 84, 450, 445),
+    (2025, 460, 88, 90, 490, 540),
+    (2025, 380, 74, 78, 410, 430),
 ]
 
 # Dosen dummy per fakultas (jumlah). TOEFL tahun 2024-2026, sebagian

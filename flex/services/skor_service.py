@@ -3,7 +3,6 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db.models import Avg, Count, Q
-from django.utils import timezone
 
 from flex.models import (
     Fakultas,
@@ -514,6 +513,31 @@ def _nims(queryset):
     return list(queryset.values_list('nim', flat=True))
 
 
+def _kelulusan_semua_angkatan(tahunan, target_persen):
+    """Kelulusan Public Test seluruh angkatan dalam lingkup yang sama.
+
+    Kartu target (mis. 90% lulus >= 440) tidak ikut filter angkatan: angkatan
+    terbaru belum sampai semester Public Test, jadi kartunya akan kosong.
+    Dijumlahkan dari ``tahunan`` (sudah dihitung, tanpa baca ulang skor);
+    hasilnya sama dengan capaian lingkup tanpa filter angkatan.
+    """
+    n_tes = sum(tahun['n_tes'] for tahun in tahunan)
+    lulus = sum(tahun['lulus'] for tahun in tahunan)
+    persen = Decimal(lulus) * 100 / Decimal(n_tes) if n_tes else None
+    return {
+        'angkatan': [tahun['angkatan'] for tahun in tahunan],
+        'jumlah_mahasiswa': sum(tahun['jumlah_mahasiswa'] for tahun in tahunan),
+        'n_tes': n_tes,
+        'lulus': lulus,
+        'persen_lulus': format_decimal(persen) if persen is not None else None,
+        'tercapai': persen is not None and persen >= target_persen,
+        'belum_tes': sum(tahun['status_s5']['belum_tes'] for tahun in tahunan),
+        'direkomendasikan': sum(
+            tahun['direkomendasikan'] for tahun in tahunan
+        ),
+    }
+
+
 def get_dashboard(filters):
     tingkat = (filters.get('tingkat') or 'universitas').lower()
     kode = (filters.get('kode') or '').strip() or None
@@ -548,6 +572,7 @@ def get_dashboard(filters):
     capaian = CapaianContext(all_years_queryset, jalur)
     scope_nims = _nims(students_queryset)
     capaian_lingkup = capaian.stats(scope_nims)
+    tahunan = capaian.tahunan(_nims(all_years_queryset))
 
     return {
         'filter': {
@@ -570,7 +595,12 @@ def get_dashboard(filters):
             'peningkatan': capaian.peningkatan_info(),
         },
         'capaian': capaian_lingkup,
-        'tahunan': capaian.tahunan(_nims(all_years_queryset)),
+        # Kartu target kelulusan: semua angkatan, tetap ikut fakultas/prodi.
+        'kelulusan_semua_angkatan': _kelulusan_semua_angkatan(
+            tahunan,
+            capaian.target_persen,
+        ),
+        'tahunan': tahunan,
         'kandidat_teratas': capaian.kandidat_teratas(
             scope_nims,
             JUMLAH_KANDIDAT[tingkat],
@@ -918,10 +948,30 @@ def get_comparison(filters):
     }
 
 
-def _angkatan_options():
-    tahun_awal = settings.FLEX_ANGKATAN_AWAL
-    tahun_ini = timezone.localdate().year
-    return list(range(tahun_awal, max(tahun_awal, tahun_ini) + 1))
+SEMESTER_MAPPING = 1
+
+
+def angkatan_bermapping(jalur):
+    """Angkatan (urut naik) yang sudah punya minimal satu nilai Mapping S1.
+
+    Dipakai sebagai pilihan filter angkatan dan default-nya (angkatan
+    terakhir). Angkatan baru, misalnya 2027, baru muncul setelah nilai
+    Mapping-nya diimpor, bukan otomatis saat tahun berganti. Validasi NIM
+    saat impor tetap memakai nim_service.angkatan_range(), jadi impor
+    angkatan baru tidak terhalang.
+    """
+    return list(
+        Skor.objects.filter(
+            dipakai=True,
+            kode_tes__semester=SEMESTER_MAPPING,
+            kode_tes__jalur=jalur,
+            nim__kode_prodi__kode_fakultas__jalur=jalur,
+            nim__angkatan__gte=settings.FLEX_ANGKATAN_AWAL,
+        )
+        .values_list('nim__angkatan', flat=True)
+        .distinct()
+        .order_by('nim__angkatan'),
+    )
 
 
 def get_references():
@@ -934,6 +984,9 @@ def get_references():
             'kode_tes': kode_tes,
             'batas_lulus': format_decimal(batas),
         }
+    angkatan_jalur = {
+        jalur: angkatan_bermapping(jalur) for jalur in Jalur.values
+    }
     return {
         'jalur': [
             {'kode': jalur, 'label': label}
@@ -955,7 +1008,12 @@ def get_references():
             }
             for prodi in Prodi.objects.order_by('kode_prodi')
         ],
-        'angkatan': _angkatan_options(),
+        # Per jalur: angkatan yang sudah punya nilai Mapping S1 (lihat
+        # angkatan_bermapping). 'angkatan' = gabungan kedua jalur.
+        'angkatan_jalur': angkatan_jalur,
+        'angkatan': sorted(
+            {tahun for daftar in angkatan_jalur.values() for tahun in daftar},
+        ),
         'jenis_tes': [
             {
                 'kode_tes': jenis_tes.kode_tes,

@@ -367,7 +367,10 @@ export type ReferenceData = {
     nama: string
     kode_fakultas: string
   }[]
+  // Gabungan kedua jalur. Untuk filter pakai angkatan_jalur[jalur].
   angkatan: number[]
+  // Angkatan yang sudah punya nilai Mapping S1, urut naik, per jalur.
+  angkatan_jalur: Record<Jalur, number[]>
   jenis_tes: JenisTes[]
   kelulusan: Record<
     Jalur,
@@ -521,6 +524,17 @@ export type DashboardData = {
     label: string
   }
   capaian: CapaianStats
+  // Kartu target kelulusan: semua angkatan dalam lingkup (abaikan filter angkatan).
+  kelulusan_semua_angkatan: {
+    angkatan: number[]
+    jumlah_mahasiswa: number
+    n_tes: number
+    lulus: number
+    persen_lulus: string | null
+    tercapai: boolean
+    belum_tes: number
+    direkomendasikan: number
+  }
   tahunan: (CapaianStats & { angkatan: number })[]
   kandidat_teratas: {
     jumlah_maks: number

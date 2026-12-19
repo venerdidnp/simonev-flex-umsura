@@ -154,8 +154,9 @@ function CandidatesPage() {
         const threshold = Number(
           parameter.nilai_min_kelulusan ?? 440,
         )
-        const latestYear =
-          referenceResponse.angkatan[referenceResponse.angkatan.length - 1]
+        // Default: angkatan terbaru yang sudah punya nilai Mapping S1 (Non-FSIP).
+        const daftarAwal = referenceResponse.angkatan_jalur?.NON_FAI ?? []
+        const latestYear = daftarAwal[daftarAwal.length - 1]
 
         setReferences(referenceResponse)
         setRuleParameter(parameter)
@@ -255,7 +256,17 @@ function CandidatesPage() {
   }
 
   const handleJalurChange = async (value: Jalur) => {
+    // Daftar angkatan berbeda per jalur: pertahankan pilihan bila masih ada,
+    // selain itu angkatan terbaru yang sudah punya nilai Mapping S1.
+    const daftarBaru = references?.angkatan_jalur?.[value] ?? []
+    const angkatanBaru =
+      angkatan === '' || daftarBaru.includes(Number(angkatan))
+        ? angkatan
+        : daftarBaru.length
+          ? String(daftarBaru[daftarBaru.length - 1])
+          : ''
     setJalur(value)
+    setAngkatan(angkatanBaru)
     setFakultas('')
     setProdi('')
     setIsLoading(true)
@@ -273,7 +284,7 @@ function CandidatesPage() {
 
       const response = await api.calculate({
         jalur: value,
-        angkatan: angkatan || undefined,
+        angkatan: angkatanBaru || undefined,
       })
       setResult(response)
       setActiveThreshold(
@@ -475,12 +486,15 @@ function CandidatesPage() {
                 value={angkatan}
                 onChange={(event) => setAngkatan(event.target.value)}
               >
+                {/* Hanya angkatan yang sudah punya nilai Mapping S1, terbaru dulu. */}
+                {[...(references?.angkatan_jalur?.[jalur] ?? [])]
+                  .reverse()
+                  .map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
                 <option value="">Semua Angkatan</option>
-                {references?.angkatan.map((year) => (
-                  <option key={year} value={year}>
-                    {year}
-                  </option>
-                ))}
               </select>
               <img
                 className={styles.sel}

@@ -252,18 +252,45 @@ function byRataKegiatan(semester: number) {
  * membuka profil dari daftar peringkat lalu kembali, dashboard tetap di
  * fakultas/prodi, jalur, dan angkatan yang sama.
  */
-const VIEW_STORAGE_KEY = 'flex.dashboard.view.v1'
+// v2: angkatan null = belum dipilih (pakai angkatan terbaru). Nilai '' dari
+// v1 dulu berarti default "Semua Angkatan", jadi tidak dibawa.
+const VIEW_STORAGE_KEY = 'flex.dashboard.view.v2'
 
 type DashboardView = {
   trail: Scope[]
   jalur: Jalur
-  angkatan: string
+  // null = belum dipilih; '' = Semua Angkatan; '2026' = satu angkatan.
+  angkatan: string | null
 }
 
 const DEFAULT_VIEW: DashboardView = {
   trail: [initialScope],
   jalur: 'NON_FAI',
-  angkatan: '',
+  angkatan: null,
+}
+
+/** Angkatan yang sudah punya nilai Mapping S1 di jalur ini (urut naik). */
+function angkatanJalur(references: ReferenceData | null, jalur: Jalur) {
+  return references?.angkatan_jalur?.[jalur] ?? []
+}
+
+/** Default filter: angkatan terbaru yang sudah ada nilai Mapping, atau semua. */
+function angkatanDefault(references: ReferenceData | null, jalur: Jalur) {
+  const daftar = angkatanJalur(references, jalur)
+  return daftar.length ? String(daftar[daftar.length - 1]) : ''
+}
+
+/** Pertahankan pilihan bila masih ada di jalur ini; selain itu default. */
+function angkatanSah(
+  references: ReferenceData | null,
+  jalur: Jalur,
+  angkatan: string | null,
+) {
+  if (angkatan === null) return angkatanDefault(references, jalur)
+  if (angkatan === '') return ''
+  return angkatanJalur(references, jalur).includes(Number(angkatan))
+    ? angkatan
+    : angkatanDefault(references, jalur)
 }
 
 function isScope(value: unknown): value is Scope {
@@ -288,11 +315,11 @@ function loadView(): DashboardView {
       !trail.every(isScope) ||
       trail[0].level !== 'universitas' ||
       (parsed.jalur !== 'NON_FAI' && parsed.jalur !== 'FAI') ||
-      typeof parsed.angkatan !== 'string'
+      (parsed.angkatan !== null && typeof parsed.angkatan !== 'string')
     ) {
       return DEFAULT_VIEW
     }
-    return { trail, jalur: parsed.jalur, angkatan: parsed.angkatan }
+    return { trail, jalur: parsed.jalur, angkatan: parsed.angkatan ?? null }
   } catch {
     return DEFAULT_VIEW
   }
@@ -305,7 +332,7 @@ function DashboardPage() {
   const [tendikScope, setTendikScope] = useState<TendikScope>(null)
   const [trail, setTrail] = useState<Scope[]>(initialView.trail)
   const [jalur, setJalur] = useState<Jalur>(initialView.jalur)
-  const [angkatan, setAngkatan] = useState(initialView.angkatan)
+  const [angkatan, setAngkatan] = useState<string | null>(initialView.angkatan)
   const [references, setReferences] = useState<ReferenceData | null>(null)
   const [data, setData] = useState<DashboardData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -334,18 +361,27 @@ function DashboardPage() {
     api
       .getReferences()
       .then((response) => {
-        if (active) setReferences(response)
+        if (!active) return
+        setReferences(response)
+        // Pilihan tersimpan dipertahankan bila masih ada; selain itu angkatan
+        // terbaru yang sudah punya nilai Mapping S1 di jalur ini.
+        setAngkatan((pilihan) => angkatanSah(response, initialView.jalur, pilihan))
       })
       .catch((loadError: unknown) => {
-        if (active) setError(getErrorMessage(loadError))
+        if (!active) return
+        setError(getErrorMessage(loadError))
+        // Tanpa referensi, tetap muat dashboard (semua angkatan).
+        setAngkatan((pilihan) => pilihan ?? '')
       })
     return () => {
       active = false
     }
-  }, [])
+  }, [initialView.jalur])
 
   useEffect(() => {
     if (peserta !== 'MAHASISWA') return
+    // Tunggu default angkatan ditentukan agar tidak memuat dua kali.
+    if (angkatan === null) return
     let active = true
 
     api
@@ -408,12 +444,18 @@ function DashboardPage() {
     setData(null)
     setJalur(value)
     setTrail([initialScope])
+    // Daftar angkatan berbeda per jalur (mis. FSIP belum punya Mapping 2027).
+    setAngkatan((pilihan) => angkatanSah(references, value, pilihan))
   }
 
   const handleAngkatanChange = (value: string) => {
+    if (value === angkatan) return
     beginLoading()
     setAngkatan(value)
   }
+
+  // Terbaru di atas (sekaligus default); "Semua Angkatan" di bawah.
+  const opsiAngkatan = [...angkatanJalur(references, jalur)].reverse()
 
   const handleExport = async () => {
     setIsExporting(true)
@@ -519,6 +561,15 @@ function DashboardPage() {
 
   const summary = data?.ringkasan
   const capaian = data?.capaian
+  const semuaAngkatan = data?.kelulusan_semua_angkatan
+  const tahunSemua = semuaAngkatan?.angkatan ?? []
+  // Mis. "Semua angkatan (2024–2026)", agar tidak terbaca sebagai angka 2026.
+  const labelSemuaAngkatan =
+    tahunSemua.length > 1
+      ? `Semua angkatan (${tahunSemua[0]}–${tahunSemua[tahunSemua.length - 1]})`
+      : tahunSemua.length === 1
+        ? `Semua angkatan (${tahunSemua[0]})`
+        : 'Semua angkatan'
   const kelulusan = data?.kelulusan
   const peningkatan = kelulusan?.peningkatan ?? null
   const batas = formatScore(kelulusan?.batas_lulus)
@@ -667,15 +718,16 @@ function DashboardPage() {
           <div className={styles.selw}>
             <select
               aria-label="Filter angkatan"
-              value={angkatan}
+              value={angkatan ?? ''}
+              disabled={angkatan === null}
               onChange={(event) => handleAngkatanChange(event.target.value)}
             >
-              <option value="">Semua Angkatan</option>
-              {references?.angkatan.map((year) => (
+              {opsiAngkatan.map((year) => (
                 <option key={year} value={year}>
                   Angkatan {year}
                 </option>
               ))}
+              <option value="">Semua Angkatan</option>
             </select>
             <img
               className={styles.sel}
@@ -836,30 +888,33 @@ function DashboardPage() {
                 : 'Belum ada tes dengan skala yang sama'}
             </div>
           </div>
+          {/* Target kelulusan selalu dari semua angkatan dalam lingkup ini
+              (fakultas/prodi tetap ikut): angkatan terbaru belum Public Test. */}
           <div className={styles.kpi}>
             <div className={styles.cap}>Lulus {namaTes} (≥ {batas})</div>
             <div className={styles.kv}>
               <span className={styles.big}>
-                {formatPercent(capaian?.persen_lulus)}
+                {formatPercent(semuaAngkatan?.persen_lulus)}
               </span>
               <span
                 className={`${styles.pill} ${
-                  capaian?.tercapai ? styles.pillOk : ''
+                  semuaAngkatan?.tercapai ? styles.pillOk : ''
                 }`}
               >
                 Target {target}%
               </span>
             </div>
             <div className={styles.ksub}>
-              {capaian && capaian.n_tes > 0
-                ? `${capaian.lulus}/${capaian.n_tes} lulus • ${
-                    capaian.tercapai ? 'Tercapai' : `Belum capai ${target}%`
+              {labelSemuaAngkatan} •{' '}
+              {semuaAngkatan && semuaAngkatan.n_tes > 0
+                ? `${semuaAngkatan.lulus}/${semuaAngkatan.n_tes} lulus • ${
+                    semuaAngkatan.tercapai ? 'Tercapai' : `Belum capai ${target}%`
                   }`
                 : 'Belum ada nilai Public Test'}
-              {(capaian?.status_s5?.belum_tes ?? 0) > 0 &&
-                ` • ${capaian?.status_s5?.belum_tes} belum tes`}
-              {capaian?.direkomendasikan !== undefined &&
-                ` • ${capaian.direkomendasikan} direkomendasikan (semua minimal)`}
+              {(semuaAngkatan?.belum_tes ?? 0) > 0 &&
+                ` • ${semuaAngkatan?.belum_tes} belum tes`}
+              {semuaAngkatan !== undefined &&
+                ` • ${semuaAngkatan.direkomendasikan} direkomendasikan (semua minimal)`}
             </div>
           </div>
         </div>
@@ -1225,16 +1280,19 @@ function DashboardPage() {
         </div>
       </section>
 
-      <TerbaikKegiatan
-        key={jalur}
-        tingkat={current.level}
-        kode={current.kode}
-        scopeLabel={scopeLabel}
-        angkatan={angkatan}
-        jalur={jalur}
-        isExporting={isExporting}
-        onExport={(kodeTes, teratas) => void handleExportKegiatan(kodeTes, teratas)}
-      />
+      {/* Tunggu default angkatan agar panel tidak memuat dua kali. */}
+      {angkatan !== null && (
+        <TerbaikKegiatan
+          key={jalur}
+          tingkat={current.level}
+          kode={current.kode}
+          scopeLabel={scopeLabel}
+          angkatan={angkatan}
+          jalur={jalur}
+          isExporting={isExporting}
+          onExport={(kodeTes, teratas) => void handleExportKegiatan(kodeTes, teratas)}
+        />
+      )}
       </>
       )}
       {previewModal}

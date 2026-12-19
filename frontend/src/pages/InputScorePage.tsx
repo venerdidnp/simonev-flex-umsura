@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent, FormEvent } from 'react'
 
 import AppLayout from '../components/AppLayout'
+import TanggalInput from '../components/TanggalInput'
 import ImporGabunganPreview from '../components/ImporGabunganPreview'
 import ScoreIcon from '../components/ScoreIcons'
 import {
@@ -69,13 +70,12 @@ function TanggalTesField({
   return (
     <div className={`${styles.field} ${styles.dateField}`}>
       <label htmlFor={id}>Tanggal Public Test</label>
-      <input
+      <TanggalInput
         id={id}
-        type="date"
         max={todayIso()}
         value={value}
         aria-describedby={`${id}-hint`}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={onChange}
       />
       <span id={`${id}-hint`} className={styles.cap}>
         {hint}
@@ -1216,15 +1216,14 @@ function InputScorePage() {
             {manualIsS5 && (
               <div className={`${styles.field} ${styles.dateField}`}>
                 <label htmlFor="manual-tanggal">Tanggal Tes</label>
-                <input
-                  ref={manualDateRef}
+                <TanggalInput
+                  inputRef={manualDateRef}
                   id="manual-tanggal"
-                  type="date"
                   max={todayIso()}
                   value={manualTanggal}
                   aria-describedby="manual-tanggal-info"
-                  onChange={(event) => {
-                    setManualTanggal(event.target.value)
+                  onChange={(tanggal) => {
+                    setManualTanggal(tanggal)
                     setKonfirmasiSemester(null)
                   }}
                 />

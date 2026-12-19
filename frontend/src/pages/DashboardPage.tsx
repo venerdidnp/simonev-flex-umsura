@@ -46,18 +46,27 @@ const initialScope: Scope = {
   nama: 'Tingkat Universitas',
 }
 
-/** Singkatan level capaian untuk ringkasan per kelompok. */
-const CATEGORY_SHORT: Record<string, string> = {
-  Elementary: 'Elem',
-  Intermediate: 'Int',
-  'Upper Intermediate': 'Upper',
-  Advanced: 'Adv',
-  Expert: 'Exp',
-  "Dha'if (Dasar)": "Dha'if",
-  'Maqbul (Diterima)': 'Maqbul',
-  'Jayyid (Baik)': 'Jayyid',
-  'Jayyid Jiddan (Baik Sekali)': 'J. Jiddan',
-  'Mumtaz (Istimewa)': 'Mumtaz',
+/** Nama level tanpa terjemahan, mis. "Jayyid Jiddan (Baik Sekali)" → "Jayyid Jiddan". */
+function namaLevel(kategori: string): string {
+  return kategori.replace(/\s*\(.*\)$/, '')
+}
+
+/**
+ * "TOEIC Public Test" (label sudah ada di nama) atau "Mapping S1", supaya
+ * tidak tertulis dobel "TOEIC Public Test Public Test".
+ */
+function namaKegiatan(nama: string, label: string): string {
+  return nama.toLowerCase().includes(label.toLowerCase())
+    ? nama
+    : `${nama} ${label}`
+}
+
+/** Gabung bagian kalimat: "a", "a dan b", "a, b, dan c". */
+function gabungKalimat(bagian: string[]): string {
+  if (bagian.length <= 1) return bagian.join('')
+  return `${bagian.slice(0, -1).join(', ')}${bagian.length > 2 ? ',' : ''} dan ${
+    bagian[bagian.length - 1]
+  }`
 }
 
 function semesterOf(
@@ -137,16 +146,20 @@ function MinimalStrip({ data }: { data: CapaianStats }) {
             className={`${styles.s5Item} ${
               item.n > 0 && item.capai === item.n ? styles.s5ok : ''
             }`}
-            title={`${item.capai} dari ${item.n} mahasiswa yang sudah punya nilai`}
+            title={
+              item.n > 0
+                ? `${item.capai} dari ${item.n} mahasiswa yang sudah punya nilai`
+                : 'Belum ada nilai untuk kegiatan ini'
+            }
           >
-            <b>{item.n > 0 ? formatPercent(item.persen_capai) : '—'}</b>
+            {item.n > 0 && <b>{formatPercent(item.persen_capai)}</b>}
             <span>
               {item.semester === SEMESTER_PUBLIC_TEST
                 ? item.nama
                 : `${item.label} ${item.nama}`}{' '}
               {item.minimal === null ? '(tanpa minimal)' : `≥ ${formatScore(item.minimal)}`}
               {' • '}
-              {item.capai}/{item.n}
+              {item.n > 0 ? `${item.capai}/${item.n}` : 'belum ada nilai'}
             </span>
           </li>
         ))}
@@ -157,8 +170,37 @@ function MinimalStrip({ data }: { data: CapaianStats }) {
 
 function StatusS5Strip({ data }: { data: StatusS5Ringkasan }) {
   const waktu = data.waktu_tes
-  const adaWaktu =
-    waktu.lebih_awal + waktu.tepat + waktu.menunda + waktu.tanpa_tanggal > 0
+  const mulai = data.semester_mulai
+  // Hanya bagian yang ada isinya, mis. "15 tanpa tanggal tes".
+  const semesterLanjut = waktu.per_semester
+    .filter((item) => item.semester > mulai && item.jumlah > 0)
+    .map((item) => `semester ${item.semester}: ${item.jumlah}`)
+  const bagianWaktu = [
+    waktu.tepat > 0 ? `${waktu.tepat} tepat di semester ${mulai}` : '',
+    waktu.menunda > 0
+      ? `${waktu.menunda} di semester ${mulai + 1} ke atas${
+          semesterLanjut.length ? ` (${semesterLanjut.join(', ')})` : ''
+        }`
+      : '',
+    waktu.lebih_awal > 0 ? `${waktu.lebih_awal} sebelum semester ${mulai}` : '',
+    waktu.tanpa_tanggal > 0 ? `${waktu.tanpa_tanggal} tanpa tanggal tes` : '',
+  ].filter(Boolean)
+
+  // Angkatan yang belum ada di semester 5 dan belum ada yang tes: cukup satu kalimat.
+  if (data.boleh_tes === 0 && data.sudah_tes === 0) {
+    return (
+      <div className={styles.s5Strip}>
+        <span className={styles.cap}>
+          Status Public Test • syarat ijazah, sekali tes, mulai semester {mulai}
+        </span>
+        <span className={styles.ksub}>
+          Belum ada mahasiswa yang sampai semester {mulai}, jadi belum ada yang
+          wajib Public Test.
+        </span>
+      </div>
+    )
+  }
+
   return (
     <div className={styles.s5Strip}>
       <div className={styles.s5Head}>
@@ -184,32 +226,10 @@ function StatusS5Strip({ data }: { data: StatusS5Ringkasan }) {
           </li>
         ))}
       </ul>
-      {adaWaktu && (
+      {bagianWaktu.length > 0 && (
         <div className={styles.ksub}>
-          Waktu tes: semester {data.semester_mulai}{' '}
-          <b>{waktu.tepat}</b> • semester {data.semester_mulai + 1}+{' '}
-          <b>{waktu.menunda}</b>
-          {waktu.lebih_awal > 0 && (
-            <>
-              {' '}• sebelum semester {data.semester_mulai}{' '}
-              <b>{waktu.lebih_awal}</b>
-            </>
-          )}
-          {waktu.tanpa_tanggal > 0 && (
-            <>
-              {' '}• tanpa tanggal tes <b>{waktu.tanpa_tanggal}</b>
-            </>
-          )}
-          {waktu.per_semester.some((item) => item.semester > data.semester_mulai) && (
-            <>
-              {' '}(
-              {waktu.per_semester
-                .filter((item) => item.semester > data.semester_mulai)
-                .map((item) => `smt ${item.semester}: ${item.jumlah}`)
-                .join(', ')}
-              )
-            </>
-          )}
+          Waktu tes dari {data.sudah_tes} yang sudah tes:{' '}
+          {gabungKalimat(bagianWaktu)}.
         </div>
       )}
     </div>
@@ -218,10 +238,10 @@ function StatusS5Strip({ data }: { data: StatusS5Ringkasan }) {
 
 function categorySummary(capaian: CapaianStats): string {
   if (capaian.n_tes === 0) return 'Belum ada nilai Public Test'
-  // Lima level terlalu panjang untuk kartu; tampilkan yang ada isinya saja.
+  // Tampilkan level yang ada isinya saja, dengan nama lengkap.
   return capaian.kategori
     .filter((item) => item.jumlah > 0)
-    .map((item) => `${item.jumlah} ${CATEGORY_SHORT[item.kategori] ?? item.kategori}`)
+    .map((item) => `${item.jumlah} ${namaLevel(item.kategori)}`)
     .join(' • ')
 }
 
@@ -596,6 +616,8 @@ function DashboardPage() {
       : `${basis.nama} ${basis.label}`
     : namaTes
   const rankedGroups = [...groups].sort(byRataKegiatan(basisSemester))
+  // Fakultas/prodi diurut dari rata-rata tertinggi; angkatan tetap urut tahun.
+  const barisRingkasan = current.level === 'prodi' ? groups : rankedGroups
   const groupUnit =
     current.level === 'universitas'
       ? 'Fakultas'
@@ -869,23 +891,32 @@ function DashboardPage() {
               <span className={styles.pill}>n = {capaian?.n_tes ?? 0}</span>
             </div>
             <div className={styles.ksub}>
-              {scaleText(finalStats)} • sekali tes
+              {(capaian?.n_tes ?? 0) > 0
+                ? `${scaleText(finalStats)} • sekali tes`
+                : `Belum ada nilai ${namaTes}${angkatan ? ` di angkatan ${angkatan}` : ''}`}
             </div>
           </div>
           <div className={styles.kpi}>
             <div className={styles.cap}>Rata-rata Peningkatan</div>
             <div className={styles.kv}>
-              <span className={styles.gain}>
-                {formatGain(capaian?.peningkatan.rata_rata)}
-              </span>
+              {/* Tanpa data: angka "—" biasa, bukan pil hijau kosong. */}
+              {numberValue(capaian?.peningkatan.rata_rata) !== null ? (
+                <span className={styles.gain}>
+                  {formatGain(capaian?.peningkatan.rata_rata)}
+                </span>
+              ) : (
+                <span className={styles.big}>—</span>
+              )}
               <span className={styles.pill}>
                 n = {capaian?.peningkatan.n ?? 0}
               </span>
             </div>
             <div className={styles.ksub}>
-              {peningkatan
-                ? `${peningkatan.ke_nama} ${peningkatan.ke_label} − ${peningkatan.dari_nama} ${peningkatan.dari_label}`
-                : 'Belum ada tes dengan skala yang sama'}
+              {!peningkatan
+                ? 'Belum ada tes dengan skala yang sama'
+                : (capaian?.peningkatan.n ?? 0) > 0
+                  ? `${namaKegiatan(peningkatan.ke_nama, peningkatan.ke_label)} − ${namaKegiatan(peningkatan.dari_nama, peningkatan.dari_label)}`
+                  : `Muncul setelah ada nilai ${namaKegiatan(peningkatan.ke_nama, peningkatan.ke_label)}`}
             </div>
           </div>
           {/* Target kelulusan selalu dari semua angkatan dalam lingkup ini
@@ -905,16 +936,18 @@ function DashboardPage() {
               </span>
             </div>
             <div className={styles.ksub}>
-              {labelSemuaAngkatan} •{' '}
-              {semuaAngkatan && semuaAngkatan.n_tes > 0
-                ? `${semuaAngkatan.lulus}/${semuaAngkatan.n_tes} lulus • ${
-                    semuaAngkatan.tercapai ? 'Tercapai' : `Belum capai ${target}%`
-                  }`
-                : 'Belum ada nilai Public Test'}
+              <b>
+                {semuaAngkatan && semuaAngkatan.n_tes > 0
+                  ? `${semuaAngkatan.lulus} dari ${semuaAngkatan.n_tes} lulus • ${
+                      semuaAngkatan.tercapai ? 'Target tercapai' : `Belum capai ${target}%`
+                    }`
+                  : 'Belum ada nilai Public Test'}
+              </b>
+            </div>
+            <div className={styles.ksub}>
+              {labelSemuaAngkatan}
               {(semuaAngkatan?.belum_tes ?? 0) > 0 &&
                 ` • ${semuaAngkatan?.belum_tes} belum tes`}
-              {semuaAngkatan !== undefined &&
-                ` • ${semuaAngkatan.direkomendasikan} direkomendasikan (semua minimal)`}
             </div>
           </div>
         </div>
@@ -928,7 +961,7 @@ function DashboardPage() {
             <span className={styles.cap}>
               {current.level === 'prodi'
                 ? 'Rincian per angkatan'
-                : `Klik baris untuk melihat detail ${
+                : `Urut rata-rata ${basisNama} tertinggi • klik baris untuk melihat ${
                     current.level === 'universitas' ? 'prodi' : 'angkatan'
                   }`}
             </span>
@@ -939,8 +972,15 @@ function DashboardPage() {
             ) : groups.length === 0 ? (
               <p className={styles.state}>Belum ada data pada filter ini.</p>
             ) : (
-              groups.map((group) => {
+              barisRingkasan.map((group, index) => {
                 const canDrill = current.level !== 'prodi'
+                const adaPublic = group.capaian.n_tes > 0
+                const gain = group.capaian.peningkatan.rata_rata
+                const tertinggi =
+                  canDrill &&
+                  index === 0 &&
+                  rankedGroups.length > 1 &&
+                  rataKegiatan(group, basisSemester) !== null
                 const content = (
                   <>
                     <div className={styles.ava}>
@@ -951,22 +991,35 @@ function DashboardPage() {
                       <span className={styles.cap}>
                         n = {group.jumlah_mahasiswa} mahasiswa
                       </span>
+                      {tertinggi && (
+                        <span className={styles.topBadge}>
+                          Tertinggi • {basisNama}
+                        </span>
+                      )}
                     </div>
                     <div className={styles.bars}>
-                      <span className={styles.b1}>
-                        Mapping S1:{' '}
-                        {formatScore(semesterOf(group.per_semester, 1)?.rata_rata)}
-                      </span>
-                      <span className={styles.b2}>
-                        {namaTes}: {formatScore(group.capaian.rata_rata)}
-                        <i title={gainLabel}>
-                          • {formatGain(group.capaian.peningkatan.rata_rata)}
-                        </i>
-                      </span>
+                      {numberValue(semesterOf(group.per_semester, 1)?.rata_rata) !==
+                        null && (
+                        <span className={styles.b1}>
+                          Mapping S1:{' '}
+                          {formatScore(semesterOf(group.per_semester, 1)?.rata_rata)}
+                        </span>
+                      )}
+                      {/* Belum ada Public Test: cukup teks di kanan, tanpa pil kosong. */}
+                      {adaPublic && (
+                        <span className={styles.b2}>
+                          {namaTes}: {formatScore(group.capaian.rata_rata)}
+                          {numberValue(gain) !== null && (
+                            <i title={gainLabel}>• {formatGain(gain)}</i>
+                          )}
+                        </span>
+                      )}
                     </div>
                     <div className={styles.fr}>
                       <span className={styles.cap}>
-                        {categorySummary(group.capaian)}
+                        {group.jumlah_mahasiswa === 0
+                          ? 'Belum ada mahasiswa'
+                          : categorySummary(group.capaian)}
                       </span>
                       <span className={styles.lnk}>
                         {current.level === 'universitas'
@@ -999,84 +1052,7 @@ function DashboardPage() {
         </div>
       </section>
 
-      <div className={styles.grid2}>
-        <section className={`${styles.card} ${styles.col}`}>
-          <div className={styles.row}>
-            <h3 className={styles.h3}>Skor per {groupUnit}</h3>
-            <span className={styles.chip}>
-              {groups.length} {groupUnit}
-            </span>
-          </div>
-          <span className={styles.muted}>
-            3 {groupUnit.toLowerCase()} dengan rata-rata {basisNama} tertinggi
-          </span>
-          <div className={styles.list}>
-            {isLoading && groups.length === 0 ? (
-              <p className={styles.state}>Memuat data skor...</p>
-            ) : rankedGroups.length === 0 ? (
-              <p className={styles.state}>Belum ada data skor.</p>
-            ) : (
-              rankedGroups.slice(0, 3).map((group, index) => {
-                const featured =
-                  index === 0 && rataKegiatan(group, basisSemester) !== null
-                const basisAntara =
-                  basisSemester !== 1 && basisSemester !== SEMESTER_PUBLIC_TEST
-                return (
-                  <button
-                    key={group.kode}
-                    type="button"
-                    className={`${styles.sc} ${
-                      featured ? styles.featured : ''
-                    }`}
-                    onClick={() => handleGroupClick(group)}
-                    disabled={current.level === 'prodi'}
-                  >
-                    <div className={styles.row}>
-                      <b>{group.nama}</b>
-                      <span
-                        className={`${styles.npill} ${
-                          featured ? '' : styles.w
-                        }`}
-                      >
-                        • n = {group.jumlah_mahasiswa}
-                      </span>
-                    </div>
-                    {featured && (
-                      <span className={styles.muted}>
-                        Rata-rata {basisNama} tertinggi
-                      </span>
-                    )}
-                    <div className={styles.tags}>
-                      <span className={featured ? styles.t1 : styles.t3}>
-                        S1:{' '}
-                        {formatScore(
-                          semesterOf(group.per_semester, 1)?.rata_rata,
-                        )}
-                      </span>
-                      {basisAntara && (
-                        <span className={featured ? styles.t2 : styles.t4}>
-                          {basis?.label}:{' '}
-                          {formatScore(
-                            semesterOf(group.per_semester, basisSemester)
-                              ?.rata_rata,
-                          )}
-                        </span>
-                      )}
-                      {basisSemester === SEMESTER_PUBLIC_TEST && (
-                        <span className={featured ? styles.t2 : styles.t4}>
-                          Public Test: {formatScore(group.capaian.rata_rata)} (
-                          {formatGain(group.capaian.peningkatan.rata_rata, '')})
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                )
-              })
-            )}
-          </div>
-        </section>
-
-        <section className={`${styles.card} ${styles.col} ${styles.y}`}>
+      <section className={`${styles.card} ${styles.col} ${styles.y}`}>
           <div className={styles.row}>
             <h2 className={styles.h2}>
               {tahunPublic
@@ -1107,7 +1083,8 @@ function DashboardPage() {
             </p>
           ) : (
             <div className={styles.yg}>
-              {previousYear ? (
+              {/* Tanpa angkatan sebelumnya: kartunya tidak ditampilkan. */}
+              {previousYear && (
                 <div className={styles.yc}>
                   <div className={styles.yr}>{previousYear.angkatan}</div>
                   <div className={styles.ylab}>{labelTahun}</div>
@@ -1119,13 +1096,6 @@ function DashboardPage() {
                     {tahunPublic &&
                       ` • ${previousYear.tercapai ? 'Tercapai' : 'Belum capai'}`}
                   </span>
-                </div>
-              ) : (
-                <div className={styles.yc}>
-                  <div className={styles.yr}>—</div>
-                  <div className={styles.ylab}>Angkatan sebelumnya</div>
-                  <div className={styles.yv}>—</div>
-                  <span className={styles.pill}>Belum ada nilai {basisNama}</span>
                 </div>
               )}
               <div className={styles.yc}>
@@ -1179,7 +1149,6 @@ function DashboardPage() {
             </div>
           )}
         </section>
-      </div>
 
       <section className={`${styles.card} ${styles.trend}`}>
         <div className={styles.row}>
@@ -1198,10 +1167,15 @@ function DashboardPage() {
           points={(summary?.per_semester ?? []).map((item) => ({
             ...item,
             nilai: item.rata_rata,
+            minimal:
+              capaian?.kegiatan?.find((kegiatan) => kegiatan.semester === item.semester)
+                ?.minimal ?? null,
           }))}
         />
       </section>
 
+      {/* Dua daftar peringkat berdampingan di layar lebar. */}
+      <div className={styles.grid2}>
       <section className={`${styles.card} ${styles.cands}`}>
         <div className={styles.row}>
           <div>
@@ -1293,6 +1267,7 @@ function DashboardPage() {
           onExport={(kodeTes, teratas) => void handleExportKegiatan(kodeTes, teratas)}
         />
       )}
+      </div>
       </>
       )}
       {previewModal}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import chevronDownIcon from '../assets/icons/chevron-down.svg'
 import AppLayout from '../components/AppLayout'
@@ -137,6 +137,8 @@ function CandidatesPage() {
   const [isExporting, setIsExporting] = useState(false)
   const { openPreview, previewModal } = usePdfPreview()
   const [error, setError] = useState('')
+  // Nomor permintaan Hitung terakhir: hasil yang datang terlambat diabaikan.
+  const permintaanRef = useRef(0)
 
   useEffect(() => {
     let active = true
@@ -154,21 +156,15 @@ function CandidatesPage() {
         const threshold = Number(
           parameter.nilai_min_kelulusan ?? 440,
         )
-        // Default: angkatan terbaru yang sudah punya nilai Mapping S1 (Non-FSIP).
-        const daftarAwal = referenceResponse.angkatan_jalur?.NON_FAI ?? []
-        const latestYear = daftarAwal[daftarAwal.length - 1]
-
+        // Default: Semua Angkatan. Rekomendasi butuh S1–S4 + Public Test,
+        // jadi angkatan terbaru (baru Mapping) hampir selalu "belum lengkap".
         setReferences(referenceResponse)
         setRuleParameter(parameter)
         setKegiatan(kegiatanWajib(parameter))
         setStandard(String(threshold))
         setActiveThreshold(threshold)
-        setAngkatan(latestYear ? String(latestYear) : '')
 
-        const response = await api.calculate({
-          jalur: 'NON_FAI',
-          angkatan: latestYear ? String(latestYear) : undefined,
-        })
+        const response = await api.calculate({ jalur: 'NON_FAI' })
         if (active) {
           setResult(response)
           setActiveThreshold(
@@ -257,14 +253,10 @@ function CandidatesPage() {
 
   const handleJalurChange = async (value: Jalur) => {
     // Daftar angkatan berbeda per jalur: pertahankan pilihan bila masih ada,
-    // selain itu angkatan terbaru yang sudah punya nilai Mapping S1.
+    // selain itu kembali ke Semua Angkatan.
     const daftarBaru = references?.angkatan_jalur?.[value] ?? []
-    const angkatanBaru =
-      angkatan === '' || daftarBaru.includes(Number(angkatan))
-        ? angkatan
-        : daftarBaru.length
-          ? String(daftarBaru[daftarBaru.length - 1])
-          : ''
+    const angkatanBaru = daftarBaru.includes(Number(angkatan)) ? angkatan : ''
+    const nomor = ++permintaanRef.current
     setJalur(value)
     setAngkatan(angkatanBaru)
     setFakultas('')
@@ -286,18 +278,28 @@ function CandidatesPage() {
         jalur: value,
         angkatan: angkatanBaru || undefined,
       })
+      if (nomor !== permintaanRef.current) return
       setResult(response)
       setActiveThreshold(
         Number(response.parameter.nilai_min_kelulusan ?? threshold),
       )
     } catch (loadError: unknown) {
-      setError(getErrorMessage(loadError))
+      if (nomor === permintaanRef.current) setError(getErrorMessage(loadError))
     } finally {
-      setIsLoading(false)
+      if (nomor === permintaanRef.current) setIsLoading(false)
     }
   }
 
-  const handleCalculate = async () => {
+  /**
+   * Hitung ulang. Fakultas/prodi/angkatan langsung menghitung saat diganti
+   * (nilai barunya lewat `ubah`, karena state belum diperbarui); centang
+   * kegiatan tetap lewat tombol Hitung karena bisa mengubah rekomendasi
+   * resmi yang disimpan.
+   */
+  const hitung = async (
+    ubah: { fakultas?: string; prodi?: string; angkatan?: string } = {},
+  ) => {
+    const nomor = ++permintaanRef.current
     setIsLoading(true)
     setError('')
 
@@ -310,24 +312,30 @@ function CandidatesPage() {
               ...ruleParameter,
               nilai_min_kelulusan: selectedThreshold,
             }
+      const filterFakultas = ubah.fakultas ?? fakultas
+      const filterProdi = ubah.prodi ?? prodi
+      const filterAngkatan = ubah.angkatan ?? angkatan
       const response = await api.calculate({
         jalur,
-        kode_fakultas: fakultas || undefined,
-        prodi: prodi || undefined,
-        angkatan: angkatan || undefined,
+        kode_fakultas: filterFakultas || undefined,
+        prodi: filterProdi || undefined,
+        angkatan: filterAngkatan || undefined,
         kegiatan: kegiatanParam,
         parameter,
       })
+      if (nomor !== permintaanRef.current) return
       setResult(response)
       setActiveThreshold(
         Number(response.parameter.nilai_min_kelulusan ?? selectedThreshold),
       )
     } catch (loadError: unknown) {
-      setError(getErrorMessage(loadError))
+      if (nomor === permintaanRef.current) setError(getErrorMessage(loadError))
     } finally {
-      setIsLoading(false)
+      if (nomor === permintaanRef.current) setIsLoading(false)
     }
   }
+
+  const handleCalculate = () => hitung()
 
   const handleExport = async () => {
     setIsExporting(true)
@@ -404,6 +412,7 @@ function CandidatesPage() {
                 onChange={(event) => {
                   setFakultas(event.target.value)
                   setProdi('')
+                  void hitung({ fakultas: event.target.value, prodi: '' })
                 }}
               >
                 <option value="">Semua Fakultas</option>
@@ -460,7 +469,10 @@ function CandidatesPage() {
               <select
                 id="candidate-prodi"
                 value={prodi}
-                onChange={(event) => setProdi(event.target.value)}
+                onChange={(event) => {
+                  setProdi(event.target.value)
+                  void hitung({ prodi: event.target.value })
+                }}
               >
                 <option value="">Semua Prodi</option>
                 {prodiOptions.map((item) => (
@@ -484,7 +496,10 @@ function CandidatesPage() {
               <select
                 id="candidate-angkatan"
                 value={angkatan}
-                onChange={(event) => setAngkatan(event.target.value)}
+                onChange={(event) => {
+                  setAngkatan(event.target.value)
+                  void hitung({ angkatan: event.target.value })
+                }}
               >
                 {/* Hanya angkatan yang sudah punya nilai Mapping S1, terbaru dulu. */}
                 {[...(references?.angkatan_jalur?.[jalur] ?? [])]
@@ -578,7 +593,8 @@ function CandidatesPage() {
               {mencakupWajib
                 ? '✓ Hasil disimpan sebagai rekomendasi resmi.'
                 : '⚠ Sebagian kegiatan: hanya untuk dilihat/ekspor, tidak menimpa rekomendasi resmi.'}
-              {!sesuaiAturan && ' Tekan Hitung setelah mengubah centang.'}
+              {' '}Fakultas, prodi, dan angkatan langsung dihitung ulang;
+              setelah mengubah centang kegiatan, tekan Hitung.
             </p>
           </fieldset>
 
@@ -623,7 +639,7 @@ function CandidatesPage() {
           <table className={styles.kt}>
             <thead>
               <tr>
-                <th>Nama / NIM</th>
+                <th className={styles.nm}>Nama / NIM</th>
                 <th>Prodi</th>
                 {kolomKegiatan.map((semester) => (
                   <th key={semester} className={styles.n}>

@@ -1,0 +1,60 @@
+.wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+/* Gaya kotak isian mengikuti halaman (.field input / .fl input); di sini
+   hanya ruang untuk tombol kalender. */
+.wrap > input[type='text'] {
+  width: 100%;
+  box-sizing: border-box;
+  padding-right: 40px;
+}
+
+.wrap > input[type="text"][aria-invalid="true"] {
+  border-color: #b42318;
+}
+
+.kal {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dg, #1b5e20);
+  cursor: pointer;
+}
+
+.kal:hover {
+  background: var(--mint, #e8f5e9);
+}
+
+.kal svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+/* Input date bawaan hanya untuk membuka pemilih kalender; tidak terlihat. */
+.wrap > input.picker.picker {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}

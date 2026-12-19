@@ -367,10 +367,14 @@ function ChatAssistant() {
         className={styles.trigger}
         aria-expanded={isOpen}
         aria-controls="flexbot-panel"
+        aria-label="Tanya AI FLEX"
+        title="Tanya AI FLEX"
         onClick={() => setIsOpen((current) => !current)}
       >
-        <span className={styles.ms}>smart_toy</span>
-        Tanya AI FLEX
+        <span className={styles.ms} aria-hidden="true">
+          smart_toy
+        </span>
+        <span className={styles.triggerText}>Tanya AI FLEX</span>
       </button>
     </div>
   )

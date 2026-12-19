@@ -445,3 +445,29 @@
 .kt td.s5 .sub {
   font-weight: 600;
 }
+
+/* Kolom Nama tetap terlihat saat tabel digeser ke samping (layar sempit). */
+.kt th.nm,
+.kt td.nm {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #fff;
+  box-shadow: 1px 0 0 var(--line);
+}
+
+.kt tbody tr:nth-child(even) td.nm {
+  background: #f1f9f2;
+}
+
+/* Nama prodi cukup lebar agar tidak terpotong jadi tiga baris. */
+.kt td.pr {
+  min-width: 150px;
+}
+
+@media (max-width: 768px) {
+  .kt td {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+}

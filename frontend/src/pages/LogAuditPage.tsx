@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import chevronDownIcon from '../assets/icons/chevron-down.svg'
 import AppLayout from '../components/AppLayout'
+import TanggalInput from '../components/TanggalInput'
 import { usePdfPreview } from '../components/usePdfPreview'
 import RecommendationIcon from '../components/RecommendationIcons'
 import ScoreIcon from '../components/ScoreIcons'
@@ -214,13 +215,12 @@ function LogAuditPage() {
 
           <div className={`${styles.fl} ${styles.period}`}>
             <label htmlFor="audit-from">Dari Tanggal</label>
-            <input
+            <TanggalInput
               id="audit-from"
-              type="date"
               value={dari}
               max={sampai || undefined}
-              onChange={(event) => {
-                setDari(event.target.value)
+              onChange={(tanggal) => {
+                setDari(tanggal)
                 setPage(1)
               }}
             />
@@ -228,13 +228,12 @@ function LogAuditPage() {
 
           <div className={`${styles.fl} ${styles.period}`}>
             <label htmlFor="audit-to">Sampai Tanggal</label>
-            <input
+            <TanggalInput
               id="audit-to"
-              type="date"
               value={sampai}
               min={dari || undefined}
-              onChange={(event) => {
-                setSampai(event.target.value)
+              onChange={(tanggal) => {
+                setSampai(tanggal)
                 setPage(1)
               }}
             />

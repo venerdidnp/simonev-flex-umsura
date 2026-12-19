@@ -361,3 +361,29 @@
     bottom: 64px;
   }
 }
+
+/* Layar kecil: tombol jadi ikon bulat supaya tidak menutupi tabel/isi. */
+@media (max-width: 768px) {
+  .trigger {
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .trigger .ms {
+    font-size: 22px;
+    line-height: 22px;
+    width: 22px;
+    height: 22px;
+  }
+
+  .triggerText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}

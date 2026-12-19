@@ -291,6 +291,7 @@ function SearchPage() {
       nilai: fromTrend?.nilai ?? score.nilai,
       nilai_min: jenis?.nilai_min ?? '0',
       nilai_maks: jenis?.nilai_maks ?? '100',
+      minimal: score.minimal ?? null,
     }
   })
   const classAverage = profile?.rata_rata_kelas_s2_s3.rata_rata ?? null

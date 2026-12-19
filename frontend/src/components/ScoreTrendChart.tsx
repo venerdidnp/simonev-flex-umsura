@@ -12,6 +12,8 @@ export type TrendChartPoint = {
   nilai_maks: string
   /** Jumlah data di balik nilai (untuk rata-rata); opsional. */
   n?: number
+  /** Nilai minimal kegiatan (aturan); dipakai bila skala tes berbeda-beda. */
+  minimal?: string | null
 }
 
 const CHART = { width: 1040, height: 196, right: 84, top: 30, bottom: 48 }
@@ -41,6 +43,15 @@ function scaleText(point: TrendChartPoint): string {
   return `${formatScore(point.nilai_min)}–${formatScore(point.nilai_maks)}`
 }
 
+function minimalOf(point: TrendChartPoint): number | null {
+  const minimal = numberValue(point.minimal)
+  return minimal !== null && minimal > 0 ? minimal : null
+}
+
+function formatRasio(value: number): string {
+  return `${Math.round(value * 100)}%`
+}
+
 /** Posisi nilai pada skala tesnya sendiri: 0 = batas bawah, 1 = batas atas. */
 function ratio(point: TrendChartPoint, value: number): number {
   const min = Number(point.nilai_min)
@@ -52,8 +63,10 @@ function ratio(point: TrendChartPoint, value: number): number {
 /**
  * Tren skor dalam satu garis. Bila semua titik memakai skala yang sama,
  * sumbu y menampilkan nilai aslinya. Bila skalanya berbeda (mis. 0-100 dan
- * 10-990), tinggi titik = posisinya pada skala tes masing-masing, sedangkan
- * label di atas titik tetap menampilkan nilai asli.
+ * 10-990) dan tiap titik punya nilai minimal, tinggi titik = nilai dibagi
+ * minimal kegiatannya (garis 100% = batas minimal), jadi titik bisa
+ * dibandingkan. Tanpa minimal, tinggi titik = posisinya pada skala tes
+ * masing-masing. Label di atas titik selalu nilai asli.
  */
 function ScoreTrendChart({
   points,
@@ -77,6 +90,32 @@ function ScoreTrendChart({
   }
 
   const mixedScale = new Set(sorted.map(scaleText)).size > 1
+  const berisi = sorted.filter((point) => numberValue(point.nilai) !== null)
+  const modeMinimal =
+    mixedScale &&
+    berisi.length > 0 &&
+    berisi.every((point) => minimalOf(point) !== null)
+  const rasioBerisi = berisi.map(
+    (point) => (numberValue(point.nilai) ?? 0) / (minimalOf(point) ?? 1),
+  )
+  // Rentang sumbu: minimal 50%–150%, melebar bila ada nilai di luar itu.
+  const rasioBawah = Math.max(
+    0,
+    Math.min(0.5, Math.floor(Math.min(...rasioBerisi, 1) * 10) / 10 - 0.1),
+  )
+  const rasioAtas = Math.max(
+    1.5,
+    Math.ceil(Math.max(...rasioBerisi, 1) * 10) / 10 + 0.1,
+  )
+  const posisi = (point: TrendChartPoint, value: number): number => {
+    if (!modeMinimal) return ratio(point, value)
+    const rasio = value / (minimalOf(point) ?? 1)
+    return Math.min(
+      Math.max((rasio - rasioBawah) / (rasioAtas - rasioBawah), 0),
+      1,
+    )
+  }
+  const posisiMinimal = (1 - rasioBawah) / (rasioAtas - rasioBawah)
   const left = mixedScale ? 84 : 76
   const plotWidth = CHART.width - left - CHART.right
   const plotHeight = CHART.height - CHART.top - CHART.bottom
@@ -91,7 +130,7 @@ function ScoreTrendChart({
     const value = numberValue(point.nilai)
     return value === null
       ? []
-      : [{ index, value, x: xFor(index), y: yForRatio(ratio(point, value)) }]
+      : [{ index, value, x: xFor(index), y: yForRatio(posisi(point, value)) }]
   })
   const lastPlotted = plotted[plotted.length - 1]?.index
   const linePoints = plotted
@@ -103,15 +142,20 @@ function ScoreTrendChart({
       : ''
 
   const first = sorted[0]
-  const ticks = [0, 0.5, 1].map((value) => ({
-    value,
-    label: mixedScale
-      ? null
-      : formatScore(
-          Number(first.nilai_min) +
-            (Number(first.nilai_maks) - Number(first.nilai_min)) * value,
-        ),
-  }))
+  const ticks = modeMinimal
+    ? [0, 1].map((value) => ({
+        value,
+        label: formatRasio(rasioBawah + (rasioAtas - rasioBawah) * value),
+      }))
+    : [0, 0.5, 1].map((value) => ({
+        value,
+        label: mixedScale
+          ? null
+          : formatScore(
+              Number(first.nilai_min) +
+                (Number(first.nilai_maks) - Number(first.nilai_min)) * value,
+            ),
+      }))
 
   const active = hovered === null ? null : sorted[hovered]
   const activeX = hovered === null ? 0 : xFor(hovered)
@@ -165,6 +209,28 @@ function ScoreTrendChart({
               </g>
             ))}
 
+            {modeMinimal && (
+              <g>
+                <line
+                  x1={left}
+                  x2={CHART.width - CHART.right}
+                  y1={yForRatio(posisiMinimal)}
+                  y2={yForRatio(posisiMinimal)}
+                  className={styles.minLine}
+                />
+                {/* Di ujung kanan garis, agar tidak bertabrakan dengan angka titik pertama. */}
+                <text
+                  x={CHART.width - CHART.right + 16}
+                  y={yForRatio(posisiMinimal)}
+                  className={styles.minText}
+                  textAnchor="start"
+                  dominantBaseline="middle"
+                >
+                  minimal
+                </text>
+              </g>
+            )}
+
             {hovered !== null && (
               <line
                 x1={activeX}
@@ -204,7 +270,9 @@ function ScoreTrendChart({
                       className={styles.scale}
                       textAnchor="middle"
                     >
-                      Skala {scaleText(point)}
+                      {modeMinimal && minimalOf(point) !== null
+                        ? `minimal ≥ ${formatScore(minimalOf(point))}`
+                        : `Skala ${scaleText(point)}`}
                     </text>
                   )}
                   {item ? (
@@ -218,7 +286,13 @@ function ScoreTrendChart({
                       <text
                         x={x}
                         y={item.y - 13}
-                        className={emphasis ? styles.valStrong : styles.val}
+                        className={
+                          modeMinimal && item.value < (minimalOf(point) ?? 0)
+                            ? styles.valUnder
+                            : emphasis
+                              ? styles.valStrong
+                              : styles.val
+                        }
                         textAnchor="middle"
                       >
                         {formatScore(item.value)}
@@ -261,6 +335,9 @@ function ScoreTrendChart({
                 {valueLabel} {formatScore(active.nilai)}
               </span>
               <span>Skala {scaleText(active)}</span>
+              {minimalOf(active) !== null && (
+                <span>Minimal ≥ {formatScore(minimalOf(active))}</span>
+              )}
               {active.n !== undefined && (
                 <span>
                   n = {active.n} {nUnit}
@@ -271,12 +348,21 @@ function ScoreTrendChart({
         </div>
       </div>
 
-      {mixedScale && (
+      {modeMinimal ? (
         <p className={styles.note}>
-          Tes memakai skala berbeda, jadi tinggi titik menunjukkan posisi nilai
-          pada skala tesnya masing-masing. Angka di atas titik adalah nilai
-          aslinya.
+          Tes memakai skala berbeda, jadi tinggi titik dibandingkan dengan nilai
+          minimal kegiatannya masing-masing. Titik di atas garis putus-putus
+          berarti sudah capai minimal; angka merah berarti masih di bawah
+          minimal. Angka di atas titik adalah nilai aslinya.
         </p>
+      ) : (
+        mixedScale && (
+          <p className={styles.note}>
+            Tes memakai skala berbeda, jadi tinggi titik menunjukkan posisi nilai
+            pada skala tesnya masing-masing. Angka di atas titik adalah nilai
+            aslinya.
+          </p>
+        )
       )}
 
       <table className={styles.srOnly}>

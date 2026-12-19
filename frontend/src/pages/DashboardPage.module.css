@@ -489,9 +489,10 @@
   color: var(--dg);
 }
 
+/* Kartu tahunan selebar halaman: 3-4 kolom di layar lebar. */
 .yg {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 8px;
 }
 
@@ -873,4 +874,23 @@ button.sc:disabled {
 
 .s5bad b {
   color: #b3261e;
+}
+
+/* Daftar berdampingan tidak boleh melebar melewati kolomnya. */
+.grid2 > * {
+  min-width: 0;
+}
+
+/* Penanda baris dengan rata-rata tertinggi di Ringkasan Capaian. */
+.topBadge {
+  align-self: flex-start;
+  margin-top: 4px;
+  border-radius: 9999px;
+  background: var(--mint);
+  border: 1px solid #c5e0ca;
+  color: var(--dg);
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 700;
+  padding: 2px 8px;
 }

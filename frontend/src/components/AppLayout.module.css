@@ -222,6 +222,8 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  /* Ruang untuk tombol "Tanya AI FLEX" agar tidak menutupi isi paling bawah. */
+  padding-bottom: 72px;
 }
 
 .top {

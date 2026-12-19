@@ -1,3 +1,7 @@
+import ctypes
+import gc
+import io
+import logging
 import re
 from decimal import Decimal
 from html import escape
@@ -43,6 +47,14 @@ from flex.services.utils import (
     nama_dengan_label,
     semester_label,
 )
+
+logger = logging.getLogger(__name__)
+
+# WeasyPrint menyimpan tata letak SEMUA halaman di memori sampai PDF selesai
+# (terukur sekitar 3 MB per halaman; 6.000 mahasiswa = 309 halaman = 1,2 GB).
+# Tabel yang lebih panjang dari ini dicetak per bagian lalu digabung, jadi
+# RAM puncak mengikuti satu bagian (sekitar 25 halaman), bukan seluruh tabel.
+BARIS_PER_BAGIAN = 500
 
 
 def _now_label():
@@ -345,8 +357,18 @@ def _cell(value):
     return str(value)
 
 
-def _html_table(headers, rows, center=(), numbered=False, css_class='data'):
-    """Tabel data. `center` berisi indeks kolom (dari `headers`) yang rata tengah."""
+def _html_table(
+    headers,
+    rows,
+    center=(),
+    numbered=False,
+    css_class='data',
+    nomor_awal=1,
+    id_baris=False,
+):
+    """Tabel data. `center` berisi indeks kolom (dari `headers`) yang rata tengah.
+    `nomor_awal`: nomor baris pertama (bagian lanjutan dari tabel panjang).
+    `id_baris`: tiap <tr> diberi id "baris-N" (dipakai saat cetak per bagian)."""
     center = set(center)
     head_cells = ['<th class="c no">No</th>'] if numbered else []
     head_cells.extend(
@@ -354,14 +376,15 @@ def _html_table(headers, rows, center=(), numbered=False, css_class='data'):
         for index, header in enumerate(headers)
     )
     body = []
-    for number, row in enumerate(rows, start=1):
+    for number, row in enumerate(rows, start=nomor_awal):
         cells = [f'<td class="c no">{number}</td>'] if numbered else []
         cells.extend(
             f'<td class="{"c" if index in center else ""}">'
             f'{escape(_cell(value))}</td>'
             for index, value in enumerate(row)
         )
-        body.append(f'<tr>{"".join(cells)}</tr>')
+        atribut = f' id="baris-{number}"' if id_baris else ''
+        body.append(f'<tr{atribut}>{"".join(cells)}</tr>')
     if not body:
         colspan = len(headers) + (1 if numbered else 0)
         body.append(
@@ -1261,7 +1284,7 @@ PDF_CSS = """
       font-size: 7.5pt; color: #555;
     }
     @bottom-right {
-      content: "Halaman " counter(page) " dari " counter(pages);
+      __NOMOR_HALAMAN__
       font-family: "Times New Roman", "Liberation Serif", Times, serif;
       font-size: 7.5pt; color: #555;
     }
@@ -1320,7 +1343,24 @@ PDF_CSS = """
 """
 
 
-def _html_document(jenis, filters, data, printed_at):
+NOMOR_HALAMAN_CSS = 'content: "Halaman " counter(page) " dari " counter(pages);'
+
+
+def _html_document(
+    jenis,
+    filters,
+    data,
+    printed_at,
+    rows=None,
+    nomor_awal=1,
+    pembuka=True,
+    penutup=True,
+    nomor_halaman=True,
+):
+    """HTML satu dokumen PDF. Untuk tabel panjang yang dicetak per bagian:
+    `rows`/`nomor_awal` = potongan baris, `pembuka` = judul & info (bagian
+    pertama), `penutup` = tanda tangan (bagian terakhir), `nomor_halaman`
+    False = nomor halaman ditempel belakangan (lihat _tempel_nomor_halaman)."""
     font_faces = _times_font_faces()
     logo_uri = _asset_uri('logo-umsura-pusba.png')
     logo = (
@@ -1340,16 +1380,31 @@ def _html_document(jenis, filters, data, printed_at):
     )
     content = _html_table(
         table['headers'],
-        table['rows'],
+        table['rows'] if rows is None else rows,
         center=table['center'],
         numbered=table['numbered'],
+        nomor_awal=nomor_awal,
+        id_baris=not nomor_halaman,
     )
     css = PDF_CSS.replace(
+        '__NOMOR_HALAMAN__',
+        NOMOR_HALAMAN_CSS if nomor_halaman else 'content: none;',
+    ).replace(
         '__HEADER_TEXT__',
         _css_string(data['header']),
     ).replace(
         '__PRINTED_TEXT__',
         _css_string(f'Dicetak: {printed_at} WIB'),
+    )
+
+    pembuka_html = (
+        f"""<h1>{escape(data['title'])}</h1>
+  <div class="subjudul">{escape(data['subtitle'])}</div>
+  {info}
+  {legend}
+  {table_title}"""
+        if pembuka
+        else ''
     )
 
     return f"""<!doctype html>
@@ -1363,13 +1418,9 @@ def _html_document(jenis, filters, data, printed_at):
 </head>
 <body>
   {logo}
-  <h1>{escape(data['title'])}</h1>
-  <div class="subjudul">{escape(data['subtitle'])}</div>
-  {info}
-  {legend}
-  {table_title}
+  {pembuka_html}
   {content}
-  {_signature_html()}
+  {_signature_html() if penutup else ''}
 </body>
 </html>
 """
@@ -1497,25 +1548,155 @@ def catat_ekspor(admin, jenis, filters, filename):
     )
 
 
+def _html_nomor_halaman(total):
+    """Halaman kosong berisi "Halaman X dari Y" saja, dengan @page yang sama
+    dengan dokumen, untuk ditempel ke PDF hasil gabungan bagian-bagian."""
+    halaman = '<div class="hal"></div>' * total
+    return f"""<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <style>
+    {_times_font_faces()}
+    @page {{
+      size: A4;
+      margin: 26mm 14mm 20mm 14mm;
+      @bottom-right {{
+        {NOMOR_HALAMAN_CSS}
+        font-family: "Times New Roman", "Liberation Serif", Times, serif;
+        font-size: 7.5pt; color: #555;
+      }}
+    }}
+    .hal {{ break-after: page; }}
+    .hal:last-child {{ break-after: auto; }}
+  </style>
+</head>
+<body>{halaman}</body>
+</html>
+"""
+
+
+def _tempel_nomor_halaman(writer, base_url):
+    from pypdf import PdfReader
+    from weasyprint import HTML
+
+    total = len(writer.pages)
+    stempel = PdfReader(
+        io.BytesIO(
+            HTML(string=_html_nomor_halaman(total), base_url=base_url).write_pdf(),
+        ),
+    )
+    if len(stempel.pages) != total:
+        logger.warning(
+            'Nomor halaman PDF tidak ditempel: %s halaman stempel untuk %s halaman.',
+            len(stempel.pages),
+            total,
+        )
+        return
+    for halaman, nomor in zip(writer.pages, stempel.pages):
+        halaman.merge_page(nomor)
+        # merge_page menulis ulang isi halaman tanpa kompresi.
+        halaman.compress_content_streams()
+
+
+def _render_pdf(jenis, filters, data, printed_at):
+    """Render HTML ke PDF dengan WeasyPrint; tabel panjang per bagian."""
+    from weasyprint import HTML
+
+    base_url = str(settings.BASE_DIR)
+    rows = data['table']['rows']
+    if len(rows) > BARIS_PER_BAGIAN:
+        try:
+            from pypdf import PdfReader, PdfWriter
+        except ImportError:
+            logger.warning(
+                'pypdf belum terpasang: PDF %s (%s baris) dicetak utuh dan '
+                'butuh RAM besar.',
+                jenis,
+                len(rows),
+            )
+        else:
+            writer = PdfWriter()
+            awal = 0
+            while awal < len(rows):
+                akhir = min(awal + BARIS_PER_BAGIAN, len(rows))
+                terakhir = akhir == len(rows)
+                html = _html_document(
+                    jenis,
+                    filters,
+                    data,
+                    printed_at,
+                    rows=rows[awal:akhir],
+                    nomor_awal=awal + 1,
+                    pembuka=awal == 0,
+                    penutup=terakhir,
+                    nomor_halaman=False,
+                )
+                dokumen = HTML(string=html, base_url=base_url).render()
+                halaman = dokumen.pages
+                # Halaman terakhir bagian tengah biasanya belum penuh: buang,
+                # lalu barisnya dicetak ulang di awal bagian berikutnya, agar
+                # sambungan antarbagian tidak menyisakan halaman setengah kosong.
+                lanjut_dari = None
+                if not terakhir and len(halaman) > 1:
+                    nomor = [
+                        int(nama.split('-', 1)[1])
+                        for nama in halaman[-1].anchors
+                        if nama.startswith('baris-')
+                    ]
+                    if nomor and awal + 1 < min(nomor) <= akhir:
+                        lanjut_dari = min(nomor) - 1
+                        halaman = halaman[:-1]
+                pdf_bagian = dokumen.copy(halaman).write_pdf()
+                writer.append(PdfReader(io.BytesIO(pdf_bagian)))
+                awal = akhir if lanjut_dari is None else lanjut_dari
+                # Lepas tata letak bagian ini sebelum bagian berikutnya.
+                del html, dokumen, halaman, pdf_bagian
+                gc.collect()
+            _tempel_nomor_halaman(writer, base_url)
+            # Font & logo tersimpan sekali, bukan sekali per bagian.
+            writer.compress_identical_objects()
+            output = io.BytesIO()
+            writer.write(output)
+            return output.getvalue()
+
+    html = _html_document(jenis, filters, data, printed_at)
+    return HTML(string=html, base_url=base_url).write_pdf()
+
+
+def _kembalikan_memori():
+    """Kembalikan RAM bekas PDF ke sistem. Tanpa ini, worker tetap memegang
+    ratusan MB setelah PDF besar (terukur 704 MB -> 384 MB untuk 309 halaman)."""
+    gc.collect()
+    try:
+        ctypes.CDLL('libc.so.6').malloc_trim(0)
+    except (OSError, AttributeError):
+        # Bukan glibc (mis. Windows/macOS): biarkan alokator bawaan.
+        pass
+
+
 def generate_pdf(jenis, filters, admin, catat=True):
     """Buat PDF. catat=False untuk pratinjau: log audit baru ditulis
     saat admin benar-benar mengunduh (lihat catat_ekspor)."""
     data = _build_data(jenis, filters)
     printed_at = _now_label()
-    html = _html_document(jenis, filters, data, printed_at)
 
     try:
-        from weasyprint import HTML
-
-        pdf_bytes = HTML(
-            string=html,
-            base_url=str(settings.BASE_DIR),
-        ).write_pdf()
+        pdf_bytes = _render_pdf(jenis, filters, data, printed_at)
     except Exception:
+        # Dulu diam-diam: kini tercatat di log server (Railway/STB) agar
+        # penyebabnya kelihatan, lalu tetap kirim PDF cadangan berisi teks.
+        logger.exception(
+            'WeasyPrint gagal membuat PDF %s (%s baris); memakai PDF cadangan.',
+            jenis,
+            len(data['table']['rows']),
+        )
         pdf_bytes = _minimal_pdf(
             data['title'],
             _fallback_lines(jenis, filters, data, printed_at),
         )
+    finally:
+        _kembalikan_memori()
 
     if jenis == 'rekap':
         filename = _rekap_filename(filters)

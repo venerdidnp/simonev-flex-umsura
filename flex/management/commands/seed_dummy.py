@@ -1,4 +1,5 @@
 import random
+import secrets
 from decimal import Decimal
 
 from django.conf import settings
@@ -246,7 +247,7 @@ class Command(BaseCommand):
         if not settings.DEBUG:
             raise CommandError(
                 'seed_dummy hanya untuk pengembangan (DEBUG=True). Data dummy '
-                'memakai password admin yang tertulis di kode; untuk server '
+                'membuat akun admin_pusba; untuk server '
                 'produksi buat akun dengan "python manage.py buat_admin".',
             )
         with transaction.atomic():
@@ -274,6 +275,12 @@ class Command(BaseCommand):
                 f'{Tendik.objects.count()} tendik, '
                 f'{SkorOfficeComm.objects.count()} nilai Office Comm., '
                 f'{LogAudit.objects.count()} log audit.',
+            ),
+        )
+        self.stdout.write(
+            self.style.WARNING(
+                'Akun admin dummy: admin_pusba | password (acak, hanya '
+                f'ditampilkan sekali ini): {self._sandi_admin}',
             ),
         )
 
@@ -362,9 +369,11 @@ class Command(BaseCommand):
             else:
                 jenis_tes_by_semester[semester] = jenis_tes
 
+        # Password acak, dibuat tiap seed dan hanya dicetak sekali ke terminal.
+        self._sandi_admin = secrets.token_urlsafe(12)
         admin = Admin.objects.create(
             username='admin_pusba',
-            password_hash=make_password('AdminFlex2026!'),
+            password_hash=make_password(self._sandi_admin),
             aktif=True,
         )
 

@@ -67,8 +67,10 @@ Jalankan dari root project.
    ```
 
    Gunakan `seed_dummy --reset` hanya jika ingin menghapus data FLEX
-   yang sudah ada. Akun admin dummy dari seed adalah `admin_pusba`
-   dengan password `AdminFlex2026!`. Perintah ini hanya berjalan saat
+   yang sudah ada. Seed membuat akun admin dummy `admin_pusba`
+   dengan password acak yang dicetak sekali di terminal saat seed selesai
+   (catat saat itu juga; tidak disimpan di mana pun). Perintah ini hanya
+   berjalan saat
    `DEBUG=True` dan ditolak di server produksi.
 
    Untuk membuat akun admin (atau mengganti password akun yang lupa

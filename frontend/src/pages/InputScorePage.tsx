@@ -800,7 +800,7 @@ function InputScorePage() {
                 <h2>Unggah File Skor Program FLEX</h2>
                 <p>
                   {mode === 'gabungan'
-                    ? 'Unggah satu file per kegiatan berisi kolom NIM, Nama, dan Total. Nilai baru disimpan, nilai yang sama dilewati, dan nilai yang berbeda ditandai kuning.'
+                    ? 'Satu file per kegiatan. Nilai baru disimpan, nilai yang sama dilewati, dan nilai yang berbeda ditandai kuning.'
                     : 'Pilih jenis tes, unduh template, lalu unggah file .xlsx untuk divalidasi sebelum disimpan.'}
                 </p>
               </div>
@@ -809,6 +809,22 @@ function InputScorePage() {
                 Unduh Template (.xlsx)
               </button>
             </div>
+
+            {mode === 'gabungan' && (
+              <ol className={styles.langkah}>
+                <li>
+                  <b>Siapkan file .xlsx</b> berkolom NIM, Nama, dan Total
+                  (Prodi opsional), atau pakai template.
+                </li>
+                <li>
+                  <b>Pilih kegiatan</b>; isi tanggal tes hanya jika file berisi
+                  Public Test.
+                </li>
+                <li>
+                  <b>Unggah file</b>, periksa pratinjau, lalu simpan.
+                </li>
+              </ol>
+            )}
 
             <div className={styles.config}>
               {TAMPILKAN_IMPOR_PER_TES && (
@@ -854,26 +870,37 @@ function InputScorePage() {
                       ))}
                     </select>
                     <span className={styles.cap}>
-                      Wajib dipilih. Nilai diambil dari kolom Total saja; kolom
-                      lain (Skor Listening, Skor Reading, dll.) diabaikan.
-                      FSIP otomatis ke tes Arab.
+                      Wajib dipilih. FSIP otomatis ke tes Arab.
                     </span>
                   </div>
                   <TanggalTesField
                     id="import-tanggal-gabungan"
                     value={tanggalTes}
                     onChange={handleTanggalTesChange}
-                    hint="Opsional, untuk nilai Public Test baru di file. Semester tes dihitung otomatis per mahasiswa. Kosongkan jika file tidak berisi Public Test."
+                    hint="Opsional. Kosongkan jika file tidak berisi Public Test."
                   />
                 </div>
               )}
               {mode === 'gabungan' ? (
-                <span className={`${styles.cap} ${styles.modeHint}`}>
-                  File wajib punya kolom NIM, Nama, dan Total (Prodi
-                  opsional). Total 0 dianggap tidak hadir. Hanya sheet yang
-                  terbuka saat file disimpan yang dibaca (satu sheet per
-                  unggahan). Public Test cukup sekali, tidak ada tes ulang.
-                </span>
+                <details className={`${styles.modeHint} ${styles.aturanFile}`}>
+                  <summary>Aturan file selengkapnya</summary>
+                  <ul>
+                    <li>
+                      Nilai diambil dari kolom Total saja; kolom lain (Skor
+                      Listening, Skor Reading, dll.) diabaikan.
+                    </li>
+                    <li>Total 0 dianggap tidak hadir.</li>
+                    <li>
+                      Hanya sheet yang terbuka saat file disimpan yang dibaca
+                      (satu sheet per unggahan).
+                    </li>
+                    <li>
+                      Semester Public Test dihitung otomatis per mahasiswa dari
+                      tanggal tes. Public Test cukup sekali, tidak ada tes
+                      ulang.
+                    </li>
+                  </ul>
+                </details>
               ) : (
                 <>
                   <div className={styles.field}>

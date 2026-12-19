@@ -1099,3 +1099,63 @@
   font-size: 11px;
   color: #8a5300;
 }
+
+/* Tiga langkah impor (menggantikan paragraf petunjuk panjang). */
+.langkah {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: langkah;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+}
+
+/* Blok biasa (bukan flex) agar teks tebal dan lanjutannya tetap satu kalimat. */
+.langkah li {
+  counter-increment: langkah;
+  position: relative;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 10px 12px 10px 44px;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ink);
+}
+
+.langkah li::before {
+  content: counter(langkah);
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Rincian aturan file: terlipat, dibuka bila perlu. */
+.aturanFile {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--muted);
+}
+
+.aturanFile summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--dg);
+  width: fit-content;
+}
+
+.aturanFile ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}

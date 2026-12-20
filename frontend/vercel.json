@@ -3,7 +3,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://GANTI-NAMA-STB.GANTI-TAILNET.ts.net/api/:path*"
+      "destination": "https://flex-pusba-umsura.tail2fe443.ts.net/api/:path*"
     },
     {
       "source": "/(.*)",

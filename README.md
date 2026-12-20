@@ -146,8 +146,8 @@ cd frontend && npm run lint && npm run build
 
 Aplikasi dijalankan dengan Docker (`Dockerfile`): frontend di-build,
 library PDF (WeasyPrint) dipasang, lalu `docker-entrypoint.sh`
-menjalankan `migrate` dan Gunicorn (timeout 120 detik karena ekspor PDF
-besar bisa lebih dari 30 detik). Image yang sama bisa dipakai di server
+menjalankan `migrate` dan Gunicorn (timeout 300 detik karena ekspor PDF
+besar bisa lebih dari 2 menit di CPU kecil). Image yang sama bisa dipakai di server
 lain (mis. STB ARM) tanpa mengubah kode.
 
 Yang dibutuhkan: akun **GitHub** (repo boleh private), **Supabase**
@@ -273,6 +273,133 @@ Agar bisa diakses dari luar dengan HTTPS tanpa port forwarding, pakai
 Cloudflare Tunnel dan isi `BEHIND_PROXY=True`,
 `ALLOWED_HOSTS=domain-anda`, `CSRF_TRUSTED_ORIGINS=https://domain-anda`.
 
+## Deploy: frontend Vercel + backend STB
+
+Frontend React di Vercel. Backend Django dan PostgreSQL di STB lewat
+`docker-compose.stb.yml`. STB dibuka ke internet dengan **Tailscale
+Funnel**: HTTPS gratis, alamat tetap (`nama-stb.nama-tailnet.ts.net`),
+tanpa domain dan tanpa buka port router (tetap jalan walau kena CGNAT).
+
+Vercel meneruskan semua `/api/...` ke STB (`frontend/vercel.json`).
+Bagi browser, frontend dan API berada di satu alamat, jadi cookie
+login dan CSRF bekerja seperti biasa tanpa pengaturan CORS.
+
+### 1. Siapkan STB
+
+Di STB (Armbian/Debian, arm64):
+
+```bash
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker $USER        # lalu logout-login
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up                    # buka link yang muncul, login
+git clone <url-repo> simonev-flex && cd simonev-flex
+```
+
+### 2. Isi `.env` di STB
+
+```bash
+touch .env && chmod 600 .env
+openssl rand -hex 24                                         # untuk POSTGRES_PASSWORD
+python3 -c "import secrets; print(secrets.token_urlsafe(50))" # untuk SECRET_KEY
+```
+
+Isi `.env` (buat `SECRET_KEY` baru, jangan menyalin dari Railway atau laptop):
+
+```text
+SECRET_KEY=...
+POSTGRES_PASSWORD=...
+ALLOWED_HOSTS=nama-stb.nama-tailnet.ts.net
+CSRF_TRUSTED_ORIGINS=https://nama-app.vercel.app
+GROQ_API_KEY=...
+GROQ_MODEL=openai/gpt-oss-120b
+GROQ_FALLBACK_MODEL=qwen/qwen3.8-27b
+GROQ_TIMEOUT_SECONDS=25
+```
+
+`DATABASE_URL`, `DEBUG=False`, `BEHIND_PROXY=True`, dan
+`GUNICORN_WORKERS=1` sudah diatur oleh compose. Nama `ts.net` dan
+`vercel.app` yang pasti baru diketahui di langkah 4 dan 6; isi
+perkiraannya dulu, lalu perbaiki dan jalankan ulang
+`docker compose -f docker-compose.stb.yml up -d`.
+
+### 3. Jalankan backend
+
+```bash
+docker compose -f docker-compose.stb.yml up -d --build
+docker compose -f docker-compose.stb.yml logs -f web   # tunggu "Booting worker"
+curl -s -H 'X-Forwarded-Proto: https' -H 'Host: nama-stb.nama-tailnet.ts.net' \
+    http://127.0.0.1:8000/api/v1/auth/login            # harus berisi csrfToken
+```
+
+Build pertama di STB lama karena frontend dan paket Python ikut di-build.
+
+### 4. Buka ke internet dengan Tailscale Funnel
+
+```bash
+sudo tailscale funnel --bg 8000
+tailscale funnel status          # menampilkan alamat https://....ts.net
+```
+
+Pertama kali, Tailscale meminta HTTPS dan Funnel diaktifkan; ikuti link
+yang muncul. Cek dari HP (pakai data seluler):
+`https://nama-stb.nama-tailnet.ts.net/api/v1/auth/login`.
+
+### 5. Pindahkan data dari database lama
+
+Di laptop, ekspor dari database production lama (Supabase/Railway):
+
+```bash
+export DATABASE_URL='postgresql://...'    # connection string database lama
+python manage.py dumpdata \
+    --exclude contenttypes --exclude auth.permission \
+    --exclude sessions --exclude admin.logentry \
+    -o backup/flex-pindah.json
+unset DATABASE_URL
+scp backup/flex-pindah.json <user>@<ip-stb>:~/simonev-flex/
+```
+
+Di STB (database baru sudah di-migrate otomatis saat web start):
+
+```bash
+docker compose -f docker-compose.stb.yml cp flex-pindah.json web:/tmp/flex-pindah.json
+docker compose -f docker-compose.stb.yml exec web python manage.py loaddata /tmp/flex-pindah.json
+docker compose -f docker-compose.stb.yml exec web rm /tmp/flex-pindah.json
+rm flex-pindah.json
+```
+
+Hapus juga `backup/flex-pindah.json` di laptop setelah berhasil
+(berisi data mahasiswa dan hash password). Akun admin ikut pindah.
+
+### 6. Frontend di Vercel
+
+1. Ganti `GANTI-NAMA-STB.GANTI-TAILNET.ts.net` di `frontend/vercel.json`
+   dengan alamat dari langkah 4, commit, lalu push.
+2. Di Vercel: **Add New → Project**, pilih repo ini.
+   - **Root Directory**: `frontend`
+   - **Framework Preset**: Vite (build `npm run build`, output `dist`)
+   - Tidak perlu environment variable.
+3. Deploy. Salin alamat `https://....vercel.app` ke
+   `CSRF_TRUSTED_ORIGINS` di `.env` STB, lalu
+   `docker compose -f docker-compose.stb.yml up -d`.
+
+### Batasan dan perawatan
+
+- Vercel menunggu jawaban dari STB paling lama **120 detik**. Ekspor PDF
+  yang sangat besar (ribuan baris) bisa melewati batas itu dan gagal
+  dengan error 504; ekspor per fakultas atau per kegiatan bila perlu.
+- Kalau STB mati, listrik padam, atau internet rumah putus, web ikut
+  tidak bisa dipakai (frontend tetap tampil, tetapi login gagal).
+- Update aplikasi: `git pull` lalu
+  `docker compose -f docker-compose.stb.yml up -d --build`.
+- Backup database (simpan juga di luar STB):
+
+  ```bash
+  mkdir -p backup
+  docker compose -f docker-compose.stb.yml exec -T db \
+      pg_dump -U flex flex | gzip > backup/flex-$(date +%Y%m%d).sql.gz
+  ```
+
 ## Catatan
 
 - `.env` berisi secret dan sudah di-ignore Git. Jangan commit file tersebut.
@@ -288,7 +415,7 @@ Cloudflare Tunnel dan isi `BEHIND_PROXY=True`,
   - `HTTPS=False` hanya untuk server uji tanpa HTTPS.
 - Tanpa Docker: `npm run build` di folder `frontend`, set `DEBUG=False`
   dan `ALLOWED_HOSTS`, lalu `./docker-entrypoint.sh` (atau Gunicorn
-  dengan `--timeout 120`). Jika di belakang Nginx, naikkan juga
-  `proxy_read_timeout 120s`.
+  dengan `--timeout 300`). Jika di belakang Nginx, naikkan juga
+  `proxy_read_timeout 300s`.
 - Buat akun admin produksi dengan `buat_admin`, jangan dengan
   `seed_dummy`.

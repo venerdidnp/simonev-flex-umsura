@@ -1229,6 +1229,38 @@ export type JenisPdf =
   | 'dosen'
   | 'tendik'
 
+/** Tugas pembuatan PDF di server (lihat api.previewPdf). */
+export type TugasPdf = {
+  id: string
+  status: 'antre' | 'proses' | 'selesai' | 'gagal'
+  detail: string
+  /** Jumlah PDF lain yang dikerjakan lebih dulu. */
+  posisi_antrean: number
+  /** Baris tabel yang sudah dicetak; null saat data masih disiapkan. */
+  kemajuan: { selesai: number; total: number } | null
+  /** Detik sejak tugas dibuat. */
+  detik: number
+  filename: string
+}
+
+function tunggu(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const batal = () => {
+      window.clearTimeout(timer)
+      reject(new DOMException('Dibatalkan', 'AbortError'))
+    }
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener('abort', batal)
+      resolve()
+    }, ms)
+    if (signal?.aborted) {
+      batal()
+      return
+    }
+    signal?.addEventListener('abort', batal, { once: true })
+  })
+}
+
 function jsonBody(value: unknown): string {
   return JSON.stringify(value)
 }
@@ -1479,15 +1511,48 @@ export const api = {
     })
   },
 
-  /** PDF untuk pratinjau: tidak dicatat di log audit sampai diunduh. */
-  previewPdf(jenis: JenisPdf, filters: Record<string, unknown>) {
+  /**
+   * PDF untuk pratinjau: tidak dicatat di log audit sampai diunduh.
+   * Server membuatnya di latar belakang (PDF besar bisa beberapa menit di
+   * STB, lebih lama dari batas proxy Vercel), jadi status ditanyakan
+   * berkala sampai selesai, lalu hasilnya diambil.
+   */
+  async previewPdf(
+    jenis: JenisPdf,
+    filters: Record<string, unknown>,
+    opsi: {
+      onStatus?: (tugas: TugasPdf) => void
+      signal?: AbortSignal
+    } = {},
+  ) {
+    let tugas = await request<TugasPdf>('/rekap/pdf/tugas', {
+      method: 'POST',
+      body: jsonBody({ jenis, filters, pratinjau: true }),
+    })
+    opsi.onStatus?.(tugas)
+    let gagalBeruntun = 0
+    while (tugas.status === 'antre' || tugas.status === 'proses') {
+      await tunggu(tugas.detik < 10 ? 1500 : 3000, opsi.signal)
+      try {
+        tugas = await request<TugasPdf>(`/rekap/pdf/tugas/${tugas.id}`)
+        gagalBeruntun = 0
+      } catch (error: unknown) {
+        // Jaringan/server tersendat sesaat: coba lagi beberapa kali.
+        const sementara =
+          !(error instanceof ApiError) || error.status === 0 || error.status >= 500
+        gagalBeruntun += 1
+        if (!sementara || gagalBeruntun >= 5) throw error
+        continue
+      }
+      opsi.onStatus?.(tugas)
+    }
+    if (tugas.status === 'gagal') {
+      throw new ApiError(tugas.detail || 'Gagal membuat PDF.', 500)
+    }
     return fetchFile(
-      '/rekap/pdf',
-      {
-        method: 'POST',
-        body: jsonBody({ jenis, filters, pratinjau: true }),
-      },
-      `rekap_${jenis}.pdf`,
+      `/rekap/pdf/tugas/${tugas.id}/unduh`,
+      { method: 'POST' },
+      tugas.filename || `rekap_${jenis}.pdf`,
     )
   },
 

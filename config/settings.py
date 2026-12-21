@@ -248,6 +248,11 @@ FLEX_IMPORT_TEMP_DIR = Path(tempfile.gettempdir()) / 'flex_imports'
 FLEX_IMPORT_MAX_BYTES = 5 * 1024 * 1024
 FLEX_IMPORT_MAX_ROWS = 5000
 FLEX_IMPORT_TOKEN_TTL = 60 * 60
+# PDF dibuat di latar belakang (flex/services/pdf_tugas_service.py): satu
+# per satu, paling banyak sekian tugas aktif, berkas dihapus setelah TTL.
+FLEX_PDF_TUGAS_DIR = Path(tempfile.gettempdir()) / 'flex_pdf_tugas'
+FLEX_PDF_TUGAS_TTL = 60 * 60
+FLEX_PDF_TUGAS_MAKS_AKTIF = 3
 FLEX_LOGIN_MAX_ATTEMPTS = 5
 FLEX_LOGIN_LOCK_MINUTES = 15
 # Angkatan pertama yang muncul di pilihan filter; berlanjut sampai tahun berjalan.

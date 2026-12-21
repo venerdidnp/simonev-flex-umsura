@@ -164,5 +164,16 @@ urlpatterns = [
     ),
     path('rekap/pdf', rekap.rekap_pdf, name='rekap-pdf'),
     path('rekap/pdf/catat', rekap.rekap_pdf_catat, name='rekap-pdf-catat'),
+    path('rekap/pdf/tugas', rekap.rekap_pdf_tugas, name='rekap-pdf-tugas'),
+    path(
+        'rekap/pdf/tugas/<str:tugas_id>',
+        rekap.rekap_pdf_tugas_status,
+        name='rekap-pdf-tugas-status',
+    ),
+    path(
+        'rekap/pdf/tugas/<str:tugas_id>/unduh',
+        rekap.rekap_pdf_tugas_unduh,
+        name='rekap-pdf-tugas-unduh',
+    ),
     re_path(r'^.*$', api_not_found, name='api-not-found'),
 ]

@@ -28,10 +28,12 @@ from flex.services.periode_service import (
     STATUS_LABEL as STATUS_S5_LABEL,
     info_tanggal,
     semester_mulai,
+    serialize_status_s5,
     status_s5,
 )
 from flex.services.rekomendasi_service import (
     active_rule_parameter,
+    evaluate_student,
     kandidat_untuk_ekspor,
     minimal_tes,
     parse_jalur,
@@ -504,6 +506,68 @@ def _waktu_tes_s5(profile):
     return '; '.join(bagian) or None
 
 
+def _ringkasan_rekap(students):
+    """Kolom rekap S1-Public Test untuk banyak mahasiswa sekaligus.
+
+    Isinya sama dengan bagian get_profile() yang dipakai tabel rekap (s1-s5,
+    status rekomendasi, kategori, status Public Test), tetapi skor diambil
+    dengan satu query dan aturan sekali per jalur. get_profile() butuh
+    sekitar 7 query per mahasiswa: 2.000 mahasiswa makan lebih dari 2 menit
+    di STB hanya untuk menyiapkan data.
+    """
+    skor_per_nim = {}
+    for skor in (
+        Skor.objects.filter(nim_id__in=students.values('nim'))
+        .select_related('kode_tes')
+        .order_by('nim_id', 'kode_tes__semester', 'percobaan')
+    ):
+        skor_per_nim.setdefault(skor.nim_id, []).append(skor)
+
+    aturan = {}
+    profiles = []
+    for mahasiswa in students:
+        jalur = mahasiswa.kode_prodi.kode_fakultas.jalur
+        if jalur not in aturan:
+            rule, parameter = active_rule_parameter(jalur)
+            aturan[jalur] = (rule, parameter, aturan_kelulusan(jalur)[0])
+        rule, parameter, kode_tes_kelulusan = aturan[jalur]
+
+        skor_map = {}
+        nilai_kelulusan = {}
+        for skor in skor_per_nim.get(mahasiswa.nim, ()):
+            if skor.dipakai:
+                skor_map[skor.kode_tes.semester] = skor
+            if skor.kode_tes_id == kode_tes_kelulusan:
+                nilai_kelulusan[skor.percobaan] = skor.nilai
+        evaluation = evaluate_student(
+            mahasiswa,
+            parameter=parameter,
+            rule=rule,
+            score_map=skor_map,
+        )
+        profile = {
+            'mahasiswa': {
+                'nim': mahasiswa.nim,
+                'nama': mahasiswa.nama,
+                'angkatan': mahasiswa.angkatan,
+                'prodi': {'nama': mahasiswa.kode_prodi.nama},
+            },
+            'status_rekomendasi': evaluation['status'],
+            'kategori': evaluation['kategori'],
+            'status_s5': serialize_status_s5(
+                mahasiswa.angkatan,
+                nilai_kelulusan,
+            ),
+        }
+        for semester in range(1, 6):
+            skor = skor_map.get(semester)
+            profile[f's{semester}'] = (
+                format_decimal(skor.nilai) if skor is not None else None
+            )
+        profiles.append(profile)
+    return profiles
+
+
 def _student_rows(profiles, include_prodi=True):
     rows = []
     for profile in profiles:
@@ -840,10 +904,7 @@ def _build_data(jenis, filters):
         scope = _scope(filters)
         # Kolom Prodi tidak perlu kalau rekapnya untuk satu prodi.
         include_prodi = not str(filters.get('prodi') or '').strip()
-        profiles = [
-            get_profile(mahasiswa.nim)
-            for mahasiswa in _filtered_students(filters)
-        ]
+        profiles = _ringkasan_rekap(_filtered_students(filters))
         headers = ['NIM', 'Nama']
         if include_prodi:
             headers.append('Prodi')
@@ -1599,12 +1660,17 @@ def _tempel_nomor_halaman(writer, base_url):
         halaman.compress_content_streams()
 
 
-def _render_pdf(jenis, filters, data, printed_at):
-    """Render HTML ke PDF dengan WeasyPrint; tabel panjang per bagian."""
+def _render_pdf(jenis, filters, data, printed_at, kemajuan=None):
+    """Render HTML ke PDF dengan WeasyPrint; tabel panjang per bagian.
+
+    kemajuan(selesai, total): dipanggil setelah tiap bagian (jumlah baris).
+    """
     from weasyprint import HTML
 
     base_url = str(settings.BASE_DIR)
     rows = data['table']['rows']
+    if kemajuan is not None:
+        kemajuan(0, len(rows))
     if len(rows) > BARIS_PER_BAGIAN:
         try:
             from pypdf import PdfReader, PdfWriter
@@ -1653,6 +1719,8 @@ def _render_pdf(jenis, filters, data, printed_at):
                 # Lepas tata letak bagian ini sebelum bagian berikutnya.
                 del html, dokumen, halaman, pdf_bagian
                 gc.collect()
+                if kemajuan is not None:
+                    kemajuan(awal, len(rows))
             _tempel_nomor_halaman(writer, base_url)
             # Font & logo tersimpan sekali, bukan sekali per bagian.
             writer.compress_identical_objects()
@@ -1675,14 +1743,23 @@ def _kembalikan_memori():
         pass
 
 
-def generate_pdf(jenis, filters, admin, catat=True):
+def generate_pdf(jenis, filters, admin, catat=True, kemajuan=None):
     """Buat PDF. catat=False untuk pratinjau: log audit baru ditulis
-    saat admin benar-benar mengunduh (lihat catat_ekspor)."""
+    saat admin benar-benar mengunduh (lihat catat_ekspor).
+
+    kemajuan(selesai, total): laporan jumlah baris yang sudah dicetak.
+    """
     data = _build_data(jenis, filters)
     printed_at = _now_label()
 
     try:
-        pdf_bytes = _render_pdf(jenis, filters, data, printed_at)
+        pdf_bytes = _render_pdf(
+            jenis,
+            filters,
+            data,
+            printed_at,
+            kemajuan=kemajuan,
+        )
     except Exception:
         # Dulu diam-diam: kini tercatat di log server (Railway/STB) agar
         # penyebabnya kelihatan, lalu tetap kirim PDF cadangan berisi teks.

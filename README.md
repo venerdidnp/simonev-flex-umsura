@@ -385,9 +385,13 @@ Hapus juga `backup/flex-pindah.json` di laptop setelah berhasil
 
 ### Batasan dan perawatan
 
-- Vercel menunggu jawaban dari STB paling lama **120 detik**. Ekspor PDF
-  yang sangat besar (ribuan baris) bisa melewati batas itu dan gagal
-  dengan error 504; ekspor per fakultas atau per kegiatan bila perlu.
+- Vercel menunggu jawaban dari STB paling lama **120 detik**. Karena itu
+  PDF dibuat di latar belakang (`flex/services/pdf_tugas_service.py`):
+  web langsung menjawab, menampilkan kemajuan, lalu membuka pratinjau
+  saat PDF jadi. PDF dikerjakan satu per satu (paling banyak 3 antre);
+  rekap ribuan baris tetap butuh beberapa menit di CPU STB.
+- Isi `GUNICORN_WORKERS=2` dan `GUNICORN_THREADS=4` di `.env` STB (RAM
+  1,75 GB cukup) agar web tetap lancar selama PDF dibuat.
 - Kalau STB mati, listrik padam, atau internet rumah putus, web ikut
   tidak bisa dipakai (frontend tetap tampil, tetapi login gagal).
 - Update aplikasi: `git pull` lalu

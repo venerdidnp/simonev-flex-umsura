@@ -29,11 +29,33 @@ MAX_HISTORY_CHARS = 4000
 MAX_TOOL_ROUNDS = 3
 MAX_REFERENCES = 4
 
-SYSTEM_PROMPT = """
-Anda adalah Asisten AI FLEX UMSURA Pusat Bahasa untuk admin internal.
-Tugas Anda membantu membaca data akademik Program FLEX dengan ringkas.
+# Dosen & Tendik disembunyikan sementara (fokus Mahasiswa dulu, sama dengan
+# TAMPILKAN_DOSEN_TENDIK di frontend). Ubah ke True untuk memunculkan lagi
+# tool, prompt, dan aturan dosen/tendik di Asisten AI.
+AI_DOSEN_TENDIK = False
+
+if AI_DOSEN_TENDIK:
+    _PROMPT_PROGRAM = """
 Program FLEX mencakup mahasiswa (S1-S4 lalu Public Test sekali tes, TOEIC/TOAFL), dosen (TOEFL, skor
 final 310-677), dan tendik (pelatihan Office Communication, nilai 0-100).
+""".strip()
+    _PROMPT_ATURAN_PESERTA = """
+- Untuk dosen dan tendik gunakan tool cari_dosen_tendik dan
+  statistik_dosen_tendik. Skor dosen, tendik, dan mahasiswa tidak sebanding.
+""".strip()
+else:
+    _PROMPT_PROGRAM = """
+Program FLEX saat ini mencakup mahasiswa (S1-S4 lalu Public Test sekali tes, TOEIC/TOAFL).
+""".strip()
+    _PROMPT_ATURAN_PESERTA = """
+- Data dosen dan tendik belum dibuka di asisten ini; jika ditanya, sampaikan
+  bahwa fitur tersebut belum tersedia.
+""".strip()
+
+SYSTEM_PROMPT = f"""
+Anda adalah Asisten AI FLEX UMSURA Pusat Bahasa untuk admin internal.
+Tugas Anda membantu membaca data akademik Program FLEX dengan ringkas.
+{_PROMPT_PROGRAM}
 
 Aturan wajib:
 - Gunakan tool untuk mengambil data mahasiswa, aturan, atau statistik.
@@ -44,8 +66,7 @@ Aturan wajib:
   TOEIC). Untuk peningkatan, pakai field peningkatan dari sistem saja.
 - Mahasiswa jalur FSIP dan Non-FSIP menempuh tes berbeda (TOAFL/Bahasa Arab vs
   TOEIC); skor keduanya tidak sebanding.
-- Untuk dosen dan tendik gunakan tool cari_dosen_tendik dan
-  statistik_dosen_tendik. Skor dosen, tendik, dan mahasiswa tidak sebanding.
+{_PROMPT_ATURAN_PESERTA}
 - Sebutkan penyebut persentase sesuai field penyebut_persen dan sampaikan
   field catatan bila relevan.
 - Jawab dalam bahasa Indonesia, 3-6 kalimat, teks biasa tanpa tabel atau markdown.
@@ -163,9 +184,13 @@ TOOLS = [
             'description': (
                 'Ambil aturan kelulusan yang sedang aktif beserta '
                 'parameter dan versinya: KELULUSAN_FLEX (Non-FSIP, TOEIC), '
-                'aturan_fai (FSIP, TOAFL), serta aturan_dosen_tendik '
-                '(batas lulus dan target TOEFL dosen & Office '
-                'Communication tendik).'
+                'aturan_fai (FSIP, TOAFL)'
+                + (
+                    ', serta aturan_dosen_tendik (batas lulus dan target '
+                    'TOEFL dosen & Office Communication tendik).'
+                    if AI_DOSEN_TENDIK
+                    else '.'
+                )
             ),
             'parameters': {
                 'type': 'object',
@@ -224,6 +249,13 @@ TOOLS = [
         },
     },
 ]
+
+_TOOL_DOSEN_TENDIK = {'cari_dosen_tendik', 'statistik_dosen_tendik'}
+if not AI_DOSEN_TENDIK:
+    TOOLS = [
+        tool for tool in TOOLS
+        if tool['function']['name'] not in _TOOL_DOSEN_TENDIK
+    ]
 
 
 def _text(value):
@@ -499,7 +531,7 @@ def _tool_rule(_arguments):
     data = serialize_rule(rule)
     # Jalur FAI (FSIP, TOAFL) punya aturan sendiri.
     rule_fai, parameter_fai = active_rule_parameter(Jalur.FAI)
-    return {
+    hasil = {
         'versi': data['versi'],
         'tujuan': data['tujuan'],
         'berlaku_sejak': data['berlaku_sejak'],
@@ -509,8 +541,10 @@ def _tool_rule(_arguments):
             'tujuan': 'KELULUSAN_FLEX_FAI',
             'parameter': parameter_fai,
         },
-        'aturan_dosen_tendik': chat_peserta.aturan_peserta(),
     }
+    if AI_DOSEN_TENDIK:
+        hasil['aturan_dosen_tendik'] = chat_peserta.aturan_peserta()
+    return hasil
 
 
 TOOL_HANDLERS = {
@@ -522,6 +556,10 @@ TOOL_HANDLERS = {
     'cari_dosen_tendik': chat_peserta.tool_cari,
     'statistik_dosen_tendik': chat_peserta.tool_statistik,
 }
+if not AI_DOSEN_TENDIK:
+    # Model tidak bisa memanggil tool dosen/tendik walau menebak namanya.
+    for _nama in _TOOL_DOSEN_TENDIK:
+        TOOL_HANDLERS.pop(_nama)
 
 TOOL_INTENTS = {
     'cari_mahasiswa': 'student_search',

@@ -359,6 +359,8 @@ function DashboardPage() {
   const [error, setError] = useState('')
   const [exportError, setExportError] = useState('')
   const [isExporting, setIsExporting] = useState(false)
+  // Kegiatan panel Rekomendasi Kandidat: null = aturan lengkap (semua).
+  const [kegiatanKandidat, setKegiatanKandidat] = useState<number | null>(null)
   // '' = rekap semua semester (S1–S4 + Public Test); selain itu kode tes satu semester.
   const [exportTes, setExportTes] = useState('')
   const { openPreview, previewModal } = usePdfPreview()
@@ -556,7 +558,12 @@ function DashboardPage() {
       await openPreview('kandidat', {
         ...rekapFilters(),
         status: 'RECOMMENDED',
-        urut: `${SEMESTER_PUBLIC_TEST}-desc`,
+        ...(kandidatKegiatan
+          ? {
+              kegiatan: String(kandidatKegiatan.semester),
+              urut: `${kandidatKegiatan.semester}-desc`,
+            }
+          : { urut: `${SEMESTER_PUBLIC_TEST}-desc` }),
         teratas: candidates.jumlah_maks,
       })
     } catch (exportFailure: unknown) {
@@ -679,7 +686,16 @@ function DashboardPage() {
   const labelTahun = tahunPublic
     ? 'Kelulusan Public Test'
     : `Capai Minimal ${basisNama}`
-  const candidates = data?.kandidat_teratas
+  const opsiKandidat = data?.kandidat_per_kegiatan ?? []
+  // Kegiatan yang tidak ada di jalur ini kembali ke Semua.
+  const kandidatKegiatan =
+    opsiKandidat.find((item) => item.semester === kegiatanKandidat) ?? null
+  const candidates = kandidatKegiatan ?? data?.kandidat_teratas
+  const judulKandidatKegiatan = kandidatKegiatan
+    ? kandidatKegiatan.nama.toLowerCase().includes(kandidatKegiatan.label.toLowerCase())
+      ? kandidatKegiatan.nama
+      : `${kandidatKegiatan.label} • ${kandidatKegiatan.nama}`
+    : ''
   const scopeLabel =
     current.level === 'universitas' ? 'Kampus' : current.nama
   const gainLabel = peningkatan
@@ -1181,20 +1197,57 @@ function DashboardPage() {
           <div>
             <h2 className={styles.h2}>Rekomendasi Kandidat Terbaik</h2>
             <p className={styles.muted}>
-              {candidates
-                ? `Menampilkan ${Math.min(
-                    candidates.total,
-                    candidates.jumlah_maks,
-                  )} dari ${candidates.total} kandidat RECOMMENDED di ${scopeLabel}, diurutkan dari nilai Public Test tertinggi`
-                : 'Memuat kandidat...'}
+              {!candidates
+                ? 'Memuat kandidat...'
+                : kandidatKegiatan
+                  ? `Menampilkan ${Math.min(
+                      candidates.total,
+                      candidates.jumlah_maks,
+                    )} dari ${candidates.total} mahasiswa yang mencapai nilai minimal ${judulKandidatKegiatan} di ${scopeLabel}, diurutkan dari nilai tertinggi. Tidak menunggu Public Test.`
+                  : `Menampilkan ${Math.min(
+                      candidates.total,
+                      candidates.jumlah_maks,
+                    )} dari ${candidates.total} kandidat RECOMMENDED di ${scopeLabel}, diurutkan dari nilai Public Test tertinggi`}
             </p>
           </div>
           <span className={`${styles.chip} ${styles.chipOk}`}>
             {candidates?.jumlah_maks ?? '—'} Terbaik •{' '}
-            {current.level === 'universitas' ? 'Kampus' : current.nama}
+            {kandidatKegiatan
+              ? kandidatKegiatan.label
+              : current.level === 'universitas'
+                ? 'Kampus'
+                : current.nama}
           </span>
         </div>
         <div className={styles.kegiatanBar}>
+          {opsiKandidat.length > 0 && (
+            <div className={styles.selw}>
+              <select
+                aria-label="Pilih kegiatan kandidat"
+                value={kandidatKegiatan ? String(kandidatKegiatan.semester) : ''}
+                onChange={(event) =>
+                  setKegiatanKandidat(
+                    event.target.value ? Number(event.target.value) : null,
+                  )
+                }
+              >
+                <option value="">Semua kegiatan (aturan lengkap)</option>
+                {opsiKandidat.map((item) => (
+                  <option key={item.semester} value={item.semester}>
+                    {item.nama.toLowerCase().includes(item.label.toLowerCase())
+                      ? item.nama
+                      : `${item.label} • ${item.nama}`}
+                  </option>
+                ))}
+              </select>
+              <img
+                className={styles.sel}
+                src={chevronDownIcon}
+                alt=""
+                aria-hidden="true"
+              />
+            </div>
+          )}
           <button
             type="button"
             className={styles.pillbtn}
@@ -1204,7 +1257,9 @@ function DashboardPage() {
             <img src={printIcon} alt="" aria-hidden="true" />
             {isExporting
               ? 'Menyiapkan...'
-              : `Ekspor PDF ${candidates?.jumlah_maks ?? ''} Kandidat Terbaik`}
+              : `Ekspor PDF ${candidates?.jumlah_maks ?? ''} Kandidat Terbaik${
+                  kandidatKegiatan ? ` ${kandidatKegiatan.label}` : ''
+                }`}
           </button>
         </div>
         <div
@@ -1214,7 +1269,9 @@ function DashboardPage() {
         >
           {candidates && candidates.hasil.length === 0 ? (
             <p className={styles.state}>
-              Belum ada mahasiswa berstatus RECOMMENDED pada lingkup ini.
+              {kandidatKegiatan
+                ? `Belum ada mahasiswa yang mencapai nilai minimal ${judulKandidatKegiatan} pada lingkup ini.`
+                : 'Belum ada mahasiswa berstatus RECOMMENDED pada lingkup ini.'}
             </p>
           ) : (
             candidates?.hasil.map((candidate) => (
@@ -1244,7 +1301,8 @@ function DashboardPage() {
                 </div>
                 <div className={styles.candR}>
                   <span className={styles.dpill}>
-                    Public Test: {formatScore(candidate.nilai)}
+                    {kandidatKegiatan ? kandidatKegiatan.label : 'Public Test'}:{' '}
+                    {formatScore(candidate.nilai)}
                   </span>
                   <span className={styles.recBadge}>RECOMMENDED</span>
                 </div>

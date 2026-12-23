@@ -497,6 +497,12 @@ export type TopCandidate = {
   status: string
 }
 
+export type KandidatTeratas = {
+  jumlah_maks: number
+  total: number
+  hasil: TopCandidate[]
+}
+
 export type DashboardData = {
   filter: {
     tingkat: string
@@ -536,11 +542,13 @@ export type DashboardData = {
     direkomendasikan: number
   }
   tahunan: (CapaianStats & { angkatan: number })[]
-  kandidat_teratas: {
-    jumlah_maks: number
-    total: number
-    hasil: TopCandidate[]
-  }
+  kandidat_teratas: KandidatTeratas
+  /** Kandidat per kegiatan S1-S4: cukup kegiatan itu capai minimal. */
+  kandidat_per_kegiatan?: (KandidatTeratas & {
+    semester: number
+    label: string
+    nama: string
+  })[]
   ringkasan: {
     jumlah_mahasiswa: number
     jumlah_skor: number

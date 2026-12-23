@@ -320,8 +320,14 @@ class CapaianContext:
             for angkatan in sorted(per_angkatan)
         ]
 
-    def kandidat_teratas(self, nims, jumlah):
-        """Mahasiswa RECOMMENDED dengan nilai S5 tertinggi."""
+    def kandidat_teratas(self, nims, jumlah, semester=None):
+        """Mahasiswa RECOMMENDED dengan nilai tertinggi.
+
+        semester=None: aturan lengkap, urut nilai Public Test.
+        semester=n: hanya kegiatan itu (wajib ada nilai dan capai minimal),
+        urut nilai kegiatan itu; tidak menunggu Public Test.
+        """
+        kegiatan = None if semester is None else [semester]
         kandidat = []
         for nim in nims:
             student = self.students.get(nim)
@@ -332,12 +338,16 @@ class CapaianContext:
                 score_map,
                 self.parameter,
                 rule=self.rule,
+                kegiatan=kegiatan,
             )
             if evaluation['status'] != HasilRekomendasi.Status.RECOMMENDED:
                 continue
-            kandidat.append(
-                (self._nilai(nim, self.jenis_kelulusan), student, evaluation),
+            nilai = (
+                self._nilai(nim, self.jenis_kelulusan)
+                if semester is None
+                else score_map[semester].nilai
             )
+            kandidat.append((nilai, student, evaluation))
 
         kandidat.sort(key=lambda item: (-item[0], item[1].nama, item[1].nim))
         hasil = []
@@ -366,3 +376,22 @@ class CapaianContext:
                 },
             )
         return {'jumlah_maks': jumlah, 'total': len(kandidat), 'hasil': hasil}
+
+    def kandidat_per_kegiatan(self, nims, jumlah):
+        """Kandidat teratas untuk tiap kegiatan sebelum Public Test (S1-S4),
+        agar Dashboard bisa berganti pilihan tanpa memuat ulang."""
+        semester_kelulusan = (
+            self.jenis_kelulusan.semester
+            if self.jenis_kelulusan is not None
+            else None
+        )
+        return [
+            {
+                'semester': jenis.semester,
+                'label': semester_label(jenis.semester),
+                'nama': jenis.nama,
+                **self.kandidat_teratas(nims, jumlah, semester=jenis.semester),
+            }
+            for jenis in self.jenis_list
+            if jenis.semester != semester_kelulusan
+        ]

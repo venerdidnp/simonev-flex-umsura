@@ -1,12 +1,11 @@
 /**
  * Saklar fitur.
  *
- * Dosen & Tendik disembunyikan sementara (fokus Mahasiswa dulu): data dosen
- * belum lengkap (belum ada NIDN/NIP dan prodi). Kode, aturan, dan data di
- * backend tetap utuh; ubah ke true untuk memunculkan lagi menu Dosen/Tendik,
- * pilihan peserta di Dashboard, dan aturan Dosen/Tendik.
+ * Dosen & Tendik: menu Dosen/Tendik, pilihan peserta di Dashboard, dan aturan
+ * Dosen/Tendik. Ubah ke false untuk menyembunyikannya lagi (kode, aturan, dan
+ * data di backend tetap utuh).
  */
-export const TAMPILKAN_DOSEN_TENDIK = false
+export const TAMPILKAN_DOSEN_TENDIK = true
 
 /**
  * Impor "Per jenis tes" disembunyikan: cukup satu cara impor (laporan Pusat

@@ -1027,6 +1027,40 @@
   color: #8a5300;
 }
 
+/* Input manual tes ber-komponen: Total hasil Listening + Reading. */
+.totalOut {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 800;
+  color: var(--ink);
+  background: var(--mint, var(--soft));
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  padding: 10px 13px;
+}
+
+.komponenInfo {
+  grid-column: 1 / -1;
+  margin: -8px 0 0;
+}
+
+/* Komponen Listening/Reading di sel pratinjau impor. */
+.gKomp {
+  display: block;
+  margin-top: 3px;
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.gKompWarn {
+  color: #8a5300;
+  font-weight: 700;
+}
+
 .srOnly {
   position: absolute;
   width: 1px;

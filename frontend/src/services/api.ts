@@ -26,6 +26,8 @@ export type JenisTes = {
   jalur: Jalur
   /** True untuk tes kelulusan (Public Test, sekali tes). */
   is_kelulusan?: boolean
+  /** Diinput per bagian: Listening + Reading (0-495), total dihitung sistem. */
+  komponen?: boolean
   /** Batas lulus, hanya untuk tes kelulusan. */
   batas_lulus?: string | null
   /** Nilai minimal aktif (Public Test = batas lulus); null = tanpa minimal. */
@@ -653,6 +655,9 @@ export type StudentScore = {
   kode_tes: string
   nama: string
   nilai: string | null
+  /** Komponen tes berskala TOEIC (null untuk tes lain atau data lama). */
+  listening?: number | null
+  reading?: number | null
   id_skor: number | null
   tersedia: boolean
   /** Nilai minimal aturan aktif (null = tanpa) dan apakah tercapai. */
@@ -662,6 +667,8 @@ export type StudentScore = {
   percobaan?: {
     percobaan: number
     nilai: string
+    listening?: number | null
+    reading?: number | null
     id_skor: number
     dipakai: boolean
     tanggal_tes?: string | null
@@ -835,6 +842,16 @@ export type ImporGabunganSel = {
   tanggal_tes?: string | null
   semester_tes?: number | null
   peringatan?: string | null
+  /** Komponen tes berskala TOEIC dari file dan di sistem (null = tidak ada). */
+  listening?: number | null
+  reading?: number | null
+  listening_lama?: number | null
+  reading_lama?: number | null
+  /** Total di file bila berbeda dengan Listening + Reading (yang disimpan hitungan). */
+  total_file?: string | null
+  catatan_total?: string | null
+  /** Total sama, nilai lama dilengkapi Listening/Reading otomatis. */
+  lengkapi?: boolean
 }
 
 export type ImporGabunganRow = {
@@ -867,6 +884,8 @@ export type ImporGabunganPreview = {
   kolom_diabaikan: string[]
   tanggal_tes?: string | null
   ada_kolom_tanggal?: boolean
+  /** File punya kolom Listening dan Reading. */
+  ada_komponen?: boolean
   /** Sheet yang dibaca atau dilewati (bukan daftar skor). */
   sheet?: { nama: string; dibaca: boolean; baris: number; alasan: string | null }[]
   /** Semester yang dipakai untuk kolom "Total" (null = tidak dipilih). */
@@ -890,6 +909,10 @@ export type ImporGabunganPreview = {
     tidak_hadir?: number
     /** Baris yang NIM-nya dibetulkan admin. */
     nim_dikoreksi?: number
+    /** Total di file berbeda dengan Listening + Reading (dipakai hitungan). */
+    total_beda?: number
+    /** Nilai lama (total sama) yang dilengkapi Listening/Reading. */
+    lengkapi?: number
   }
   baris: ImporGabunganRow[]
 }
@@ -931,6 +954,8 @@ export type ManualScore = {
   kode_tes: string
   semester: number
   nilai: string
+  listening?: number | null
+  reading?: number | null
   percobaan: number
   dipakai: boolean
   id_batch: number | null
@@ -1418,6 +1443,7 @@ export const api = {
       ringkasan: {
         disimpan: number
         diubah: number
+        dilengkapi?: number
         mahasiswa_baru: number
         ditolak: number
         baris_ditolak: number
@@ -1446,10 +1472,13 @@ export const api = {
     }>(`/batch/${idBatch}/batal`, { method: 'POST' })
   },
 
+  /** Tes ber-komponen: kirim listening + reading (nilai dihitung server). */
   createScore(data: {
     nim: string
     kode_tes: string
-    nilai: string | number
+    nilai?: string | number
+    listening?: string | number
+    reading?: string | number
     percobaan?: number
     tanggal_tes?: string
   }) {
@@ -1461,7 +1490,12 @@ export const api = {
 
   updateScore(
     idSkor: number,
-    data: { nilai: string | number; tanggal_tes?: string },
+    data: {
+      nilai?: string | number
+      listening?: string | number
+      reading?: string | number
+      tanggal_tes?: string
+    },
   ) {
     return request<ManualScore>(`/skor/${idSkor}`, {
       method: 'PUT',

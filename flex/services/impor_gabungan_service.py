@@ -7,9 +7,12 @@ ke jenis tes sesuai jalur mahasiswa (Non-FSIP / FSIP). File boleh berisi
 semua kolom atau hanya satu. Tidak ada tes ulang (kolom "Tes 2" ditolak).
 
 Laporan Pusat Bahasa (Skor Listening, Skor Reading, Total) juga bisa
-langsung diunggah: admin memilih kegiatan untuk kolom "Total", komponen
-diabaikan, dan Total 0 dianggap tidak hadir. Hanya sheet yang aktif
-(terbuka saat file disimpan) yang dibaca, satu sheet per unggahan.
+langsung diunggah: admin memilih kegiatan untuk kolom "Total", dan Total 0
+dianggap tidak hadir. Untuk tes berskala TOEIC Non-FSIP (S1, S4, Public
+Test) kolom Listening dan Reading ikut disimpan dan nilainya dihitung
+sistem (Listening + Reading); Total di file yang berbeda ditandai. Nilai
+lama yang totalnya sama otomatis dilengkapi komponennya. Hanya sheet yang
+aktif (terbuka saat file disimpan) yang dibaca, satu sheet per unggahan.
 
 Setiap sel dibandingkan dengan data di sistem:
   BARU     belum ada di sistem          -> disimpan
@@ -43,8 +46,15 @@ from flex.models import (
     Peserta,
     Skor,
 )
+from flex.services import komponen_skor
 from flex.services.audit_logger import log_action
 from flex.services.errors import APIError
+from flex.services.komponen_skor import (
+    baca_komponen,
+    label_komponen,
+    pakai_komponen,
+    total_komponen,
+)
 from flex.services.impor_service import (
     _delete_preview_files,
     _load_preview,
@@ -98,11 +108,14 @@ HEADER_NAMA = {'nama', 'nama mahasiswa'}
 HEADER_PRODI = {'prodi', 'program studi', 'nama prodi'}
 # Batas koreksi NIM yang boleh dikirim dari pratinjau.
 MAKS_KOREKSI = 5000
-# Kolom nilai akhir di laporan Pusat Bahasa (komponen Listening/Reading
-# diabaikan); dipetakan ke kegiatan yang dipilih admin.
+# Kolom nilai akhir di laporan Pusat Bahasa; dipetakan ke kegiatan yang
+# dipilih admin.
 # ("Nilai Total" / "Nilai Akhir" jadi "total" / "akhir" setelah awalan "nilai" dibuang.)
 # "Nilai" juga diterima (format template lama per jenis tes).
 HEADER_TOTAL = {'total', 'total skor', 'skor total', 'akhir', 'nilai'}
+# Komponen tes berskala TOEIC (setelah awalan "nilai" dibuang).
+HEADER_LISTENING = {'listening', 'skor listening', 'listening score', 'score listening'}
+HEADER_READING = {'reading', 'skor reading', 'reading score', 'score reading'}
 # Kata di nama file/sheet yang menandai kegiatan, untuk peringatan bila
 # kegiatan yang dipilih berbeda (mis. file Conversation dipilih S2 MKU).
 KATA_KEGIATAN = {
@@ -180,9 +193,11 @@ def _kolom_tes(
 ):
     """Kenali kolom NIM, Nama, dan kolom nilai dari baris judul.
 
-    Hanya kolom "Total" yang dibaca sebagai nilai kegiatan_total (laporan
-    Pusat Bahasa: Skor Listening, Skor Reading, Total). Kolom nilai lain
-    (komponen, S1, Mapping, dst.) diabaikan.
+    Kolom "Total" dibaca sebagai nilai kegiatan_total (laporan Pusat Bahasa:
+    Skor Listening, Skor Reading, Total). Kolom Listening dan Reading dibaca
+    sebagai komponen (dipakai untuk tes berskala TOEIC Non-FSIP); tanpa
+    kolom Total, keduanya cukup. Kolom nilai lain (S1, Mapping, dst.)
+    diabaikan.
     """
     nim_col = None
     nama_col = None
@@ -192,6 +207,8 @@ def _kolom_tes(
     diabaikan = []
     dipakai = {}
     ada_total = False
+    komponen = {'listening': None, 'reading': None}
+    judul_komponen = {}
     for index, cell in enumerate(header_cells):
         judul = str(cell.value).strip() if cell.value is not None else ''
         h = _norm_header(judul)
@@ -221,6 +238,19 @@ def _kolom_tes(
                 h = h[:cocok.start()].strip()
         if h.startswith('nilai '):
             h = h[len('nilai '):]
+
+        bagian = (
+            'listening' if h in HEADER_LISTENING
+            else 'reading' if h in HEADER_READING
+            else None
+        )
+        if bagian is not None and percobaan == 1:
+            if komponen[bagian] is None:
+                komponen[bagian] = index
+                judul_komponen[bagian] = judul
+            else:
+                diabaikan.append(judul)
+            continue
 
         total = h in HEADER_TOTAL
         if total:
@@ -266,12 +296,45 @@ def _kolom_tes(
             },
         )
 
+    lengkap = all(index is not None for index in komponen.values())
+    if not lengkap:
+        # Satu komponen saja tidak bisa dihitung: abaikan.
+        for bagian, index in komponen.items():
+            if index is not None:
+                diabaikan.append(judul_komponen[bagian])
+        komponen = {'listening': None, 'reading': None}
+
     if nim_col is None:
         raise _SheetDilewati('tidak ada kolom NIM di baris pertama')
+    if not ada_total and lengkap and kegiatan_total in semester_valid:
+        # Hanya Listening + Reading: Total dihitung dari komponen.
+        ada_total = True
+        kolom.append(
+            {
+                'index': None,
+                'judul': (
+                    f"{judul_komponen['listening']} + "
+                    f"{judul_komponen['reading']}"
+                ),
+                'semester': kegiatan_total,
+                'percobaan': 1,
+                'kolom': _label_kolom(kegiatan_total, 1),
+                'jenis': 'total',
+            },
+        )
     if not ada_total:
         raise _SheetDilewati('tidak ada kolom Total di baris pertama')
     kolom.sort(key=lambda item: (item['semester'], item['percobaan']))
-    return nim_col, nama_col, tanggal_col, kolom, diabaikan, ada_total, prodi_col
+    return (
+        nim_col,
+        nama_col,
+        tanggal_col,
+        kolom,
+        diabaikan,
+        ada_total,
+        prodi_col,
+        komponen,
+    )
 
 
 def _baca_nilai(value):
@@ -326,12 +389,15 @@ def _baca_baris(
     kolom,
     urutan,
     prodi_col=None,
+    komponen=None,
 ):
     """Baris data satu sheet; sel disejajarkan dengan urutan kolom gabungan."""
     raw_rows = []
+    komponen = komponen or {'listening': None, 'reading': None}
     max_col = max(
         [nim_col, nama_col or 0, tanggal_col or 0, prodi_col or 0]
-        + [k['index'] for k in kolom],
+        + [k['index'] for k in kolom if k['index'] is not None]
+        + [index for index in komponen.values() if index is not None],
     )
     per_kunci = {(k['semester'], k['percobaan']): k for k in kolom}
     for row_number, row in enumerate(
@@ -350,11 +416,18 @@ def _baca_baris(
         total = []
         for key in urutan:
             k = per_kunci.get(key)
-            sel.append(values[k['index']] if k else None)
+            sel.append(
+                values[k['index']] if k and k['index'] is not None else None,
+            )
             total.append(bool(k and k['jenis'] == 'total'))
         tanggal = values[tanggal_col] if tanggal_col is not None else None
+        nilai_komponen = {
+            bagian: values[index] if index is not None else None
+            for bagian, index in komponen.items()
+        }
         if raw_nim == '' and raw_nama == '' and all(
-            v is None or str(v).strip() == '' for v in sel
+            v is None or str(v).strip() == ''
+            for v in sel + list(nilai_komponen.values())
         ):
             continue
         raw_rows.append(
@@ -365,6 +438,8 @@ def _baca_baris(
                 'nama': raw_nama,
                 'sel': sel,
                 'total': total,
+                'listening': nilai_komponen['listening'],
+                'reading': nilai_komponen['reading'],
                 'tanggal': tanggal,
                 'prodi_file': (
                     _teks_prodi(values[prodi_col]) if prodi_col is not None else None
@@ -440,7 +515,7 @@ def _baca_file(workbook, kegiatan_total, alias, semester_valid, semester_lulus):
     gabungan = {}
     diabaikan = []
     ada_tanggal = False
-    for _, (_, _, tanggal_col, kolom, abaikan, _, _) in dibaca:
+    for _, (_, _, tanggal_col, kolom, abaikan, _, _, _) in dibaca:
         ada_tanggal = ada_tanggal or tanggal_col is not None
         for judul in abaikan:
             if judul not in diabaikan:
@@ -457,7 +532,10 @@ def _baca_file(workbook, kegiatan_total, alias, semester_valid, semester_lulus):
     ]
 
     raw_rows = []
-    for worksheet, (nim_col, nama_col, tanggal_col, kolom, _, _, prodi_col) in dibaca:
+    ada_komponen = False
+    for worksheet, hasil in dibaca:
+        nim_col, nama_col, tanggal_col, kolom, _, _, prodi_col, komponen = hasil
+        ada_komponen = ada_komponen or komponen['listening'] is not None
         rows = _baca_baris(
             worksheet,
             worksheet.title,
@@ -467,6 +545,7 @@ def _baca_file(workbook, kegiatan_total, alias, semester_valid, semester_lulus):
             kolom,
             urutan,
             prodi_col,
+            komponen,
         )
         sheet_info.append(
             {
@@ -489,7 +568,14 @@ def _baca_file(workbook, kegiatan_total, alias, semester_valid, semester_lulus):
         raise APIError('File tidak berisi data mahasiswa.', 400)
     urut_sheet = {ws.title: i for i, ws in enumerate(workbook.worksheets)}
     sheet_info.sort(key=lambda item: urut_sheet.get(item['nama'], 0))
-    return kolom_gabungan, diabaikan, ada_tanggal, raw_rows, sheet_info
+    return (
+        kolom_gabungan,
+        diabaikan,
+        ada_tanggal,
+        raw_rows,
+        sheet_info,
+        ada_komponen,
+    )
 
 
 def _prodi_nim(resolver, nim, mahasiswa, info_baru):
@@ -505,13 +591,20 @@ def _prodi_nim(resolver, nim, mahasiswa, info_baru):
 
 
 def _skor_sistem(nims):
-    """{(nim, kode_tes, percobaan): (id_skor, nilai, tanggal_tes)}."""
+    """{(nim, kode_tes, percobaan): (id_skor, nilai, tanggal_tes, (L, R))}."""
     result = {}
     rows = Skor.objects.filter(nim_id__in=nims).values_list(
-        'id_skor', 'nim_id', 'kode_tes_id', 'percobaan', 'nilai', 'tanggal_tes',
+        'id_skor',
+        'nim_id',
+        'kode_tes_id',
+        'percobaan',
+        'nilai',
+        'tanggal_tes',
+        'listening',
+        'reading',
     )
-    for id_skor, nim, kode_tes, percobaan, nilai, tanggal in rows:
-        result[(nim, kode_tes, percobaan)] = (id_skor, nilai, tanggal)
+    for id_skor, nim, kode_tes, percobaan, nilai, tanggal, lis, rea in rows:
+        result[(nim, kode_tes, percobaan)] = (id_skor, nilai, tanggal, (lis, rea))
     return result
 
 
@@ -549,7 +642,14 @@ def _validasi(
                 'Pilih kegiatan untuk kolom Total lalu unggah ulang.',
                 400,
             )
-        kolom, diabaikan, ada_tanggal, raw_rows, sheet_info = _baca_file(
+        (
+            kolom,
+            diabaikan,
+            ada_tanggal,
+            raw_rows,
+            sheet_info,
+            ada_komponen,
+        ) = _baca_file(
             workbook,
             kegiatan_total,
             alias,
@@ -590,10 +690,15 @@ def _validasi(
         's5_tanpa_tanggal': 0,
         'peringatan': 0,
         'tidak_hadir': 0,
+        # Total di file berbeda dengan Listening + Reading (dipakai hitungan).
+        'total_beda': 0,
+        # Nilai lama (total sama) yang dilengkapi Listening/Reading.
+        'lengkapi': 0,
     }
     rows = []
     simpan = []
     ubah = []
+    lengkapi = []
     mahasiswa_baru = {}
 
     for raw in raw_rows:
@@ -684,11 +789,54 @@ def _validasi(
                 'tanggal_tes': None,
                 'semester_tes': None,
                 'peringatan': None,
+                # Komponen tes berskala TOEIC (null bila tidak ada).
+                'listening': None,
+                'reading': None,
+                'listening_lama': None,
+                'reading_lama': None,
+                # Total di file bila berbeda dengan Listening + Reading.
+                'total_file': None,
+                'catatan_total': None,
+                # Nilai lama (total sama) dilengkapi Listening/Reading.
+                'lengkapi': False,
             }
             row_payload['sel'].append(cell)
             nilai, alasan_nilai = _baca_nilai(value)
+            komponen = None
+            if dari_total and pakai_komponen(jenis):
+                listening, reading, alasan_komponen = baca_komponen(
+                    raw['listening'],
+                    raw['reading'],
+                )
+                if alasan_komponen is not None:
+                    if alasan_nilai is None:
+                        alasan_nilai = alasan_komponen
+                    if nilai is None and alasan_nilai == alasan_komponen:
+                        # Tampilkan isi sel komponen yang bermasalah.
+                        value = f"L {raw['listening'] or '-'} / R {raw['reading'] or '-'}"
+                elif listening is not None:
+                    komponen = (listening, reading)
+                    cell['listening'], cell['reading'] = komponen
+                    hitung = total_komponen(listening, reading)
+                    if not komponen_skor.kosong(value) and (
+                        alasan_nilai is not None or nilai != hitung
+                    ):
+                        cell['total_file'] = _teks_sel(value)
+                        cell['catatan_total'] = (
+                            f'Total di file {cell["total_file"]} \u2260 '
+                            f'Listening + Reading {listening + reading}; '
+                            f'dipakai {listening + reading}'
+                        )
+                        ringkasan['total_beda'] += 1
+                    # Nilai selalu dihitung dari komponen.
+                    nilai, alasan_nilai = hitung, None
             # Laporan Pusat Bahasa: Total 0 (komponen kosong) = tidak hadir.
             if dari_total and nilai is not None and nilai == 0:
+                komponen = None
+                cell['listening'] = cell['reading'] = None
+                if cell['catatan_total']:
+                    ringkasan['total_beda'] -= 1
+                cell['catatan_total'] = cell['total_file'] = None
                 nilai = None
                 cell['alasan'] = 'Tidak hadir (Total 0)'
                 ringkasan['tidak_hadir'] += 1
@@ -701,6 +849,7 @@ def _validasi(
             s5 = jenis is not None and jenis.kode_tes == kode_lulus
             if lama is not None:
                 cell['nilai_lama'] = format_decimal(lama[1])
+                cell['listening_lama'], cell['reading_lama'] = lama[3]
                 if s5 and lama[2] is not None:
                     cell['tanggal_tes'] = lama[2].isoformat()
                     cell['semester_tes'], _ = info_tanggal(angkatan, lama[2])
@@ -757,26 +906,40 @@ def _validasi(
                         'jenis': jenis,
                         'percobaan': percobaan,
                         'nilai': nilai,
+                        'komponen': komponen or (None, None),
                         'tanggal_tes': tanggal_sel,
                     },
                 )
                 ada_simpan = True
-            elif lama[1] == nilai:
-                cell['status'] = SAMA
             else:
-                cell['status'] = BERUBAH
-                if terapkan is None or cell['kunci'] in terapkan:
-                    if terapkan is not None:
-                        ubah.append(
-                            {
-                                'id_skor': lama[0],
-                                'nim': raw_nim,
-                                'kode_tes': jenis.kode_tes,
-                                'percobaan': percobaan,
-                                'lama': lama[1],
-                                'baru': nilai,
-                            },
-                        )
+                komponen_lama = lama[3]
+                perubahan = {
+                    'id_skor': lama[0],
+                    'nim': raw_nim,
+                    'kode_tes': jenis.kode_tes,
+                    'percobaan': percobaan,
+                    'lama': lama[1],
+                    'baru': nilai,
+                    'komponen_lama': komponen_lama,
+                    # Total berubah tanpa komponen di file: komponen lama
+                    # tidak cocok lagi, jadi dikosongkan.
+                    'komponen_baru': komponen or (None, None),
+                }
+                if lama[1] == nilai and (
+                    komponen is None or komponen == komponen_lama
+                ):
+                    cell['status'] = SAMA
+                elif lama[1] == nilai and komponen_lama == (None, None):
+                    # Total sama, data lama belum punya komponen: dilengkapi
+                    # otomatis (tidak perlu dicentang).
+                    cell['status'] = SAMA
+                    cell['lengkapi'] = True
+                    ringkasan['lengkapi'] += 1
+                    lengkapi.append(perubahan)
+                else:
+                    cell['status'] = BERUBAH
+                    if terapkan is not None and cell['kunci'] in terapkan:
+                        ubah.append(perubahan)
             ringkasan[cell['status']] += 1
 
         if info_baru is not None:
@@ -823,8 +986,11 @@ def _validasi(
             'peringatan': ringkasan['peringatan'],
             'tidak_hadir': ringkasan['tidak_hadir'],
             'nim_dikoreksi': ringkasan['nim_dikoreksi'],
+            'total_beda': ringkasan['total_beda'],
+            'lengkapi': ringkasan['lengkapi'],
         },
         'ada_kolom_tanggal': ada_tanggal,
+        'ada_komponen': ada_komponen,
         'koreksi': [
             {'nim_file': raw['nim_file'], 'nim': raw['nim']}
             for raw in raw_rows
@@ -834,6 +1000,7 @@ def _validasi(
         'rows': rows,
         'simpan': simpan,
         'ubah': ubah,
+        'lengkapi': lengkapi,
         'mahasiswa_baru': mahasiswa_baru,
     }
 
@@ -897,6 +1064,7 @@ def _payload(metadata, parsed):
         'kolom_diabaikan': parsed['kolom_diabaikan'],
         'tanggal_tes': tanggal,
         'ada_kolom_tanggal': parsed['ada_kolom_tanggal'],
+        'ada_komponen': parsed['ada_komponen'],
         'sheet': parsed['sheet'],
         'kegiatan_total': metadata.get('kegiatan_total'),
         'peringatan_kegiatan': _peringatan_kegiatan(
@@ -1020,17 +1188,31 @@ def _detail_log(batch, parsed, ubah):
         f'ditolak, {len(parsed["mahasiswa_baru"])} mahasiswa baru '
         'didaftarkan.'
     )
+    if parsed.get('lengkapi'):
+        detail += (
+            f' {len(parsed["lengkapi"])} nilai lama dilengkapi '
+            'Listening/Reading.'
+        )
+    if ringkasan.get('total_beda'):
+        detail += (
+            f' {ringkasan["total_beda"]} Total di file berbeda dengan '
+            'Listening + Reading (dipakai hasil hitungan).'
+        )
     if parsed.get('koreksi'):
         detail += ' Koreksi NIM: ' + '; '.join(
             f"{item['nim_file']} → {item['nim']}"
             for item in parsed['koreksi'][:MAKS_DETAIL_LOG]
         ) + '.'
     if ubah:
+        def _nilai_log(nilai, komponen):
+            teks = label_komponen(*komponen)
+            return format_decimal(nilai) + (f' ({teks})' if teks else '')
+
         items = [
             f'{item["nim"]} {item["kode_tes"]}'
             f'{" (tes ke-2)" if item["percobaan"] > 1 else ""} '
-            f'{format_decimal(item["lama"])} → '
-            f'{format_decimal(item["baru"])}'
+            f'{_nilai_log(item["lama"], item["komponen_lama"])} → '
+            f'{_nilai_log(item["baru"], item["komponen_baru"])}'
             for item in ubah[:MAKS_DETAIL_LOG]
         ]
         detail += ' Perubahan: ' + '; '.join(items)
@@ -1054,7 +1236,10 @@ def confirm_gabungan(token, admin, terapkan=None):
     )
     simpan = parsed['simpan']
     ubah = parsed['ubah']
-    if not simpan and not ubah and not parsed['mahasiswa_baru']:
+    lengkapi = parsed['lengkapi']
+    # Perubahan yang ditulis ke Skor (dan bisa dikembalikan saat batal).
+    perubahan = ubah + lengkapi
+    if not simpan and not perubahan and not parsed['mahasiswa_baru']:
         raise APIError(
             (
                 'Tidak ada mahasiswa baru, nilai baru, atau perubahan yang '
@@ -1071,7 +1256,7 @@ def confirm_gabungan(token, admin, terapkan=None):
                 kode_tes=None,
                 nama_berkas=metadata.get('nama_berkas', 'impor.xlsx')[:255],
                 id_admin=admin,
-                jumlah_valid=len(simpan) + len(ubah),
+                jumlah_valid=len(simpan) + len(perubahan),
                 jumlah_ditolak=ringkasan['ditolak'] + ringkasan['baris_ditolak'],
                 percobaan=1,
                 status=BatchImpor.Status.AKTIF,
@@ -1095,6 +1280,8 @@ def confirm_gabungan(token, admin, terapkan=None):
                         nim_id=item['nim'],
                         kode_tes=item['jenis'],
                         nilai=item['nilai'],
+                        listening=item['komponen'][0],
+                        reading=item['komponen'][1],
                         id_batch=batch,
                         sumber=Skor.Sumber.IMPOR,
                         percobaan=item['percobaan'],
@@ -1107,16 +1294,25 @@ def confirm_gabungan(token, admin, terapkan=None):
             )
 
             skor_map = Skor.objects.select_for_update().in_bulk(
-                [item['id_skor'] for item in ubah],
+                [item['id_skor'] for item in perubahan],
             )
             diubah = []
-            for item in ubah:
+            for item in perubahan:
                 skor = skor_map.get(item['id_skor'])
-                if skor is None or skor.nilai != item['lama']:
+                if (
+                    skor is None
+                    or skor.nilai != item['lama']
+                    or (skor.listening, skor.reading) != item['komponen_lama']
+                ):
                     raise _Konflik
                 skor.nilai = item['baru']
+                skor.listening, skor.reading = item['komponen_baru']
                 diubah.append(skor)
-            Skor.objects.bulk_update(diubah, ['nilai'], batch_size=500)
+            Skor.objects.bulk_update(
+                diubah,
+                ['nilai', 'listening', 'reading'],
+                batch_size=500,
+            )
             PerubahanSkorImpor.objects.bulk_create(
                 [
                     PerubahanSkorImpor(
@@ -1127,8 +1323,12 @@ def confirm_gabungan(token, admin, terapkan=None):
                         percobaan=item['percobaan'],
                         nilai_lama=item['lama'],
                         nilai_baru=item['baru'],
+                        listening_lama=item['komponen_lama'][0],
+                        reading_lama=item['komponen_lama'][1],
+                        listening_baru=item['komponen_baru'][0],
+                        reading_baru=item['komponen_baru'][1],
                     )
-                    for item in ubah
+                    for item in perubahan
                 ],
                 batch_size=500,
             )
@@ -1153,6 +1353,7 @@ def confirm_gabungan(token, admin, terapkan=None):
         'ringkasan': {
             'disimpan': len(simpan),
             'diubah': len(ubah),
+            'dilengkapi': len(lengkapi),
             'mahasiswa_baru': len(parsed['mahasiswa_baru']),
             'ditolak': ringkasan['ditolak'],
             'baris_ditolak': ringkasan['baris_ditolak'],
@@ -1166,7 +1367,7 @@ def generate_template_gabungan():
     worksheet.title = 'Template Impor'
     jenis_by, _, _, _ = _referensi()
     semesters = sorted({semester for _, semester in jenis_by})
-    headers = ['NIM', 'Nama', 'Prodi', 'Total']
+    headers = ['NIM', 'Nama', 'Prodi', 'Skor Listening', 'Skor Reading', 'Total']
     fill = PatternFill('solid', fgColor='E2F0D9')
     for column, header in enumerate(headers, start=1):
         cell = worksheet.cell(row=1, column=column, value=header)
@@ -1176,7 +1377,9 @@ def generate_template_gabungan():
     worksheet.column_dimensions['A'].width = 18
     worksheet.column_dimensions['B'].width = 32
     worksheet.column_dimensions['C'].width = 28
-    worksheet.column_dimensions['D'].width = 13
+    worksheet.column_dimensions['D'].width = 15
+    worksheet.column_dimensions['E'].width = 15
+    worksheet.column_dimensions['F'].width = 13
     worksheet['A2'].number_format = '@'
     worksheet.freeze_panes = 'C2'
 
@@ -1198,11 +1401,15 @@ def generate_template_gabungan():
         info.append(baris)
     info.append([])
     catatan = [
-        'Satu file = satu kegiatan. Pilih kegiatannya di form unggah; '
-        'nilai diambil dari kolom Total saja.',
-        'Kolom lain (mis. Skor Listening, Skor Reading) boleh ada dan '
-        'diabaikan. Total 0 dianggap tidak hadir; sel kosong dilewati dan '
-        'tidak menghapus nilai lama.',
+        'Satu file = satu kegiatan. Pilih kegiatannya di form unggah.',
+        'Mapping (S1), TOEIC Pembelajaran (S4), dan Public Test Non-FSIP: '
+        'isi Skor Listening dan Skor Reading (0\u2013495). Total dihitung '
+        'sistem (Listening + Reading); jika Total di file berbeda, yang '
+        'disimpan hasil hitungan dan barisnya ditandai di pratinjau.',
+        'Kegiatan lain dan jalur FSIP: nilai diambil dari kolom Total '
+        '(kolom Listening/Reading boleh dikosongkan).',
+        'Total 0 dianggap tidak hadir; sel kosong dilewati dan tidak '
+        'menghapus nilai lama.',
         'Hanya sheet yang terbuka saat file disimpan yang dibaca.',
         'Kegiatan diterjemahkan sesuai jalur mahasiswa (Non-FSIP / FSIP).',
         'Kolom Prodi opsional, untuk membantu memeriksa NIM yang salah.',

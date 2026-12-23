@@ -20,6 +20,7 @@ from flex.services.capaian_service import (
 )
 from flex.services.dosen_service import referensi_dosen
 from flex.services.errors import APIError
+from flex.services.komponen_skor import pakai_komponen
 from flex.services.percobaan_service import aturan_kelulusan
 from flex.services.rekomendasi_service import (
     active_rule_parameter,
@@ -77,6 +78,9 @@ def _serialize_skor_map(skor_map, jenis_tes_list):
             'kode_tes': jenis_tes.kode_tes,
             'nama': jenis_tes.nama,
             'nilai': format_decimal(skor.nilai) if skor else None,
+            # Komponen tes berskala TOEIC (null untuk tes lain/data lama).
+            'listening': skor.listening if skor else None,
+            'reading': skor.reading if skor else None,
             'id_skor': skor.id_skor if skor else None,
             'tersedia': skor is not None,
         }
@@ -173,6 +177,8 @@ def get_profile(nim):
             {
                 'percobaan': skor.percobaan,
                 'nilai': format_decimal(skor.nilai),
+                'listening': skor.listening,
+                'reading': skor.reading,
                 'id_skor': skor.id_skor,
                 'dipakai': skor.dipakai,
                 'tanggal_tes': (
@@ -1027,6 +1033,8 @@ def get_references():
                 'nilai_min': format_decimal(jenis_tes.nilai_min),
                 'nilai_maks': format_decimal(jenis_tes.nilai_maks),
                 'jalur': jenis_tes.jalur,
+                # Diinput per bagian: Listening + Reading (total dihitung).
+                'komponen': pakai_komponen(jenis_tes),
                 'is_kelulusan': (
                     jenis_tes.kode_tes
                     == kelulusan[jenis_tes.jalur]['kode_tes']

@@ -527,6 +527,15 @@ function SearchPage() {
                             jenisFor(references?.jenis_tes, score.kode_tes)
                               ?.nilai_maks,
                           )}
+                          {score.listening != null && score.reading != null && (
+                            <span
+                              className={styles.attempts}
+                              title="Total = Listening + Reading"
+                            >
+                              Listening {score.listening} + Reading{' '}
+                              {score.reading}
+                            </span>
+                          )}
                           {(() => {
                             // Public Test sekali tes: tampilkan kapan diambil.
                             const dipakai = score.percobaan?.find(

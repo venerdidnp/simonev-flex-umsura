@@ -9,13 +9,15 @@ import type {
 import { formatTanggal } from '../services/periodeS5'
 import styles from '../pages/InputScorePage.module.css'
 
-type Filter = 'semua' | 'baru' | 'berubah' | 'masalah'
+type Filter = 'semua' | 'baru' | 'berubah' | 'masalah' | 'totalBeda'
 
 const FILTERS: { key: Filter; label: string }[] = [
   { key: 'semua', label: 'Semua' },
   { key: 'baru', label: 'Ada nilai baru' },
   { key: 'berubah', label: 'Ada perubahan' },
   { key: 'masalah', label: 'Bermasalah' },
+  // Hanya ditampilkan bila ada Total di file ≠ Listening + Reading.
+  { key: 'totalBeda', label: 'Total beda' },
 ]
 
 /** 65.00 -> 65, 72.50 -> 72.5 */
@@ -34,6 +36,8 @@ function cocok(row: ImporGabunganRow, filter: Filter): boolean {
       return row.sel.some((sel) => sel.status === 'BERUBAH')
     case 'masalah':
       return !row.valid || row.sel.some((sel) => sel.status === 'DITOLAK')
+    case 'totalBeda':
+      return row.sel.some((sel) => Boolean(sel.catatan_total))
     default:
       return true
   }
@@ -44,8 +48,50 @@ function keterangan(row: ImporGabunganRow): string {
   const items = row.sel
     .filter((sel) => sel.status === 'DITOLAK' && sel.alasan)
     .map((sel) => `${sel.kolom}: ${sel.alasan}`)
+  for (const sel of row.sel) {
+    if (sel.catatan_total) items.push(`${sel.kolom}: ${sel.catatan_total}`)
+    if (sel.lengkapi) {
+      items.push(`${sel.kolom}: dilengkapi Listening/Reading (total sama)`)
+    }
+  }
   if (row.keterangan) items.unshift(row.keterangan)
   return items.length > 0 ? items.join(' • ') : '—'
+}
+
+const adaKomponen = (l?: number | null, r?: number | null) =>
+  l !== null && l !== undefined && r !== null && r !== undefined
+
+/** Listening/Reading di bawah nilai; ⚠ bila Total di file berbeda. */
+function KompTag({ sel }: { sel: ImporGabunganSel }) {
+  if (!adaKomponen(sel.listening, sel.reading)) return null
+  const lamaBeda =
+    sel.status === 'BERUBAH' &&
+    adaKomponen(sel.listening_lama, sel.reading_lama) &&
+    (sel.listening_lama !== sel.listening || sel.reading_lama !== sel.reading)
+  return (
+    <small
+      className={`${styles.gKomp} ${sel.catatan_total ? styles.gKompWarn : ''}`}
+      title={
+        sel.catatan_total ??
+        (sel.lengkapi
+          ? 'Nilai lama dilengkapi Listening/Reading (total sama)'
+          : 'Total = Listening + Reading')
+      }
+    >
+      {sel.catatan_total && <span aria-hidden="true">⚠ </span>}
+      {sel.lengkapi && '+ '}
+      {lamaBeda
+        ? `L ${sel.listening_lama}→${sel.listening} · R ${sel.reading_lama}→${sel.reading}`
+        : `L ${sel.listening} · R ${sel.reading}`}
+      {sel.catatan_total && (
+        <span>
+          {' '}
+          (file: {sel.total_file})
+          <span className={styles.srOnly}>. {sel.catatan_total}</span>
+        </span>
+      )}
+    </small>
+  )
 }
 
 /** Semester saat Public Test diambil (dari tanggal tes). */
@@ -93,16 +139,22 @@ function Sel({
           <span className={`${styles.gVal} ${styles.gBaru}`} title="Nilai baru">
             {angka(sel.nilai)}
           </span>
+          <KompTag sel={sel} />
           <SemTag sel={sel} />
         </td>
       )
     case 'SAMA':
       return (
         <td
-          className={`${styles.n} ${styles.gDim}`}
-          title="Sama dengan data di sistem, dilewati"
+          className={`${styles.n} ${sel.lengkapi ? '' : styles.gDim}`}
+          title={
+            sel.lengkapi
+              ? 'Total sama; Listening/Reading dilengkapi otomatis'
+              : 'Sama dengan data di sistem, dilewati'
+          }
         >
           {angka(sel.nilai)}
+          <KompTag sel={sel} />
           <SemTag sel={sel} />
         </td>
       )
@@ -129,6 +181,7 @@ function Sel({
             <span aria-hidden="true">→</span>
             <b>{angka(sel.nilai)}</b>
           </label>
+          <KompTag sel={sel} />
           <SemTag sel={sel} />
         </td>
       )
@@ -213,8 +266,10 @@ function ImporGabunganPreview({
   const ditolak = ringkasan.ditolak + ringkasan.baris_ditolak
   const sheetDibaca = (preview.sheet ?? []).filter((item) => item.dibaca)
   // Koreksi NIM yang belum diterapkan harus diterapkan atau dibatalkan dulu.
+  const lengkapi = ringkasan.lengkapi ?? 0
+  const totalBeda = ringkasan.total_beda ?? 0
   const bisaSimpan =
-    ringkasan.baru + approved.size + ringkasan.mahasiswa_baru > 0 &&
+    ringkasan.baru + approved.size + ringkasan.mahasiswa_baru + lengkapi > 0 &&
     !isSaving &&
     !isKoreksi &&
     jumlahDraft === 0
@@ -239,6 +294,7 @@ function ImporGabunganPreview({
       : '',
     ringkasan.baru > 0 ? `${ringkasan.baru} nilai baru` : '',
     approved.size > 0 ? `${approved.size} perubahan` : '',
+    lengkapi > 0 ? `${lengkapi} dilengkapi L/R` : '',
   ]
     .filter(Boolean)
     .join(' + ')
@@ -262,6 +318,18 @@ function ImporGabunganPreview({
               `${tanpaTanggal} nilai Public Test baru belum punya tanggal tes, jadi semester tesnya tidak tercatat. Isi Tanggal Public Test di atas lalu unggah ulang jika perlu. `}
             {peringatan > 0 &&
               `${peringatan} nilai Public Test diambil sebelum semester 5 (ditandai ⚠); tetap bisa disimpan.`}
+          </span>
+        </div>
+      )}
+
+      {totalBeda > 0 && (
+        <div className={styles.warnBox} role="alert">
+          <span className={styles.ms}>calculate</span>
+          <span>
+            {totalBeda} nilai punya Total di file yang tidak sama dengan
+            Listening + Reading (ditandai ⚠). Yang disimpan hasil hitungan
+            sistem; cek lagi file sumbernya. Saring &quot;Total beda&quot;
+            untuk melihatnya.
           </span>
         </div>
       )}
@@ -342,7 +410,9 @@ function ImporGabunganPreview({
             </span>
           </div>
           <div className={styles.gFilter} role="group" aria-label="Saring baris">
-            {FILTERS.map((item) => (
+            {FILTERS.filter(
+              (item) => item.key !== 'totalBeda' || totalBeda > 0,
+            ).map((item) => (
               <button
                 key={item.key}
                 type="button"
@@ -361,6 +431,15 @@ function ImporGabunganPreview({
             ({sheetDibaca.reduce((jumlah, item) => jumlah + item.baris, 0)}{' '}
             baris). Sheet lain di file tidak dibaca; untuk mengimpornya, buka
             sheet tersebut di Excel, simpan, lalu unggah lagi.
+          </p>
+        )}
+        {preview.ada_komponen && (
+          <p className={styles.gNote}>
+            Kolom Listening dan Reading terbaca: untuk Mapping, TOEIC
+            Pembelajaran, dan Public Test Non-FSIP, Total dihitung sistem (L +
+            R) dan komponennya ikut disimpan.
+            {lengkapi > 0 &&
+              ` ${lengkapi} nilai lama dengan total sama akan dilengkapi Listening/Reading otomatis.`}
           </p>
         )}
         {(ringkasan.tidak_hadir ?? 0) > 0 && (

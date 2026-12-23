@@ -182,6 +182,11 @@ class Skor(models.Model):
     nim = models.ForeignKey(Mahasiswa, on_delete=models.CASCADE)
     kode_tes = models.ForeignKey(JenisTes, on_delete=models.PROTECT)
     nilai = models.DecimalField(max_digits=6, decimal_places=2)
+    # Komponen tes berskala TOEIC (Non-FSIP: Mapping S1, TOEIC Pembelajaran
+    # S4, Public Test): nilai = listening + reading, dihitung sistem.
+    # Kosong untuk tes lain dan data lama yang hanya punya total.
+    listening = models.PositiveSmallIntegerField(null=True, blank=True)
+    reading = models.PositiveSmallIntegerField(null=True, blank=True)
     id_batch = models.ForeignKey(
         BatchImpor,
         on_delete=models.SET_NULL,
@@ -239,6 +244,11 @@ class PerubahanSkorImpor(models.Model):
     percobaan = models.PositiveSmallIntegerField(default=1)
     nilai_lama = models.DecimalField(max_digits=6, decimal_places=2)
     nilai_baru = models.DecimalField(max_digits=6, decimal_places=2)
+    # Komponen Listening/Reading sebelum dan sesudah impor (kosong = tidak ada).
+    listening_lama = models.PositiveSmallIntegerField(null=True, blank=True)
+    reading_lama = models.PositiveSmallIntegerField(null=True, blank=True)
+    listening_baru = models.PositiveSmallIntegerField(null=True, blank=True)
+    reading_baru = models.PositiveSmallIntegerField(null=True, blank=True)
     dikembalikan = models.BooleanField(default=False)
 
     class Meta:

@@ -28,6 +28,12 @@ from flex.models import (
 )
 from flex.services.audit_logger import log_action
 from flex.services.errors import APIError
+from flex.services.komponen_skor import (
+    label_komponen,
+    pakai_komponen,
+    parse_komponen,
+    total_komponen,
+)
 from flex.services.nim_service import (
     NIM_PATTERN,
     PESAN_FORMAT_NIM,
@@ -914,14 +920,25 @@ def _restore_changes(batch):
     to_update = []
     for change in changes:
         skor = scores.get(change.id_skor_id)
-        if skor is None or skor.nilai != change.nilai_baru:
+        if (
+            skor is None
+            or skor.nilai != change.nilai_baru
+            or (skor.listening, skor.reading)
+            != (change.listening_baru, change.reading_baru)
+        ):
             skipped += 1
             continue
         skor.nilai = change.nilai_lama
+        skor.listening = change.listening_lama
+        skor.reading = change.reading_lama
         to_update.append(skor)
         change.dikembalikan = True
         restored.append((skor.nim_id, skor.kode_tes_id))
-    Skor.objects.bulk_update(to_update, ['nilai'], batch_size=500)
+    Skor.objects.bulk_update(
+        to_update,
+        ['nilai', 'listening', 'reading'],
+        batch_size=500,
+    )
     PerubahanSkorImpor.objects.bulk_update(
         [change for change in changes if change.dikembalikan],
         ['dikembalikan'],
@@ -930,8 +947,13 @@ def _restore_changes(batch):
     return restored, skipped
 
 
-def _validate_manual_score(nim, kode_tes, nilai):
-    """Cek NIM, jenis tes, dan rentang nilai. Kembalikan objek-objeknya."""
+def _validate_manual_score(nim, kode_tes, data):
+    """Cek NIM, jenis tes, dan rentang nilai.
+
+    Tes berskala TOEIC Non-FSIP (S1, S4, Public Test) wajib diisi Listening
+    dan Reading; nilainya dihitung = Listening + Reading (field nilai dari
+    klien diabaikan). Kembalikan (mahasiswa, jenis_tes, nilai, L, R).
+    """
     mahasiswa = Mahasiswa.objects.filter(pk=nim).select_related(
         'kode_prodi__kode_fakultas',
     ).first()
@@ -946,11 +968,31 @@ def _validate_manual_score(nim, kode_tes, nilai):
     if alasan is not None:
         raise APIError(f'{alasan}.', 400)
 
-    nilai = to_decimal(nilai)
+    listening = reading = None
+    if pakai_komponen(jenis_tes):
+        listening = parse_komponen(data.get('listening'), 'Listening')
+        reading = parse_komponen(data.get('reading'), 'Reading')
+        if listening is None or reading is None:
+            raise APIError(
+                f'{jenis_tes.nama} diisi per bagian: skor Listening dan '
+                'Reading wajib diisi (total dihitung otomatis).',
+                400,
+            )
+        nilai = total_komponen(listening, reading)
+    else:
+        if data.get('nilai') in (None, ''):
+            raise APIError('Nilai skor wajib diisi.', 400)
+        nilai = to_decimal(data.get('nilai'))
     if not (jenis_tes.nilai_min <= nilai <= jenis_tes.nilai_maks):
         raise APIError('Skor di luar rentang.', 400)
 
-    return mahasiswa, jenis_tes, nilai
+    return mahasiswa, jenis_tes, nilai, listening, reading
+
+
+def _label_nilai(nilai, listening, reading):
+    """'640 (L 300 + R 340)' atau '640'."""
+    komponen = label_komponen(listening, reading)
+    return format_decimal(nilai) + (f' ({komponen})' if komponen else '')
 
 
 def _label_percobaan(percobaan):
@@ -972,6 +1014,8 @@ def serialize_score(skor):
         'kode_tes': skor.kode_tes_id,
         'semester': skor.kode_tes.semester,
         'nilai': format_decimal(skor.nilai),
+        'listening': skor.listening,
+        'reading': skor.reading,
         'percobaan': skor.percobaan,
         'dipakai': skor.dipakai,
         'id_batch': skor.id_batch_id,
@@ -993,10 +1037,10 @@ def create_manual_score(admin, data):
     kode_tes = str(data.get('kode_tes') or '').strip().upper()
     percobaan = parse_percobaan(data.get('percobaan'))
 
-    mahasiswa, jenis_tes, nilai = _validate_manual_score(
+    mahasiswa, jenis_tes, nilai, listening, reading = _validate_manual_score(
         nim,
         kode_tes,
-        data.get('nilai'),
+        data,
     )
     pastikan_boleh_diulang(jenis_tes, percobaan)
     tanggal = (
@@ -1020,6 +1064,8 @@ def create_manual_score(admin, data):
             nim=mahasiswa,
             kode_tes=jenis_tes,
             nilai=nilai,
+            listening=listening,
+            reading=reading,
             sumber=Skor.Sumber.MANUAL,
             percobaan=percobaan,
             tanggal_tes=tanggal,
@@ -1033,7 +1079,7 @@ def create_manual_score(admin, data):
             (
                 f'Menambah skor manual {mahasiswa.nim} '
                 f'{jenis_tes.kode_tes}{_label_percobaan(percobaan)}'
-                f'={format_decimal(nilai)}'
+                f'={_label_nilai(nilai, listening, reading)}'
                 f'{_label_tanggal(tanggal, mahasiswa.angkatan)}.'
             ),
         )
@@ -1049,23 +1095,22 @@ def update_manual_score(admin, id_skor, data):
     if skor is None:
         raise APIError('Skor tidak ditemukan.', 404)
 
-    if 'nilai' not in data:
-        raise APIError('Nilai skor wajib diisi.', 400)
-
-    _, _, nilai = _validate_manual_score(
+    _, _, nilai, listening, reading = _validate_manual_score(
         skor.nim_id,
         skor.kode_tes_id,
-        data.get('nilai'),
+        data,
     )
 
     # Tanggal tes hanya untuk tes kelulusan, dan hanya jika dikirim.
     ubah_tanggal = 'tanggal_tes' in data and _is_kelulusan(skor.kode_tes)
     tanggal = parse_tanggal(data.get('tanggal_tes')) if ubah_tanggal else None
 
-    old_value = format_decimal(skor.nilai)
+    old_value = _label_nilai(skor.nilai, skor.listening, skor.reading)
     with transaction.atomic():
         skor.nilai = nilai
-        fields = ['nilai']
+        skor.listening = listening
+        skor.reading = reading
+        fields = ['nilai', 'listening', 'reading']
         if ubah_tanggal:
             skor.tanggal_tes = tanggal
             fields.append('tanggal_tes')
@@ -1078,7 +1123,7 @@ def update_manual_score(admin, id_skor, data):
             (
                 f'Mengubah skor {skor.nim_id} {skor.kode_tes_id}'
                 f'{_label_percobaan(skor.percobaan)} '
-                f'dari {old_value} menjadi {format_decimal(nilai)}'
+                f'dari {old_value} menjadi {_label_nilai(nilai, listening, reading)}'
                 f'{_label_tanggal(skor.tanggal_tes, skor.nim.angkatan)}.'
             ),
         )

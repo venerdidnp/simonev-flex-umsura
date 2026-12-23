@@ -55,6 +55,28 @@ function semesterLabel(semester: number | null | undefined): string {
   return semester ? ` (tes di semester ${semester})` : ''
 }
 
+/** Rentang skor satu bagian (Listening / Reading) tes berskala TOEIC. */
+const KOMPONEN_MIN = 0
+const KOMPONEN_MAKS = 495
+
+/** Skor satu bagian sebagai bilangan bulat dalam rentang, atau null. */
+function komponenSah(value: string): number | null {
+  const text = value.trim()
+  if (!/^\d+$/.test(text)) return null
+  const angka = Number(text)
+  return angka >= KOMPONEN_MIN && angka <= KOMPONEN_MAKS ? angka : null
+}
+
+/** ' = 640 (L 300 + R 340)' untuk pesan berhasil; '' tanpa komponen. */
+function labelNilaiKomponen(skor: {
+  nilai: string
+  listening?: number | null
+  reading?: number | null
+}): string {
+  if (skor.listening == null || skor.reading == null) return ''
+  return ` = ${Number(skor.nilai)} (L ${skor.listening} + R ${skor.reading})`
+}
+
 /** Isian tanggal Public Test untuk impor (berlaku untuk nilai baru di file). */
 function TanggalTesField({
   id,
@@ -241,6 +263,9 @@ function InputScorePage() {
   const [manualNim, setManualNim] = useState('')
   const [manualKodeTes, setManualKodeTes] = useState('')
   const [manualNilai, setManualNilai] = useState('')
+  // Tes ber-komponen (Mapping, TOEIC Pembelajaran, Public Test Non-FSIP).
+  const [manualListening, setManualListening] = useState('')
+  const [manualReading, setManualReading] = useState('')
   const [isManualSaving, setIsManualSaving] = useState(false)
   // Tanggal Public Test: impor (opsional, satu untuk satu file) dan manual.
   const [tanggalTes, setTanggalTes] = useState('')
@@ -483,10 +508,12 @@ function InputScorePage() {
         terapkan,
       )
       const { disimpan, diubah, mahasiswa_baru: baru } = response.ringkasan
+      const dilengkapi = response.ringkasan.dilengkapi ?? 0
       const parts = [
         baru > 0 ? `${baru} mahasiswa baru didaftarkan` : '',
         disimpan > 0 ? `${disimpan} nilai baru disimpan` : '',
         diubah > 0 ? `${diubah} nilai diubah` : '',
+        dilengkapi > 0 ? `${dilengkapi} nilai dilengkapi Listening/Reading` : '',
       ].filter(Boolean)
       setNotice(`Batch #${response.batch.id_batch}: ${parts.join(', ')}.`)
       setGabPreview(null)
@@ -608,9 +635,17 @@ function InputScorePage() {
   const resetManualForm = () => {
     setManualNim('')
     setManualNilai('')
+    setManualListening('')
+    setManualReading('')
     setManualLookup(null)
     setKonfirmasiSemester(null)
   }
+
+  // Isi nilai yang dikirim: Listening + Reading untuk tes ber-komponen.
+  const manualPayload = () =>
+    manualKomponen
+      ? { listening: manualListening.trim(), reading: manualReading.trim() }
+      : { nilai: manualNilai.trim() }
 
   const handleManualSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -620,7 +655,22 @@ function InputScorePage() {
     const nim = manualNim.trim()
     const nilai = manualNilai.trim()
 
-    if (!nim || !manualKodeTes || !nilai) {
+    if (!nim || !manualKodeTes) {
+      setError('NIM dan jenis tes wajib diisi.')
+      return
+    }
+    if (manualKomponen) {
+      if (!manualListening.trim() || !manualReading.trim()) {
+        setError('Skor Listening dan Reading wajib diisi.')
+        return
+      }
+      if (komponenSah(manualListening) === null || komponenSah(manualReading) === null) {
+        setError(
+          `Skor Listening dan Reading harus bilangan bulat ${KOMPONEN_MIN}–${KOMPONEN_MAKS}.`,
+        )
+        return
+      }
+    } else if (!nilai) {
       setError('NIM, jenis tes, dan nilai wajib diisi.')
       return
     }
@@ -642,7 +692,7 @@ function InputScorePage() {
 
   const saveManual = async () => {
     const nim = manualNim.trim()
-    const nilai = manualNilai.trim()
+    const nilai = manualPayload()
     const tanggal = manualIsS5 ? manualTanggal : undefined
     setKonfirmasiSemester(null)
     setIsManualSaving(true)
@@ -650,11 +700,11 @@ function InputScorePage() {
       const response = await api.createScore({
         nim,
         kode_tes: manualKodeTes,
-        nilai,
+        ...nilai,
         tanggal_tes: tanggal,
       })
       setNotice(
-        `Skor ${response.kode_tes} untuk ${response.nim} berhasil disimpan${semesterLabel(response.semester_tes)}.`,
+        `Skor ${response.kode_tes} untuk ${response.nim} berhasil disimpan${labelNilaiKomponen(response)}${semesterLabel(response.semester_tes)}.`,
       )
       resetManualForm()
     } catch (saveError: unknown) {
@@ -670,11 +720,11 @@ function InputScorePage() {
           }
 
           const updated = await api.updateScore(existing.id_skor, {
-            nilai,
+            ...nilai,
             ...(tanggal ? { tanggal_tes: tanggal } : {}),
           })
           setNotice(
-            `Skor ${updated.kode_tes} untuk ${updated.nim} sudah ada dan berhasil diperbarui${semesterLabel(updated.semester_tes)}.`,
+            `Skor ${updated.kode_tes} untuk ${updated.nim} sudah ada dan berhasil diperbarui${labelNilaiKomponen(updated)}${semesterLabel(updated.semester_tes)}.`,
           )
           resetManualForm()
           return
@@ -722,6 +772,11 @@ function InputScorePage() {
       (item) => item.kode_tes === manualKodeTes,
     ) ?? null
   const manualIsS5 = Boolean(manualJenis?.is_kelulusan)
+  const manualKomponen = Boolean(manualJenis?.komponen)
+  const manualL = komponenSah(manualListening)
+  const manualR = komponenSah(manualReading)
+  // Total dihitung otomatis dari Listening + Reading.
+  const manualTotal = manualL !== null && manualR !== null ? manualL + manualR : null
   const periode = references?.periode_s5 ?? PERIODE_S5_DEFAULT
   const manualNimTrim = manualNim.trim()
   // undefined = masih dicek, null = NIM tidak terdaftar.
@@ -813,8 +868,9 @@ function InputScorePage() {
             {mode === 'gabungan' && (
               <ol className={styles.langkah}>
                 <li>
-                  <b>Siapkan file .xlsx</b> berkolom NIM, Nama, dan Total
-                  (Prodi opsional), atau pakai template.
+                  <b>Siapkan file .xlsx</b> berkolom NIM, Nama, Skor Listening,
+                  Skor Reading, dan Total (Prodi opsional), atau pakai
+                  template.
                 </li>
                 <li>
                   <b>Pilih kegiatan</b>; isi tanggal tes hanya jika file berisi
@@ -886,8 +942,14 @@ function InputScorePage() {
                   <summary>Aturan file selengkapnya</summary>
                   <ul>
                     <li>
-                      Nilai diambil dari kolom Total saja; kolom lain (Skor
-                      Listening, Skor Reading, dll.) diabaikan.
+                      Mapping, TOEIC Pembelajaran, dan Public Test Non-FSIP:
+                      Skor Listening dan Skor Reading ikut disimpan, dan Total
+                      dihitung sistem (L + R). Jika Total di file berbeda,
+                      yang disimpan hasil hitungan dan barisnya ditandai ⚠.
+                    </li>
+                    <li>
+                      Kegiatan lain dan jalur FSIP: nilai diambil dari kolom
+                      Total.
                     </li>
                     <li>Total 0 dianggap tidak hadir.</li>
                     <li>
@@ -1152,7 +1214,7 @@ function InputScorePage() {
             <section className={`${styles.card} ${styles.prev}`}>
               <div className={styles.ph}>
                 {mode === 'gabungan'
-                  ? 'Belum ada pratinjau. Pilih kegiatan, lalu unggah file .xlsx berisi kolom NIM, Nama, dan Total untuk memulai validasi.'
+                  ? 'Belum ada pratinjau. Pilih kegiatan, lalu unggah file .xlsx berisi kolom NIM, Nama, Skor Listening, Skor Reading, dan Total untuk memulai validasi.'
                   : 'Belum ada pratinjau. Pilih jenis tes dan unggah berkas .xlsx untuk memulai validasi.'}
               </div>
             </section>
@@ -1217,29 +1279,82 @@ function InputScorePage() {
                 <JenisTesOptions jenisTes={references?.jenis_tes} />
               </select>
             </div>
-            <div className={styles.field}>
-              <label htmlFor="manual-nilai">Nilai</label>
-              <input
-                id="manual-nilai"
-                type="number"
-                step="any"
-                min={manualJenis?.nilai_min}
-                max={manualJenis?.nilai_maks}
-                placeholder={
-                  manualJenis
-                    ? `${manualJenis.nilai_min}–${manualJenis.nilai_maks}`
-                    : 'Pilih jenis tes'
-                }
-                value={manualNilai}
-                onChange={(event) => setManualNilai(event.target.value)}
-              />
-              {dibawahMinimal(manualNilai, manualJenis) && (
-                <span className={`${styles.semInfo} ${styles.semWarn}`}>
-                  Di bawah minimal {Number(manualJenis?.minimal)} (tetap bisa
-                  disimpan)
-                </span>
-              )}
-            </div>
+            {manualKomponen ? (
+              <>
+                <div className={styles.field}>
+                  <label htmlFor="manual-listening">Skor Listening</label>
+                  <input
+                    id="manual-listening"
+                    type="number"
+                    step={1}
+                    min={KOMPONEN_MIN}
+                    max={KOMPONEN_MAKS}
+                    placeholder={`${KOMPONEN_MIN}–${KOMPONEN_MAKS}`}
+                    value={manualListening}
+                    onChange={(event) => setManualListening(event.target.value)}
+                  />
+                </div>
+                <div className={styles.field}>
+                  <label htmlFor="manual-reading">Skor Reading</label>
+                  <input
+                    id="manual-reading"
+                    type="number"
+                    step={1}
+                    min={KOMPONEN_MIN}
+                    max={KOMPONEN_MAKS}
+                    placeholder={`${KOMPONEN_MIN}–${KOMPONEN_MAKS}`}
+                    value={manualReading}
+                    onChange={(event) => setManualReading(event.target.value)}
+                  />
+                </div>
+                <div className={styles.field}>
+                  <label htmlFor="manual-total">Total (otomatis)</label>
+                  <output
+                    id="manual-total"
+                    className={styles.totalOut}
+                    htmlFor="manual-listening manual-reading"
+                    aria-live="polite"
+                  >
+                    {manualTotal !== null ? manualTotal : '—'}
+                  </output>
+                </div>
+                <p
+                  className={`${styles.semInfo} ${styles.komponenInfo} ${
+                    dibawahMinimal(manualTotal, manualJenis) ? styles.semWarn : ''
+                  }`}
+                >
+                  {manualJenis?.nama} diisi per bagian: Listening dan Reading{' '}
+                  ({KOMPONEN_MIN}–{KOMPONEN_MAKS}). Total = Listening + Reading,
+                  dihitung sistem.
+                  {dibawahMinimal(manualTotal, manualJenis) &&
+                    ` Di bawah minimal ${Number(manualJenis?.minimal)} (tetap bisa disimpan).`}
+                </p>
+              </>
+            ) : (
+              <div className={styles.field}>
+                <label htmlFor="manual-nilai">Nilai</label>
+                <input
+                  id="manual-nilai"
+                  type="number"
+                  step="any"
+                  min={manualJenis?.nilai_min}
+                  max={manualJenis?.nilai_maks}
+                  placeholder={
+                    manualJenis
+                      ? `${manualJenis.nilai_min}–${manualJenis.nilai_maks}`
+                      : 'Pilih jenis tes'
+                  }
+                  value={manualNilai}
+                  onChange={(event) => setManualNilai(event.target.value)}
+                />
+                {dibawahMinimal(manualNilai, manualJenis) && (
+                  <span className={`${styles.semInfo} ${styles.semWarn}`}>
+                    Di bawah minimal {Number(manualJenis?.minimal)} (tetap bisa
+                    disimpan)
+                  </span>
+                )}
+              </div>
+            )}
             {manualIsS5 && (
               <div className={`${styles.field} ${styles.dateField}`}>
                 <label htmlFor="manual-tanggal">Tanggal Tes</label>

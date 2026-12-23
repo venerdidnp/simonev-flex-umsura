@@ -27,6 +27,7 @@ from flex.models import (
     UnitKerja,
 )
 from flex.services.dosen_service import KOMPONEN, hitung_skor_final
+from flex.services.komponen_skor import pakai_komponen
 from flex.services.rekomendasi_service import (
     KATEGORI_TOAFL,
     KATEGORI_TOEIC,
@@ -457,10 +458,20 @@ class Command(BaseCommand):
             for semester, nilai in nilai_per_semester.items():
                 jenis_tes = jenis_tes_by_semester[semester]
                 batch = batch_by_semester.get(semester)
+                # Tes berskala TOEIC: pecah total jadi Listening + Reading.
+                listening = reading = None
+                if pakai_komponen(jenis_tes):
+                    total = int(nilai)
+                    listening = min(495, total * 11 // 20)
+                    reading = total - listening
+                    if reading > 495:
+                        listening, reading = total - 495, 495
                 Skor.objects.create(
                     nim=mahasiswa,
                     kode_tes=jenis_tes,
                     nilai=nilai,
+                    listening=listening,
+                    reading=reading,
                     id_batch=batch,
                     sumber=(
                         Skor.Sumber.IMPOR

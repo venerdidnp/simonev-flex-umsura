@@ -650,6 +650,15 @@ function DashboardPage() {
       ? (numberValue(latestYear.persen) ?? 0) -
         (numberValue(previousYear.persen) ?? 0)
       : null
+  // Tabel semua angkatan: selisih angkatan pertama ke terakhir (>= 3 angkatan;
+  // untuk 2 angkatan sudah tampil di kartu).
+  const firstYear = yearsWithScores[0]
+  const persenAwal = numberValue(firstYear?.persen)
+  const persenAkhir = numberValue(latestYear?.persen)
+  const deltaAwalAkhir =
+    yearsWithScores.length >= 3 && persenAwal !== null && persenAkhir !== null
+      ? persenAkhir - persenAwal
+      : null
   const minimalBasis = capaian?.kegiatan?.find(
     (item) => item.semester === basisSemester,
   )?.minimal
@@ -1061,6 +1070,7 @@ function DashboardPage() {
               Belum ada nilai {basisNama} pada lingkup ini.
             </p>
           ) : (
+            <>
             <div className={styles.yg}>
               {/* Tanpa angkatan sebelumnya: kartunya tidak ditampilkan. */}
               {previousYear && (
@@ -1093,10 +1103,12 @@ function DashboardPage() {
                     ` • ${latestYear.tercapai ? 'Tercapai' : `Target ${target}%`}`}
                 </span>
               </div>
+              {/* Lingkaran angkatan di setiap kartu agar label sejajar. */}
               <div className={styles.yc}>
-                <div className={styles.cap}>
-                  Rata-rata {basisNama} ({latestYear.angkatan})
+                <div className={`${styles.yr} ${styles.hi}`}>
+                  {latestYear.angkatan}
                 </div>
+                <div className={styles.ylab}>Rata-rata {basisNama}</div>
                 <div className={styles.yv}>{formatScore(latestYear.rata)}</div>
                 <span className={styles.pill}>
                   {tahunPublic
@@ -1106,9 +1118,10 @@ function DashboardPage() {
               </div>
               {tahunPublic ? (
                 <div className={styles.yc}>
-                  <div className={styles.cap}>
-                    Belum Public Test ({latestYear.angkatan})
+                  <div className={`${styles.yr} ${styles.hi}`}>
+                    {latestYear.angkatan}
                   </div>
+                  <div className={styles.ylab}>Belum Public Test</div>
                   <div className={styles.yv}>{latestYear.belumPublic} mhs</div>
                   <span className={styles.dpill}>
                     Sudah semester {latestYear.semesterMulai}+
@@ -1116,9 +1129,10 @@ function DashboardPage() {
                 </div>
               ) : (
                 <div className={styles.yc}>
-                  <div className={styles.cap}>
-                    Sudah Ikut {basisNama} ({latestYear.angkatan})
+                  <div className={`${styles.yr} ${styles.hi}`}>
+                    {latestYear.angkatan}
                   </div>
+                  <div className={styles.ylab}>Sudah Ikut {basisNama}</div>
                   <div className={styles.yv}>{latestYear.n} mhs</div>
                   <span className={styles.dpill}>
                     dari {latestYear.jumlah} mahasiswa
@@ -1126,6 +1140,87 @@ function DashboardPage() {
                 </div>
               )}
             </div>
+            {/* Semua angkatan untuk kegiatan yang sama, agar perkembangan
+                dari angkatan pertama tetap terlihat. */}
+            {yearsWithScores.length >= 2 && (
+              <div className={styles.ytabw}>
+                <table className={styles.ytab}>
+                  <caption className={styles.cap}>
+                    Semua angkatan • {labelTahun}
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Angkatan</th>
+                      <th scope="col">{tahunPublic ? 'Lulus' : 'Capai minimal'}</th>
+                      <th scope="col">{tahunPublic ? 'Lulus/ikut' : 'Capai/ikut'}</th>
+                      <th scope="col">Rata-rata</th>
+                      <th scope="col">Perubahan</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {yearsWithScores.map((year, index) => {
+                      const persen = numberValue(year.persen)
+                      const sebelum =
+                        index > 0 ? numberValue(yearsWithScores[index - 1].persen) : null
+                      const delta =
+                        persen !== null && sebelum !== null ? persen - sebelum : null
+                      return (
+                        <tr
+                          key={year.angkatan}
+                          className={year === latestYear ? styles.ytabNow : ''}
+                          title={`Angkatan ${year.angkatan}: ${year.capai} dari ${year.n} mahasiswa ${
+                            tahunPublic ? 'lulus' : 'capai minimal'
+                          } (${formatPercent(year.persen)})`}
+                        >
+                          <th scope="row">{year.angkatan}</th>
+                          <td>
+                            <div className={styles.ybarCell}>
+                              <div className={styles.ytrack} aria-hidden="true">
+                                <span
+                                  className={styles.ybar}
+                                  style={{
+                                    width: `${Math.min(100, Math.max(0, persen ?? 0))}%`,
+                                  }}
+                                />
+                                {tahunPublic && (
+                                  <span
+                                    className={styles.ytarget}
+                                    style={{ left: `${Math.min(100, target)}%` }}
+                                  />
+                                )}
+                              </div>
+                              <span className={styles.ypct}>
+                                {formatPercent(year.persen)}
+                              </span>
+                            </div>
+                          </td>
+                          <td>
+                            {year.capai}/{year.n}
+                          </td>
+                          <td>{formatScore(year.rata)}</td>
+                          <td>
+                            {delta === null
+                              ? '—'
+                              : `${delta >= 0 ? '+' : ''}${formatPercent(delta)}`}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+                {(deltaAwalAkhir !== null || tahunPublic) && (
+                  <p className={styles.ksub}>
+                    {deltaAwalAkhir !== null &&
+                      `Dari ${firstYear.angkatan} ke ${latestYear.angkatan}: ${
+                        deltaAwalAkhir >= 0 ? '+' : ''
+                      }${formatPercent(deltaAwalAkhir)}`}
+                    {deltaAwalAkhir !== null && tahunPublic && ' • '}
+                    {tahunPublic && `Garis tipis = target ${target}%`}
+                  </p>
+                )}
+              </div>
+            )}
+            </>
           )}
         </section>
 

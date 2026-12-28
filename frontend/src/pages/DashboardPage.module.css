@@ -535,6 +535,98 @@
   letter-spacing: 0.1px;
 }
 
+/* Tabel semua angkatan dengan batang tipis (Perkembangan Tahunan). */
+.ytabw {
+  overflow-x: auto;
+}
+
+.ytab {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink);
+}
+
+.ytab caption {
+  text-align: left;
+  padding-bottom: 6px;
+}
+
+.ytab th,
+.ytab td {
+  padding: 7px 8px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ytab thead th {
+  color: var(--muted);
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+}
+
+.ytab tbody th {
+  text-align: left;
+  font-weight: 600;
+}
+
+/* Kolom batang mengisi sisa lebar. */
+.ytab th:nth-child(2),
+.ytab td:nth-child(2) {
+  width: 100%;
+  text-align: left;
+}
+
+.ytab tbody tr + tr {
+  border-top: 1px solid var(--line);
+}
+
+.ytabNow th,
+.ytabNow td {
+  font-weight: 700;
+  color: var(--dg);
+}
+
+.ybarCell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 140px;
+}
+
+.ytrack {
+  position: relative;
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--mint);
+}
+
+.ybar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 4px;
+  background: var(--green);
+}
+
+.ytarget {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink);
+  opacity: 0.55;
+}
+
+.ypct {
+  min-width: 44px;
+  text-align: right;
+}
+
 .yv {
   font-size: 20px;
   line-height: 28px;

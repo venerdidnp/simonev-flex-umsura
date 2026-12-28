@@ -234,6 +234,14 @@
   align-items: center;
 }
 
+/* Label halaman + kontrol yang menempel di kirinya. */
+.lead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
 .label {
   display: inline-flex;
   align-items: center;

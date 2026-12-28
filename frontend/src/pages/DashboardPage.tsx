@@ -671,9 +671,8 @@ function DashboardPage() {
       label="Dashboard Analitik"
       labelSebagaiH1={peserta !== 'MAHASISWA'}
       labelIcon={dashboardIcon}
-      actions={
-        <>
-          {TAMPILKAN_DOSEN_TENDIK && (
+      labelExtra={
+        TAMPILKAN_DOSEN_TENDIK && (
           <div className={styles.seg} role="group" aria-label="Jenis peserta">
             {(
               [
@@ -693,7 +692,10 @@ function DashboardPage() {
               </button>
             ))}
           </div>
-          )}
+        )
+      }
+      actions={
+        <>
           {peserta === 'MAHASISWA' && (
           <>
           <div className={styles.seg} role="group" aria-label="Jalur fakultas">

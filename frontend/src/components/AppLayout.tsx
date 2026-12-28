@@ -91,6 +91,12 @@ type AppLayoutProps = {
   labelIcon: ReactNode
   actions?: ReactNode
   /**
+   * Kontrol yang menempel di sebelah label (kiri), mis. pilihan
+   * Mahasiswa/Dosen/Tendik, agar posisinya tidak bergeser saat isi
+   * `actions` berubah.
+   */
+  labelExtra?: ReactNode
+  /**
    * Label halaman dijadikan judul tingkat 1 (a11y). Matikan bila halaman
    * sudah punya <h1> sendiri, agar tidak ada dua h1 dalam satu halaman.
    */
@@ -103,6 +109,7 @@ function AppLayout({
   label,
   labelIcon,
   actions,
+  labelExtra,
   labelSebagaiH1 = true,
   children,
 }: AppLayoutProps) {
@@ -288,17 +295,20 @@ function AppLayout({
 
       <main className={styles.main}>
         <header className={styles.top}>
-          <div
-            className={styles.label}
-            role={labelSebagaiH1 ? 'heading' : undefined}
-            aria-level={labelSebagaiH1 ? 1 : undefined}
-          >
-            {typeof labelIcon === 'string' ? (
-              <img src={labelIcon} alt="" aria-hidden="true" />
-            ) : (
-              labelIcon
-            )}
-            {label}
+          <div className={styles.lead}>
+            <div
+              className={styles.label}
+              role={labelSebagaiH1 ? 'heading' : undefined}
+              aria-level={labelSebagaiH1 ? 1 : undefined}
+            >
+              {typeof labelIcon === 'string' ? (
+                <img src={labelIcon} alt="" aria-hidden="true" />
+              ) : (
+                labelIcon
+              )}
+              {label}
+            </div>
+            {labelExtra}
           </div>
           {actions && <div className={styles.ctrl}>{actions}</div>}
         </header>

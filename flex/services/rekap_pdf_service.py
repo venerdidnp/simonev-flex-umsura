@@ -1253,61 +1253,60 @@ PDF_CSS = """
     @top-right {
       content: "__HEADER_TEXT__";
       font-family: "Times New Roman", "Liberation Serif", Times, serif;
-      font-size: 8pt; color: #555; vertical-align: middle;
+      font-size: 8pt; color: #000; vertical-align: middle;
     }
     @bottom-left {
       content: "__PRINTED_TEXT__";
       font-family: "Times New Roman", "Liberation Serif", Times, serif;
-      font-size: 7.5pt; color: #555;
+      font-size: 7.5pt; color: #000;
     }
     @bottom-right {
       content: "Halaman " counter(page) " dari " counter(pages);
       font-family: "Times New Roman", "Liberation Serif", Times, serif;
-      font-size: 7.5pt; color: #555;
+      font-size: 7.5pt; color: #000;
     }
   }
   body {
     font-family: "Times New Roman", "Liberation Serif", Times, serif;
-    color: #1a1a1a; font-size: 9pt; line-height: 1.3;
+    color: #000; font-size: 9pt; line-height: 1.3;
   }
   .logo { position: running(pdf-logo); display: block; width: 52mm; height: auto; }
-  h1 { color: #1b5e20; font-size: 16pt; margin: 0; letter-spacing: 0.2pt; }
+  h1 { color: #000; font-size: 16pt; margin: 0; letter-spacing: 0.2pt; }
   .subjudul {
     font-size: 11.5pt; font-weight: 700; margin: 1mm 0 3.5mm;
-    padding-bottom: 2.5mm; border-bottom: 1.2pt solid #1b5e20;
+    padding-bottom: 2.5mm; border-bottom: 1.2pt solid #000;
   }
-  h3 { color: #1b5e20; font-size: 11pt; margin: 5mm 0 2mm; }
+  h3 { color: #000; font-size: 11pt; margin: 5mm 0 2mm; }
 
   table.info { border-collapse: collapse; margin: 0 0 3.5mm; font-size: 9.5pt; }
   table.info td { padding: 0.5mm 1.5mm 0.5mm 0; vertical-align: top; }
-  table.info td.label { width: 40mm; color: #444; }
-  table.info td.sep { width: 3mm; color: #444; }
+  table.info td.label { width: 40mm; }
+  table.info td.sep { width: 3mm; }
 
   .legend {
-    background: #e8f5e9; border-left: 2.5pt solid #2e7d32;
+    border: 0.5pt solid #000;
     padding: 1.8mm 3mm; margin: 0 0 4mm; font-size: 8.5pt;
   }
   .legend .item { white-space: nowrap; margin-right: 3mm; }
 
-  /* Font tabel 10pt (target UI >= 10pt); padding dirapatkan agar tetap muat A4 potret. */
+  /* Font tabel 10pt (target UI >= 10pt); padding dirapatkan agar tetap muat A4 potret.
+     Hitam-putih: garis hitam tiap sel, tanpa warna latar. */
   table.data { width: 100%; border-collapse: collapse; font-size: 10pt; }
   table.data thead { display: table-header-group; }
   table.data th {
-    background: #1b5e20; color: #fff; font-weight: 700; text-align: left;
-    padding: 2mm 1mm; border: 0.5pt solid #1b5e20; vertical-align: middle;
+    font-weight: 700; text-align: left;
+    padding: 2mm 1mm; border: 0.5pt solid #000; vertical-align: middle;
   }
   table.data td {
-    padding: 1.4mm 1mm; border-bottom: 0.5pt solid #cfdcd2;
+    padding: 1.4mm 1mm; border: 0.5pt solid #000;
     vertical-align: top;
   }
-  table.data tbody tr:nth-child(even) td { background: #f3f8f4; }
   table.data tr { break-inside: avoid; }
   /* 3 baris terakhir tidak dipisah, agar ikut pindah bersama tanda tangan. */
   table.data tbody tr:nth-last-child(-n+2) { break-before: avoid; page-break-before: avoid; }
   table.data .c { text-align: center; }
   table.data .no { width: 7mm; }
-  table.data td.no { color: #555; }
-  table.data td.kosong { padding: 4mm; color: #555; font-style: italic; }
+  table.data td.kosong { padding: 4mm; font-style: italic; }
   table.data td:last-child { word-break: break-word; }
 
   .ttd {

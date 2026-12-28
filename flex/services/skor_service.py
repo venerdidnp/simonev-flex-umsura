@@ -607,15 +607,6 @@ def get_dashboard(filters):
             capaian.target_persen,
         ),
         'tahunan': tahunan,
-        'kandidat_teratas': capaian.kandidat_teratas(
-            scope_nims,
-            JUMLAH_KANDIDAT[tingkat],
-        ),
-        # Pilihan kegiatan di panel "Rekomendasi Kandidat Terbaik" (S1-S4).
-        'kandidat_per_kegiatan': capaian.kandidat_per_kegiatan(
-            scope_nims,
-            JUMLAH_KANDIDAT[tingkat],
-        ),
         'ringkasan': {
             'jumlah_mahasiswa': students_queryset.count(),
             'jumlah_skor': summary_stats['n'],

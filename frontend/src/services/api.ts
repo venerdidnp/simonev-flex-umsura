@@ -481,30 +481,6 @@ export type DashboardGroup = GroupStats & {
   capaian: CapaianStats
 }
 
-export type TopCandidate = {
-  peringkat: number
-  nim: string
-  nama: string
-  angkatan: number
-  prodi: {
-    kode_prodi: string
-    nama: string
-  }
-  fakultas: {
-    kode_fakultas: string
-    nama: string
-  }
-  nilai: string
-  kategori: string | null
-  status: string
-}
-
-export type KandidatTeratas = {
-  jumlah_maks: number
-  total: number
-  hasil: TopCandidate[]
-}
-
 export type DashboardData = {
   filter: {
     tingkat: string
@@ -544,13 +520,6 @@ export type DashboardData = {
     direkomendasikan: number
   }
   tahunan: (CapaianStats & { angkatan: number })[]
-  kandidat_teratas: KandidatTeratas
-  /** Kandidat per kegiatan S1-S4: cukup kegiatan itu capai minimal. */
-  kandidat_per_kegiatan?: (KandidatTeratas & {
-    semester: number
-    label: string
-    nama: string
-  })[]
   ringkasan: {
     jumlah_mahasiswa: number
     jumlah_skor: number

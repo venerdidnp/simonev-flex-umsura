@@ -1,8 +1,10 @@
 """Filter angkatan berbasis data dan kartu target kelulusan semua angkatan.
 
-- Pilihan angkatan = angkatan yang sudah punya nilai Mapping S1 (per jalur),
-  bukan rentang tahun kalender. Angkatan baru (mis. 2027) baru muncul setelah
-  nilai Mapping-nya masuk.
+- 'angkatan_jalur' = angkatan yang sudah punya nilai Mapping S1 (per jalur).
+  Yang terakhir menjadi default Dashboard, jadi angkatan baru (mis. 2027)
+  baru menjadi default setelah nilai Mapping-nya masuk.
+- 'angkatan_pilihan' = pilihan filter: angkatan awal s.d. tahun ini, juga yang
+  belum ada nilainya.
 - Kartu target (lulus Public Test >= batas) memakai semua angkatan dalam
   lingkup yang sama, tidak ikut filter angkatan, tetapi tetap ikut
   fakultas/prodi.
@@ -10,7 +12,9 @@
 Semua data fiktif.
 """
 
+from datetime import date
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 
@@ -121,6 +125,31 @@ class PilihanAngkatan(TestCase):
         self.assertEqual(referensi['angkatan_jalur'][Jalur.NON_FAI], [])
         self.assertEqual(referensi['angkatan_jalur'][Jalur.FAI], [])
         self.assertEqual(referensi['angkatan'], [])
+
+    def _pilihan_pada(self, tanggal):
+        with patch(
+            'flex.services.nim_service.timezone.localdate',
+            return_value=tanggal,
+        ):
+            return get_references()
+
+    def test_pilihan_memuat_angkatan_yang_masih_kosong(self):
+        """FSIP 2026 tetap bisa dipilih walaupun belum ada nilainya."""
+        _skor(_mahasiswa(self.prodi, 2025, 1), self.mapping, 500)
+
+        referensi = self._pilihan_pada(date(2026, 12, 31))
+
+        self.assertEqual(referensi['angkatan_pilihan'], [2025, 2026])
+        self.assertEqual(referensi['angkatan_jalur'][Jalur.FAI], [])
+
+    def test_angkatan_baru_masuk_pilihan_saat_tahun_berganti(self):
+        """1 Januari 2027: 2027 bisa dipilih, tetapi belum menjadi default."""
+        _skor(_mahasiswa(self.prodi, 2026, 1), self.mapping, 450)
+
+        referensi = self._pilihan_pada(date(2027, 1, 1))
+
+        self.assertEqual(referensi['angkatan_pilihan'], [2025, 2026, 2027])
+        self.assertEqual(referensi['angkatan_jalur'][Jalur.NON_FAI], [2026])
 
 
 class KartuTargetSemuaAngkatan(TestCase):

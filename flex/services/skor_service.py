@@ -21,6 +21,7 @@ from flex.services.capaian_service import (
 from flex.services.dosen_service import referensi_dosen
 from flex.services.errors import APIError
 from flex.services.komponen_skor import pakai_komponen
+from flex.services.nim_service import angkatan_range
 from flex.services.percobaan_service import aturan_kelulusan
 from flex.services.rekomendasi_service import (
     active_rule_parameter,
@@ -956,11 +957,9 @@ SEMESTER_MAPPING = 1
 def angkatan_bermapping(jalur):
     """Angkatan (urut naik) yang sudah punya minimal satu nilai Mapping S1.
 
-    Dipakai sebagai pilihan filter angkatan dan default-nya (angkatan
-    terakhir). Angkatan baru, misalnya 2027, baru muncul setelah nilai
-    Mapping-nya diimpor, bukan otomatis saat tahun berganti. Validasi NIM
-    saat impor tetap memakai nim_service.angkatan_range(), jadi impor
-    angkatan baru tidak terhalang.
+    Angkatan terakhir di daftar ini menjadi default filter Dashboard, jadi
+    angkatan baru, misalnya 2027, baru menjadi default setelah nilai
+    Mapping-nya diimpor. Pilihan filternya sendiri: lihat angkatan_pilihan().
     """
     return list(
         Skor.objects.filter(
@@ -973,6 +972,20 @@ def angkatan_bermapping(jalur):
         .values_list('nim__angkatan', flat=True)
         .distinct()
         .order_by('nim__angkatan'),
+    )
+
+
+def angkatan_pilihan(angkatan_jalur):
+    """Pilihan filter angkatan Dashboard (urut naik), juga yang masih kosong.
+
+    Dari angkatan FLEX pertama sampai tahun ini, jadi 2027 muncul sendiri
+    saat tahun berganti walaupun nilainya belum diinput. Rentangnya sama
+    dengan NIM yang boleh diimpor (nim_service.angkatan_range). Angkatan
+    yang sudah punya nilai selalu ikut.
+    """
+    awal, akhir = angkatan_range()
+    return sorted(
+        set(range(awal, akhir + 1)).union(*angkatan_jalur.values()),
     )
 
 
@@ -1013,6 +1026,7 @@ def get_references():
         # Per jalur: angkatan yang sudah punya nilai Mapping S1 (lihat
         # angkatan_bermapping). 'angkatan' = gabungan kedua jalur.
         'angkatan_jalur': angkatan_jalur,
+        'angkatan_pilihan': angkatan_pilihan(angkatan_jalur),
         'angkatan': sorted(
             {tahun for daftar in angkatan_jalur.values() for tahun in daftar},
         ),

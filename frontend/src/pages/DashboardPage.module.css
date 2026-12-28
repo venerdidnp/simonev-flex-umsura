@@ -69,6 +69,32 @@
   outline: none;
 }
 
+/* Lebar tetap untuk pilihan di bilah atas Dashboard: lebar <select> bawaan
+   mengikuti teks pilihan terpanjang, jadi saat Non-FSIP/FSIP berganti
+   kotaknya melebar/menyempit dan tombol lain ikut bergeser. */
+.selw.selAngkatan {
+  width: 160px;
+}
+
+.selw.selEkspor {
+  width: 290px;
+}
+
+.selAngkatan select,
+.selEkspor select {
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  .selw.selAngkatan,
+  .selw.selEkspor {
+    width: 100%;
+  }
+}
+
 .selw select:focus {
   border-color: var(--green);
 }

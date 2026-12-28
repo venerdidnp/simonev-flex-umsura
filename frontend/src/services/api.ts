@@ -373,6 +373,9 @@ export type ReferenceData = {
   angkatan: number[]
   // Angkatan yang sudah punya nilai Mapping S1, urut naik, per jalur.
   angkatan_jalur: Record<Jalur, number[]>
+  // Pilihan filter Dashboard: angkatan FLEX pertama s.d. tahun ini, termasuk
+  // yang belum ada nilainya. Opsional: backend lama belum mengirimnya.
+  angkatan_pilihan?: number[]
   jenis_tes: JenisTes[]
   kelulusan: Record<
     Jalur,

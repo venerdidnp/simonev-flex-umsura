@@ -293,21 +293,27 @@ function angkatanJalur(references: ReferenceData | null, jalur: Jalur) {
   return references?.angkatan_jalur?.[jalur] ?? []
 }
 
+/** Semua pilihan angkatan (urut naik), termasuk yang belum ada nilainya. */
+function angkatanPilihan(references: ReferenceData | null, jalur: Jalur) {
+  return references?.angkatan_pilihan ?? angkatanJalur(references, jalur)
+}
+
 /** Default filter: angkatan terbaru yang sudah ada nilai Mapping, atau semua. */
 function angkatanDefault(references: ReferenceData | null, jalur: Jalur) {
   const daftar = angkatanJalur(references, jalur)
   return daftar.length ? String(daftar[daftar.length - 1]) : ''
 }
 
-/** Pertahankan pilihan bila masih ada di jalur ini; selain itu default. */
+/** Pertahankan pilihan bila ada di `daftar`; selain itu default. */
 function angkatanSah(
   references: ReferenceData | null,
   jalur: Jalur,
   angkatan: string | null,
+  daftar: number[],
 ) {
   if (angkatan === null) return angkatanDefault(references, jalur)
   if (angkatan === '') return ''
-  return angkatanJalur(references, jalur).includes(Number(angkatan))
+  return daftar.includes(Number(angkatan))
     ? angkatan
     : angkatanDefault(references, jalur)
 }
@@ -365,15 +371,21 @@ function DashboardPage() {
   const current = trail[trail.length - 1]
 
   useEffect(() => {
+    // Default tidak ikut diingat (null), agar angkatan baru langsung menjadi
+    // default begitu nilainya masuk. Hanya pilihan lain yang dipertahankan.
+    const angkatanDiingat =
+      references && angkatan === angkatanDefault(references, jalur)
+        ? null
+        : angkatan
     try {
       window.sessionStorage.setItem(
         VIEW_STORAGE_KEY,
-        JSON.stringify({ trail, jalur, angkatan }),
+        JSON.stringify({ trail, jalur, angkatan: angkatanDiingat }),
       )
     } catch {
       // Penyimpanan tidak tersedia: dashboard tetap jalan tanpa mengingat.
     }
-  }, [trail, jalur, angkatan])
+  }, [trail, jalur, angkatan, references])
 
   useEffect(() => {
     let active = true
@@ -384,7 +396,14 @@ function DashboardPage() {
         setReferences(response)
         // Pilihan tersimpan dipertahankan bila masih ada; selain itu angkatan
         // terbaru yang sudah punya nilai Mapping S1 di jalur ini.
-        setAngkatan((pilihan) => angkatanSah(response, initialView.jalur, pilihan))
+        setAngkatan((pilihan) =>
+          angkatanSah(
+            response,
+            initialView.jalur,
+            pilihan,
+            angkatanPilihan(response, initialView.jalur),
+          ),
+        )
       })
       .catch((loadError: unknown) => {
         if (!active) return
@@ -463,8 +482,11 @@ function DashboardPage() {
     setData(null)
     setJalur(value)
     setTrail([initialScope])
-    // Daftar angkatan berbeda per jalur (mis. FSIP belum punya Mapping 2027).
-    setAngkatan((pilihan) => angkatanSah(references, value, pilihan))
+    // Pindah jalur jangan mendarat di angkatan yang masih kosong di sana:
+    // hanya pertahankan angkatan yang sudah punya nilai di jalur tujuan.
+    setAngkatan((pilihan) =>
+      angkatanSah(references, value, pilihan, angkatanJalur(references, value)),
+    )
   }
 
   const handleAngkatanChange = (value: string) => {
@@ -473,8 +495,12 @@ function DashboardPage() {
     setAngkatan(value)
   }
 
-  // Terbaru di atas (sekaligus default); "Semua Angkatan" di bawah.
-  const opsiAngkatan = [...angkatanJalur(references, jalur)].reverse()
+  // Terbaru di atas; "Semua Angkatan" di bawah.
+  const opsiAngkatan = [...angkatanPilihan(references, jalur)].reverse()
+  const angkatanKosong =
+    references !== null &&
+    !!angkatan &&
+    !angkatanJalur(references, jalur).includes(Number(angkatan))
 
   const handleExport = async () => {
     setIsExporting(true)
@@ -524,6 +550,14 @@ function DashboardPage() {
   const opsiExportTes = (references?.jenis_tes ?? [])
     .filter((jenis) => jenis.jalur === jalur)
     .sort((a, b) => a.semester - b.semester)
+  // Teks pilihan ekspor; juga untuk tooltip karena lebar kotaknya tetap.
+  const labelEkspor = (kodeTes: string) => {
+    const jenis = opsiExportTes.find((item) => item.kode_tes === kodeTes)
+    if (!jenis) return 'Ekspor: Semua (S1–S4 + Public Test)'
+    return jenis.semester === SEMESTER_PUBLIC_TEST
+      ? `Ekspor: ${jenis.nama} saja`
+      : `Ekspor: ${labelSemester(jenis.semester)} saja • ${jenis.nama}`
+  }
   const exportTesAktif = opsiExportTes.some(
     (jenis) => jenis.kode_tes === exportTes,
   )
@@ -725,7 +759,7 @@ function DashboardPage() {
               FSIP (TOAFL)
             </button>
           </div>
-          <div className={styles.selw}>
+          <div className={`${styles.selw} ${styles.selAngkatan}`}>
             <select
               aria-label="Filter angkatan"
               value={angkatan ?? ''}
@@ -749,18 +783,17 @@ function DashboardPage() {
           </>
           )}
           {peserta === 'MAHASISWA' && (
-            <div className={styles.selw}>
+            <div className={`${styles.selw} ${styles.selEkspor}`}>
               <select
                 aria-label="Isi rekap PDF"
+                title={labelEkspor(exportTesAktif)}
                 value={exportTesAktif}
                 onChange={(event) => setExportTes(event.target.value)}
               >
-                <option value="">Ekspor: Semua (S1–S4 + Public Test)</option>
+                <option value="">{labelEkspor('')}</option>
                 {opsiExportTes.map((jenis) => (
                   <option key={jenis.kode_tes} value={jenis.kode_tes}>
-                    {jenis.semester === SEMESTER_PUBLIC_TEST
-                      ? `Ekspor: ${jenis.nama} saja`
-                      : `Ekspor: ${labelSemester(jenis.semester)} saja • ${jenis.nama}`}
+                    {labelEkspor(jenis.kode_tes)}
                   </option>
                 ))}
               </select>
@@ -839,6 +872,14 @@ function DashboardPage() {
         {exportError && (
           <p className={styles.state} role="alert">
             {exportError}
+          </p>
+        )}
+
+        {angkatanKosong && (
+          <p className={styles.state} role="status">
+            Angkatan {angkatan} belum punya nilai Mapping S1 di{' '}
+            {isFai ? 'FSIP' : 'Non-FSIP'}. Angkanya terisi otomatis setelah
+            nilainya diinput.
           </p>
         )}
 

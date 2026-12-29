@@ -476,7 +476,7 @@ export type CapaianStats = {
   /** Public Test ≥ batas DAN semua kegiatan wajib capai minimal (= Kandidat). */
   direkomendasikan?: number
   persen_direkomendasikan?: string | null
-  /** Capaian nilai minimal per kegiatan (Mapping ≥ 550, dst.). */
+  /** Capaian nilai minimal per kegiatan (Mapping ≥ 440, dst.). */
   kegiatan?: KegiatanCapaian[]
   /** Status Public Test (syarat ijazah, mulai semester 5, sekali tes). */
   status_s5?: StatusS5Ringkasan

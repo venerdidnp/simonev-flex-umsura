@@ -294,7 +294,7 @@ def _student_summary(nim):
         'ambang_kelulusan': rincian.get('ambang_kelulusan'),
         'kode_tes_kelulusan': rincian.get('kode_tes_kelulusan'),
         'semester_kosong': rincian.get('semester_kosong') or [],
-        # Nilai tiap kegiatan dibanding minimalnya (Mapping 550, MKU 85, ...).
+        # Nilai tiap kegiatan dibanding minimalnya (Mapping 440, MKU 85, ...).
         'cek_kegiatan': rincian.get('cek_kegiatan') or [],
     }
 

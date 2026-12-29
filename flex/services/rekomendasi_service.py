@@ -61,14 +61,14 @@ KATEGORI_TOAFL = {
     'Mumtaz (Istimewa)': {'min': 600, 'maks': 677},
 }
 
-# Nilai minimal tiap kegiatan S1-S4 (dikonfirmasi user 2026-12-14).
-# Public Test memakai nilai_min_kelulusan. Mapping sempat 500, dinaikkan
-# ke 550; MKU dan Conversation 85 (nilai AB); TOEIC Pembelajaran = Mapping.
+# Nilai minimal tiap kegiatan S1-S4. Mapping dan TOEIC Pembelajaran 440, sama
+# dengan Public Test (dikonfirmasi user 2026-12-29, sebelumnya 550); MKU dan
+# Conversation 85 (nilai AB). Public Test memakai nilai_min_kelulusan.
 MIN_KEGIATAN_NON_FAI = {
-    'MAPPING': 550,
+    'MAPPING': 440,
     'MKU': 85,
     'CONVERSATION': 85,
-    'TOEIC_PEMBELAJARAN': 550,
+    'TOEIC_PEMBELAJARAN': 440,
 }
 # FAI: Mapping Arab (skala TOAFL 310-677) 400; MKU dan Conversation Arab
 # (0-100) 85. TOAFL Pembelajaran (310-677)

@@ -245,7 +245,7 @@ class CapaianContext:
                         waktu['menunda'] += 1
 
             score_map = self.score_maps.get(nim, {})
-            # Capaian minimal tiap kegiatan (Mapping >= 550, MKU >= 85, ...).
+            # Capaian minimal tiap kegiatan (Mapping >= 440, MKU >= 85, ...).
             for jenis in self.jenis_list:
                 skor = score_map.get(jenis.semester)
                 if skor is None:

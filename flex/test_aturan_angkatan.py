@@ -93,6 +93,21 @@ class AturanPerAngkatan(TestCase):
         self.assertEqual(data['capaian']['lulus'], 2)
         self.assertEqual(data['kelulusan_semua_angkatan']['lulus'], 2)
 
+    def test_minimal_bawaan_toeic_440_semua_angkatan(self):
+        """Aturan lama tanpa minimal kegiatan: S1, S4, Public Test = 440."""
+        parameter = _parameter(440)
+        del parameter['nilai_min_kegiatan']
+        AturanRekomendasi.objects.filter(pk=self.versi_lama).update(
+            parameter=parameter,
+        )
+        _, tahunan = self._tahunan()
+        for angkatan in (2025, 2026, 2027):
+            with self.subTest(angkatan=angkatan):
+                self.assertEqual(
+                    [k['minimal'] for k in tahunan[angkatan]['kegiatan']],
+                    ['440.00', '85.00', '85.00', '440.00', '440.00'],
+                )
+
     def test_dashboard_menampilkan_batas_per_angkatan(self):
         data, _ = self._tahunan()
         self.assertEqual(

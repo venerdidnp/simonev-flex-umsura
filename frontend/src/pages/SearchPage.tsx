@@ -403,17 +403,19 @@ function SearchPage() {
               </div>
             </div>
             <div className={styles.acts}>
-              <span
-                className={`${styles.rec} ${
-                  profile.status_rekomendasi !== 'RECOMMENDED'
-                    ? styles.nr
-                    : ''
-                }`}
-              >
-                <img src={recommendedIcon} alt="" aria-hidden="true" />
-                {statusLabels[profile.status_rekomendasi] ??
-                  profile.status_rekomendasi}
-              </span>
+              {profile.status_rekomendasi !== 'DATA_BELUM_LENGKAP' && (
+                <span
+                  className={`${styles.rec} ${
+                    profile.status_rekomendasi !== 'RECOMMENDED'
+                      ? styles.nr
+                      : ''
+                  }`}
+                >
+                  <img src={recommendedIcon} alt="" aria-hidden="true" />
+                  {statusLabels[profile.status_rekomendasi] ??
+                    profile.status_rekomendasi}
+                </span>
+              )}
               <span className={styles.sb}>
                 {profile.kategori ?? 'Belum Lengkap'}
               </span>

@@ -537,15 +537,7 @@ def _info_s5_profil(profile):
     rows = []
     if status['semester_sekarang'] > 0:
         rows.append(['Semester Saat Ini', status['semester_sekarang']])
-    rows.append(
-        [
-            'Status Public Test',
-            (
-                f"{status['label']} (syarat ijazah, sekali tes, mulai "
-                f"semester {status['semester_mulai']})"
-            ),
-        ],
-    )
+    rows.append(['Status Public Test', status['label']])
     waktu = _waktu_tes_s5(profile)
     if waktu:
         rows.append(['Public Test Diambil', waktu])

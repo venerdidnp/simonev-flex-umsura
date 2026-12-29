@@ -571,10 +571,6 @@ def get_dashboard(filters):
         },
         'capaian': capaian_lingkup,
         'tahunan': capaian.tahunan(_nims(all_years_queryset)),
-        'kandidat_teratas': capaian.kandidat_teratas(
-            scope_nims,
-            JUMLAH_KANDIDAT[tingkat],
-        ),
         'ringkasan': {
             'jumlah_mahasiswa': students_queryset.count(),
             'jumlah_skor': summary_stats['n'],

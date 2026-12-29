@@ -1,5 +1,4 @@
 import { Fragment, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 
 import chevronDownIcon from '../assets/icons/chevron-down.svg'
 import chevronRightIcon from '../assets/icons/chevron-right.svg'
@@ -13,7 +12,7 @@ import ScoreTrendChart from '../components/ScoreTrendChart'
 import TendikDashboard from '../components/TendikDashboard'
 import TerbaikKegiatan from '../components/TerbaikKegiatan'
 import type { TendikScope } from '../components/TendikDashboard'
-import { api, getErrorMessage, profilMahasiswaUrl } from '../services/api'
+import { api, getErrorMessage } from '../services/api'
 import type {
   CapaianStats,
   StatusS5Ringkasan,
@@ -483,27 +482,6 @@ function DashboardPage() {
     return filters
   }
 
-  // Rekap satu kegiatan (mis. Mapping S1) tanpa menunggu Public Test.
-  // Sama dengan tabel "Rekomendasi Kandidat Terbaik": RECOMMENDED, urut
-  // Public Test tertinggi, N teratas (20 universitas, 10 fakultas, 5 prodi).
-  const handleExportKandidatTerbaik = async () => {
-    if (!candidates) return
-    setIsExporting(true)
-    setExportError('')
-    try {
-      await openPreview('kandidat', {
-        ...rekapFilters(),
-        status: 'RECOMMENDED',
-        urut: `${SEMESTER_PUBLIC_TEST}-desc`,
-        teratas: candidates.jumlah_maks,
-      })
-    } catch (exportFailure: unknown) {
-      setExportError(getErrorMessage(exportFailure))
-    } finally {
-      setIsExporting(false)
-    }
-  }
-
   const handleExportKegiatan = async (kodeTes: string, teratas: number) => {
     setIsExporting(true)
     setExportError('')
@@ -606,7 +584,6 @@ function DashboardPage() {
   const labelTahun = tahunPublic
     ? 'Kelulusan Public Test'
     : `Capai Minimal ${basisNama}`
-  const candidates = data?.kandidat_teratas
   const scopeLabel =
     current.level === 'universitas' ? 'Kampus' : current.nama
   const gainLabel = peningkatan
@@ -1145,84 +1122,6 @@ function DashboardPage() {
             nilai: item.rata_rata,
           }))}
         />
-      </section>
-
-      <section className={`${styles.card} ${styles.cands}`}>
-        <div className={styles.row}>
-          <div>
-            <h2 className={styles.h2}>Rekomendasi Kandidat Terbaik</h2>
-            <p className={styles.muted}>
-              {candidates
-                ? `Menampilkan ${Math.min(
-                    candidates.total,
-                    candidates.jumlah_maks,
-                  )} dari ${candidates.total} kandidat RECOMMENDED di ${scopeLabel}, diurutkan dari nilai Public Test tertinggi`
-                : 'Memuat kandidat...'}
-            </p>
-          </div>
-          <span className={`${styles.chip} ${styles.chipOk}`}>
-            {candidates?.jumlah_maks ?? '—'} Terbaik •{' '}
-            {current.level === 'universitas' ? 'Kampus' : current.nama}
-          </span>
-        </div>
-        <div className={styles.kegiatanBar}>
-          <button
-            type="button"
-            className={styles.pillbtn}
-            onClick={() => void handleExportKandidatTerbaik()}
-            disabled={!candidates || candidates.total === 0 || isExporting}
-          >
-            <img src={printIcon} alt="" aria-hidden="true" />
-            {isExporting
-              ? 'Menyiapkan...'
-              : `Ekspor PDF ${candidates?.jumlah_maks ?? ''} Kandidat Terbaik`}
-          </button>
-        </div>
-        <div
-          className={styles.candList}
-          tabIndex={0}
-          aria-label="Daftar peringkat kandidat terbaik"
-        >
-          {candidates && candidates.hasil.length === 0 ? (
-            <p className={styles.state}>
-              Belum ada mahasiswa berstatus RECOMMENDED pada lingkup ini.
-            </p>
-          ) : (
-            candidates?.hasil.map((candidate) => (
-              <Link
-                key={candidate.nim}
-                to={profilMahasiswaUrl(candidate.nim)}
-                className={`${styles.cand} ${styles.candLink}`}
-                title="Lihat profil mahasiswa"
-              >
-                <div className={styles.candL}>
-                  <span
-                    className={`${styles.rank} ${
-                      candidate.peringkat <= 3 ? styles.rankTop : ''
-                    }`}
-                  >
-                    #{candidate.peringkat}
-                  </span>
-                  <div className={styles.candInfo}>
-                    <b>
-                      {candidate.nama}{' '}
-                      <span className={styles.cap}>• {candidate.nim}</span>
-                    </b>
-                    <span className={styles.cap}>
-                      {candidate.prodi.nama} • {candidate.fakultas.nama}
-                    </span>
-                  </div>
-                </div>
-                <div className={styles.candR}>
-                  <span className={styles.dpill}>
-                    Public Test: {formatScore(candidate.nilai)}
-                  </span>
-                  <span className={styles.recBadge}>RECOMMENDED</span>
-                </div>
-              </Link>
-            ))
-          )}
-        </div>
       </section>
 
       <TerbaikKegiatan

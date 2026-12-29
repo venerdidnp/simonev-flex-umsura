@@ -4,6 +4,8 @@ const CSRF_COOKIE = 'csrftoken'
 export type Admin = {
   id_admin: number
   username: string
+  /** Label akun di sidebar; kosong pada backend versi lama. */
+  peran?: string
   aktif: boolean
   gagal_masuk: number
   terkunci_hingga: string | null

@@ -10,10 +10,25 @@ from flex.services.audit_logger import log_action
 from flex.services.errors import APIError
 
 
+def peran_admin(admin):
+    """Label akun di sidebar; tidak memengaruhi hak akses.
+
+    Akun lama tanpa "@" dicocokkan dengan bagian sebelum "@", sama seperti
+    saat login (lihat _cari_admin).
+    """
+    username = admin.username.strip().lower()
+    for email in settings.FLEX_AKUN_DEVELOPER:
+        email = email.lower()
+        if username in (email, email.split('@', 1)[0]):
+            return 'Developer'
+    return 'Staf Internal'
+
+
 def serialize_admin(admin):
     return {
         'id_admin': admin.id_admin,
         'username': admin.username,
+        'peran': peran_admin(admin),
         'aktif': admin.aktif,
         'gagal_masuk': admin.gagal_masuk,
         'terkunci_hingga': (

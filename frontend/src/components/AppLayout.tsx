@@ -278,7 +278,9 @@ function AppLayout({
             <div className={styles.av}>{initials || 'AP'}</div>
             <div>
               <b>{admin?.username ?? 'Admin Pusat Bahasa'}</b>
-              <span className={styles.cap}>Staf Internal</span>
+              <span className={styles.cap}>
+                {admin?.peran ?? 'Staf Internal'}
+              </span>
             </div>
           </div>
           <button

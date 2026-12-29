@@ -250,6 +250,9 @@ FLEX_IMPORT_MAX_ROWS = 5000
 FLEX_IMPORT_TOKEN_TTL = 60 * 60
 FLEX_LOGIN_MAX_ATTEMPTS = 5
 FLEX_LOGIN_LOCK_MINUTES = 15
+# Akun yang ditampilkan sebagai "Developer"; akun lain "Staf Internal".
+# Hanya label di sidebar, hak aksesnya sama.
+FLEX_AKUN_DEVELOPER = ('venerdi.dinarsa@gmail.com',)
 # Angkatan pertama yang muncul di pilihan filter; berlanjut sampai tahun berjalan.
 FLEX_ANGKATAN_AWAL = 2025
 

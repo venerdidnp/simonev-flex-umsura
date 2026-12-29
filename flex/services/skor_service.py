@@ -24,6 +24,7 @@ from flex.services.komponen_skor import pakai_komponen
 from flex.services.nim_service import angkatan_range
 from flex.services.percobaan_service import aturan_kelulusan
 from flex.services.rekomendasi_service import (
+    AturanJalur,
     active_rule_parameter,
     evaluate_student,
     minimal_tes,
@@ -193,7 +194,10 @@ def get_profile(nim):
             for skor in percobaan_map.get(row['semester'], [])
         ]
 
-    kode_tes_kelulusan, batas_lulus = aturan_kelulusan(jalur)
+    kode_tes_kelulusan, batas_lulus = aturan_kelulusan(
+        jalur,
+        mahasiswa.angkatan,
+    )
     nilai_kelulusan = {
         skor.percobaan: skor.nilai
         for semester_rows in percobaan_map.values()
@@ -254,7 +258,7 @@ def get_profile(nim):
             ),
         }
 
-    rule, parameter_aktif = active_rule_parameter(jalur)
+    rule, parameter_aktif = active_rule_parameter(jalur, mahasiswa.angkatan)
     evaluation = evaluate_student(
         mahasiswa,
         parameter=parameter_aktif,
@@ -520,24 +524,30 @@ def _nims(queryset):
     return list(queryset.values_list('nim', flat=True))
 
 
-def _kelulusan_semua_angkatan(tahunan, target_persen):
+def _kelulusan_semua_angkatan(tahunan):
     """Kelulusan Public Test seluruh angkatan dalam lingkup yang sama.
 
     Kartu target (mis. 90% lulus >= 440) tidak ikut filter angkatan: angkatan
     terbaru belum sampai semester Public Test, jadi kartunya akan kosong.
     Dijumlahkan dari ``tahunan`` (sudah dihitung, tanpa baca ulang skor);
-    hasilnya sama dengan capaian lingkup tanpa filter angkatan.
+    hasilnya sama dengan capaian lingkup tanpa filter angkatan. Bila target
+    berbeda per angkatan, dibandingkan dengan target gabungan sesuai jumlah
+    pesertanya.
     """
     n_tes = sum(tahun['n_tes'] for tahun in tahunan)
     lulus = sum(tahun['lulus'] for tahun in tahunan)
     persen = Decimal(lulus) * 100 / Decimal(n_tes) if n_tes else None
+    target_total = sum(
+        Decimal(str(tahun['target_persen'])) * tahun['n_tes']
+        for tahun in tahunan
+    )
     return {
         'angkatan': [tahun['angkatan'] for tahun in tahunan],
         'jumlah_mahasiswa': sum(tahun['jumlah_mahasiswa'] for tahun in tahunan),
         'n_tes': n_tes,
         'lulus': lulus,
         'persen_lulus': format_decimal(persen) if persen is not None else None,
-        'tercapai': persen is not None and persen >= target_persen,
+        'tercapai': n_tes > 0 and Decimal(lulus) * 100 >= target_total,
         'belum_tes': sum(tahun['status_s5']['belum_tes'] for tahun in tahunan),
         'direkomendasikan': sum(
             tahun['direkomendasikan'] for tahun in tahunan
@@ -578,7 +588,7 @@ def get_dashboard(filters):
 
     capaian = CapaianContext(all_years_queryset, jalur)
     scope_nims = _nims(students_queryset)
-    capaian_lingkup = capaian.stats(scope_nims)
+    capaian_lingkup = capaian.stats(scope_nims, angkatan)
     tahunan = capaian.tahunan(_nims(all_years_queryset))
 
     return {
@@ -597,16 +607,12 @@ def get_dashboard(filters):
                 if capaian.jenis_kelulusan is not None
                 else capaian.kode_tes
             ),
-            'batas_lulus': format_decimal(capaian.batas_lulus),
-            'target_persen': float(capaian.target_persen),
+            **capaian.kelulusan_info(),
             'peningkatan': capaian.peningkatan_info(),
         },
         'capaian': capaian_lingkup,
         # Kartu target kelulusan: semua angkatan, tetap ikut fakultas/prodi.
-        'kelulusan_semua_angkatan': _kelulusan_semua_angkatan(
-            tahunan,
-            capaian.target_persen,
-        ),
+        'kelulusan_semua_angkatan': _kelulusan_semua_angkatan(tahunan),
         'tahunan': tahunan,
         'ringkasan': {
             'jumlah_mahasiswa': students_queryset.count(),
@@ -629,7 +635,7 @@ def get_dashboard(filters):
                     selected_jenis,
                     jalur,
                 ),
-                'capaian': capaian.stats(_nims(group_queryset)),
+                'capaian': capaian.stats(_nims(group_queryset), angkatan),
             }
             for kode_group, nama, group_queryset in groups
         ],
@@ -992,9 +998,10 @@ def angkatan_pilihan(angkatan_jalur):
 def get_references():
     kelulusan = {}
     parameter_jalur = {}
+    aturan_jalur = {jalur: AturanJalur(jalur) for jalur in Jalur.values}
     for jalur in Jalur.values:
         kode_tes, batas = aturan_kelulusan(jalur)
-        parameter_jalur[jalur] = active_rule_parameter(jalur)[1]
+        parameter_jalur[jalur] = aturan_jalur[jalur].untuk()[1]
         kelulusan[jalur] = {
             'kode_tes': kode_tes,
             'batas_lulus': format_decimal(batas),
@@ -1050,7 +1057,8 @@ def get_references():
                     == kelulusan[jenis_tes.jalur]['kode_tes']
                     else None
                 ),
-                # Nilai minimal aktif (Public Test = batas lulus); null = tanpa.
+                # Nilai minimal untuk angkatan tahun ini (Public Test = batas
+                # lulus); null = tanpa. Per angkatan: minimal_angkatan.
                 'minimal': (
                     format_decimal(minimal)
                     if (
@@ -1062,6 +1070,26 @@ def get_references():
                     is not None
                     else None
                 ),
+                # Satu isi per aturan aktif, urut angkatan mulai.
+                'minimal_angkatan': [
+                    {
+                        'mulai_angkatan': mulai,
+                        'minimal': (
+                            format_decimal(minimal)
+                            if (
+                                minimal := minimal_tes(
+                                    jenis_tes.kode_tes,
+                                    parameter,
+                                )
+                            )
+                            is not None
+                            else None
+                        ),
+                    }
+                    for mulai, _, parameter in aturan_jalur[
+                        jenis_tes.jalur
+                    ].daftar
+                ],
             }
             for jenis_tes in _jenis_tes_queryset()
         ],

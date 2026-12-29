@@ -20,7 +20,9 @@ import type {
   PesertaAturan,
   Rule,
   RuleParameter,
+  RuleResponse,
 } from '../services/api'
+import { aturanAktif, aturanUntuk, labelMulai } from '../services/aturanAngkatan'
 import {
   SEMESTER_PUBLIC_TEST,
   labelSemester,
@@ -158,7 +160,9 @@ function RulesPage() {
   const [baseParameter, setBaseParameter] = useState<RuleParameter>({})
   const [defaultParameter, setDefaultParameter] = useState<RuleParameter>({})
   const [versions, setVersions] = useState<Rule[]>([])
-  const [activeRule, setActiveRule] = useState<Rule | null>(null)
+  // Angkatan mulai aturan yang sedang diisi di form.
+  const [mulaiAngkatan, setMulaiAngkatan] = useState(0)
+  const [angkatanPilihan, setAngkatanPilihan] = useState<number[]>([])
   const [selectedVersion, setSelectedVersion] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
@@ -168,6 +172,7 @@ function RulesPage() {
   const [pending, setPending] = useState<{
     parameter: RuleParameter
     perubahan: PerubahanAturan[]
+    keterangan: string
   } | null>(null)
   const toastTimer = useRef<number | null>(null)
 
@@ -223,19 +228,45 @@ function RulesPage() {
     setTargetPersen(String(parameter.target_persen ?? fallback.target_persen ?? 90))
   }
 
-  const loadRules = async (nextJalur: Jalur) => {
-    const response = await api.getRules(TUJUAN_JALUR[nextJalur])
-    setActiveRule(response.aktif)
+  /** Isi form dari aturan yang berlaku untuk angkatan `mulai`. */
+  const pilihMulai = (
+    mulai: number,
+    daftar: Rule[],
+    nextJalur: Jalur,
+    bawaan: RuleParameter,
+  ) => {
+    const rule = aturanUntuk(daftar, mulai)
+    setMulaiAngkatan(mulai)
+    applyParameter(rule?.parameter ?? bawaan, nextJalur, bawaan)
+    setSelectedVersion(
+      Math.max(0, daftar.findIndex((item) => item.versi === rule?.versi)),
+    )
+  }
+
+  const terapkanRespons = (
+    response: RuleResponse,
+    nextJalur: Jalur,
+    mulai?: number,
+  ) => {
+    const pilihan = response.angkatan_pilihan ?? []
+    setAngkatanPilihan(pilihan)
     setVersions(response.versi)
     setDefaultParameter(response.default ?? {})
-    applyParameter(
-      response.aktif?.parameter ?? response.default ?? {},
+    // Bawaan: angkatan terbaru ke atas, agar angkatan lama tidak ikut berubah.
+    pilihMulai(
+      mulai ??
+        pilihan[pilihan.length - 1] ??
+        response.aktif?.mulai_angkatan ??
+        0,
+      response.versi,
       nextJalur,
       response.default ?? {},
     )
-    setSelectedVersion(
-      Math.max(0, response.versi.findIndex((item) => item.aktif)),
-    )
+  }
+
+  const loadRules = async (nextJalur: Jalur, mulai?: number) => {
+    const response = await api.getRules(TUJUAN_JALUR[nextJalur])
+    terapkanRespons(response, nextJalur, mulai)
   }
 
   useEffect(() => {
@@ -245,17 +276,7 @@ function RulesPage() {
       .then(([references, response]) => {
         if (!active) return
         setJenisTes(references.jenis_tes)
-        setActiveRule(response.aktif)
-        setVersions(response.versi)
-        setDefaultParameter(response.default ?? {})
-        applyParameter(
-          response.aktif?.parameter ?? response.default ?? {},
-          'NON_FAI',
-          response.default ?? {},
-        )
-        setSelectedVersion(
-          Math.max(0, response.versi.findIndex((item) => item.aktif)),
-        )
+        terapkanRespons(response, 'NON_FAI')
       })
       .catch((loadError: unknown) => {
         if (active) {
@@ -286,6 +307,19 @@ function RulesPage() {
       setIsLoading(false)
     }
   }
+
+  const aktif = aturanAktif(versions)
+  const semuaMulai = aktif.map((item) => item.mulai_angkatan ?? 0)
+  // Aturan yang sekarang berlaku untuk angkatan terpilih (pembanding form).
+  const activeRule = aturanUntuk(versions, mulaiAngkatan)
+  const angkatanTerbaru =
+    angkatanPilihan[angkatanPilihan.length - 1] ?? mulaiAngkatan
+  // Angkatan terbaru: berlaku seterusnya. Angkatan lama: hanya angkatan itu
+  // (backend mempertahankan aturan angkatan sesudahnya).
+  const labelForm =
+    mulaiAngkatan < angkatanTerbaru
+      ? String(mulaiAngkatan)
+      : `${mulaiAngkatan} dan seterusnya`
 
   const selectedCount = selectedSemesters.length
   const thresholdNumber = Number.parseInt(threshold, 10)
@@ -445,7 +479,12 @@ function RulesPage() {
     }
 
     setError('')
-    setPending({ parameter, perubahan })
+    setPending({
+      parameter,
+      perubahan,
+      keterangan:
+        `Hanya berlaku untuk angkatan ${labelForm}. Angkatan lain tidak berubah.`,
+    })
   }
 
   const handleConfirmSave = async () => {
@@ -454,8 +493,8 @@ function RulesPage() {
     setError('')
 
     try {
-      await api.saveRule(TUJUAN_JALUR[jalur], pending.parameter)
-      await loadRules(jalur)
+      await api.saveRule(TUJUAN_JALUR[jalur], pending.parameter, mulaiAngkatan)
+      await loadRules(jalur, mulaiAngkatan)
       showToast('Perubahan aturan disimpan')
     } catch (saveError: unknown) {
       setError(getErrorMessage(saveError))
@@ -473,11 +512,18 @@ function RulesPage() {
     )
   }
 
-  const bannerText = activeRule
+  const bannerText = aktif.length > 1
+    ? `Standar kelulusan ${testName}: ${aktif
+        .map(
+          (item) =>
+            `≥ ${Number(item.parameter.nilai_min_kelulusan ?? 0)} (angkatan ${labelMulai(item.mulai_angkatan ?? 0, semuaMulai)})`,
+        )
+        .join(', ')}. Menjadi acuan otomatis pada menu Kandidat Rekomendasi.`
+    : aktif.length === 1
     ? bannerFor(
         testName,
-        Number(activeRule.parameter.nilai_min_kelulusan ?? 0),
-        activeRule.parameter.semester_wajib ?? [1, 2, 3, 4, 5],
+        Number(aktif[0].parameter.nilai_min_kelulusan ?? 0),
+        aktif[0].parameter.semester_wajib ?? [1, 2, 3, 4, 5],
         semesters.length || 5,
       )
     : `Jalur ${JALUR_LABEL[jalur]} belum punya aturan aktif. Form di bawah berisi nilai default; simpan untuk mengaktifkannya.`
@@ -542,7 +588,7 @@ function RulesPage() {
           <span>
             {isLoading ? 'Memuat aturan dari server...' : bannerText}
           </span>
-          {activeRule && (
+          {aktif.length > 0 && (
             <span className={styles.live}>
               <i />
               Aktif Digunakan
@@ -581,6 +627,38 @@ function RulesPage() {
                 {JALUR_LABEL[item]}
               </button>
             ))}
+          </div>
+
+          <div>
+            <div className={styles.f}>
+              <label htmlFor="rule-angkatan">Angkatan</label>
+              <select
+                id="rule-angkatan"
+                value={mulaiAngkatan}
+                disabled={isLoading || isSaving}
+                onChange={(event) => {
+                  setError('')
+                  pilihMulai(
+                    Number(event.target.value),
+                    versions,
+                    jalur,
+                    defaultParameter,
+                  )
+                }}
+              >
+                {[...angkatanPilihan].reverse().map((angkatan) => (
+                  <option key={angkatan} value={angkatan}>
+                    {angkatan === angkatanTerbaru
+                      ? `${angkatan} dan seterusnya`
+                      : angkatan}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p className={styles.note} aria-live="polite">
+              Perubahan hanya berlaku untuk angkatan {labelForm}. Angkatan lain
+              tidak berubah.
+            </p>
           </div>
 
           <div className={styles.two}>
@@ -799,7 +877,19 @@ function RulesPage() {
                     selectedVersion === index ? styles.on : ''
                   }`}
                   aria-pressed={selectedVersion === index}
-                  onClick={() => setSelectedVersion(index)}
+                  onClick={() => {
+                    setSelectedVersion(index)
+                    // Aturan aktif langsung dimuat ke form.
+                    if (version.aktif && version.mulai_angkatan != null) {
+                      setError('')
+                      pilihMulai(
+                        version.mulai_angkatan,
+                        versions,
+                        jalur,
+                        defaultParameter,
+                      )
+                    }
+                  }}
                 >
                   <span className={styles.r}>
                     <b>
@@ -813,8 +903,15 @@ function RulesPage() {
                   <span className={styles.d}>
                     {descriptionFor(version, testName)}
                   </span>
+                  {version.mulai_angkatan != null && (
+                    <span className={styles.d}>
+                      {version.aktif
+                        ? `Angkatan ${labelMulai(version.mulai_angkatan, semuaMulai)}`
+                        : `Mulai angkatan ${version.mulai_angkatan}`}
+                    </span>
+                  )}
                   <span className={styles.m}>
-                    Berlaku sejak {formatDate(version.berlaku_sejak)} •{' '}
+                    Disimpan {formatDate(version.berlaku_sejak)} •{' '}
                     {version.dibuat_oleh.username}
                   </span>
                 </button>
@@ -829,6 +926,7 @@ function RulesPage() {
         <KonfirmasiAturanDialog
           judul={`Aturan ${JALUR_LABEL[jalur]}`}
           perubahan={pending.perubahan}
+          keterangan={pending.keterangan}
           isSaving={isSaving}
           onCancel={() => setPending(null)}
           onConfirm={() => void handleConfirmSave()}

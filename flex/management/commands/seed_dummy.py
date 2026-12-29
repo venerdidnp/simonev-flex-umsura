@@ -381,6 +381,7 @@ class Command(BaseCommand):
         aturan = AturanRekomendasi.objects.create(
             tujuan=AturanRekomendasi.Tujuan.KELULUSAN_FLEX,
             parameter=RULE_PARAMETER,
+            mulai_angkatan=settings.FLEX_ANGKATAN_AWAL,
             berlaku_sejak=timezone.now(),
             dibuat_oleh=admin,
             aktif=True,
@@ -653,6 +654,7 @@ class Command(BaseCommand):
         aturan = AturanRekomendasi.objects.create(
             tujuan=AturanRekomendasi.Tujuan.KELULUSAN_FLEX_FAI,
             parameter=RULE_PARAMETER_FAI,
+            mulai_angkatan=settings.FLEX_ANGKATAN_AWAL,
             berlaku_sejak=timezone.now(),
             dibuat_oleh=admin,
             aktif=True,

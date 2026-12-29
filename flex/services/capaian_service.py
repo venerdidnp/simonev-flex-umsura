@@ -5,7 +5,8 @@ Semua angka dihitung dari satu kali baca tabel Skor per permintaan
 di Python.
 
 - Kelulusan: nilai Public Test (sekali tes, disimpan sebagai semester 5)
-  dibandingkan batas lulus pada aturan aktif.
+  dibandingkan batas lulus pada aturan aktif untuk angkatan mahasiswa itu,
+  jadi aturan angkatan baru tidak mengubah hasil angkatan sebelumnya.
 - Persen lulus dihitung dari mahasiswa yang sudah punya nilai Public Test.
 - Kategori (Elementary sampai Expert) mengikuti rentang level aturan aktif,
   dari nilai Public Test.
@@ -32,12 +33,13 @@ from flex.services.periode_service import (
     status_s5,
 )
 from flex.services.rekomendasi_service import (
+    AturanJalur,
     kategori_level,
     _category_for,
     _final_threshold,
-    active_rule_parameter,
     evaluate_score_map,
     minimal_tes,
+    serialize_minimal,
     target_persen_aturan,
 )
 from flex.services.utils import format_decimal, semester_label
@@ -63,23 +65,18 @@ class CapaianContext:
     """Skor seluruh mahasiswa dalam lingkup, dibaca sekali."""
 
     def __init__(self, students_queryset, jalur=Jalur.NON_FAI):
-        self.rule, self.parameter = active_rule_parameter(jalur)
+        self.aturan = AturanJalur(jalur)
+        # Tes kelulusan dan nama level sama untuk semua angkatan satu jalur.
+        self.parameter = self.aturan.untuk()[1]
         self.kode_tes = self.parameter.get(
             'kode_tes_kelulusan',
             'TOEIC_INTERNASIONAL',
         )
-        self.batas_lulus = _final_threshold(self.parameter)
-        self.target_persen = target_persen_aturan(self.parameter)
 
         jenis_list = list(
             JenisTes.objects.filter(jalur=jalur).order_by('semester'),
         )
         self.jenis_list = jenis_list
-        # Nilai minimal tiap kegiatan menurut aturan aktif.
-        self.minimal = {
-            jenis.kode_tes: minimal_tes(jenis.kode_tes, self.parameter)
-            for jenis in jenis_list
-        }
         self.jenis_kelulusan = next(
             (jenis for jenis in jenis_list if jenis.kode_tes == self.kode_tes),
             None,
@@ -104,6 +101,11 @@ class CapaianContext:
             ).order_by('nim'),
         )
         self.students = {student.nim: student for student in students}
+        # {angkatan: {rule, parameter, batas, target, minimal}}
+        self._per_angkatan = {}
+        self.daftar_angkatan = sorted(
+            {student.angkatan for student in students},
+        ) or [hari_ini().year]
 
         # {nim: {semester: Skor}} untuk skor yang dipakai.
         self.score_maps = defaultdict(dict)
@@ -122,6 +124,54 @@ class CapaianContext:
                 self.percobaan[skor.nim_id][skor.percobaan] = skor.nilai
                 if skor.percobaan == 1 and skor.tanggal_tes is not None:
                     self.tanggal_tes1[skor.nim_id] = skor.tanggal_tes
+
+    def aturan_angkatan(self, angkatan):
+        """Aturan yang berlaku untuk angkatan, dihitung sekali."""
+        if angkatan not in self._per_angkatan:
+            rule, parameter = self.aturan.untuk(angkatan)
+            self._per_angkatan[angkatan] = {
+                'rule': rule,
+                'parameter': parameter,
+                'batas': _final_threshold(parameter),
+                'target': target_persen_aturan(parameter),
+                'minimal': {
+                    jenis.kode_tes: minimal_tes(jenis.kode_tes, parameter)
+                    for jenis in self.jenis_list
+                },
+            }
+        return self._per_angkatan[angkatan]
+
+    def kelulusan_info(self):
+        """Batas lulus dan target untuk semua angkatan dalam lingkup.
+
+        batas_lulus/target_persen = angkatan terbaru; rincian per angkatan
+        ada di batas_angkatan/target_angkatan (satu isi bila semua sama).
+        """
+        terbaru = self.aturan_angkatan(self.daftar_angkatan[-1])
+        return {
+            'batas_lulus': format_decimal(terbaru['batas']),
+            'batas_angkatan': [
+                {
+                    'angkatan': item['angkatan'],
+                    'minimal': format_decimal(item['nilai']),
+                }
+                for item in self.aturan.rentang(
+                    self.daftar_angkatan,
+                    _final_threshold,
+                )
+            ],
+            'target_persen': float(terbaru['target']),
+            'target_angkatan': [
+                {
+                    'angkatan': item['angkatan'],
+                    'target_persen': float(item['nilai']),
+                }
+                for item in self.aturan.rentang(
+                    self.daftar_angkatan,
+                    target_persen_aturan,
+                )
+            ],
+        }
 
     def _nilai(self, nim, jenis):
         if jenis is None:
@@ -142,9 +192,18 @@ class CapaianContext:
             'ke_nama': akhir.nama,
         }
 
-    def stats(self, nims):
-        """Statistik kelulusan untuk sekumpulan NIM."""
+    def stats(self, nims, angkatan=None):
+        """Statistik kelulusan untuk sekumpulan NIM.
+
+        Tiap mahasiswa dinilai dengan aturan angkatannya. angkatan: dipakai
+        untuk menampilkan nilai minimal bila belum ada mahasiswanya.
+        """
         nims = [nim for nim in nims if nim in self.students]
+        daftar_angkatan = {self.students[nim].angkatan for nim in nims} or (
+            {angkatan} if angkatan else set(self.daftar_angkatan)
+        )
+        # Jumlah lulus yang dibutuhkan (dikali 100) agar target tercapai.
+        target_total = Decimal('0')
         n_tes = 0
         lulus = 0
         jumlah_boleh_tes = 0
@@ -162,6 +221,7 @@ class CapaianContext:
 
         for nim in nims:
             student = self.students[nim]
+            aturan = self.aturan_angkatan(student.angkatan)
             status = status_s5(self.percobaan.get(nim, {}))
             status_count[status] += 1
             if boleh_tes(student.angkatan, self.today):
@@ -192,12 +252,16 @@ class CapaianContext:
                     continue
                 kegiatan_n[jenis.kode_tes] += 1
                 kegiatan_total[jenis.kode_tes] += skor.nilai
-                minimal = self.minimal.get(jenis.kode_tes)
+                minimal = aturan['minimal'][jenis.kode_tes]
                 if minimal is None or skor.nilai >= minimal:
                     kegiatan_capai[jenis.kode_tes] += 1
             # Sama dengan halaman Kandidat (aturan lengkap, semua minimal).
             if score_map:
-                evaluasi = evaluate_score_map(score_map, self.parameter, rule=self.rule)
+                evaluasi = evaluate_score_map(
+                    score_map,
+                    aturan['parameter'],
+                    rule=aturan['rule'],
+                )
                 if evaluasi['status'] == HasilRekomendasi.Status.RECOMMENDED:
                     direkomendasikan += 1
 
@@ -206,9 +270,10 @@ class CapaianContext:
                 continue
             n_tes += 1
             total_nilai += nilai_akhir
-            if nilai_akhir >= self.batas_lulus:
+            target_total += aturan['target']
+            if nilai_akhir >= aturan['batas']:
                 lulus += 1
-            kategori[_category_for(nilai_akhir, self.parameter)] += 1
+            kategori[_category_for(nilai_akhir, aturan['parameter'])] += 1
 
             nilai_awal = self._nilai(nim, self.jenis_awal)
             if nilai_awal is not None:
@@ -224,7 +289,7 @@ class CapaianContext:
             'n_tes': n_tes,
             'lulus': lulus,
             'persen_lulus': format_decimal(persen) if persen is not None else None,
-            'tercapai': persen is not None and persen >= self.target_persen,
+            'tercapai': n_tes > 0 and Decimal(lulus) * 100 >= target_total,
             # Direkomendasikan = Public Test >= batas DAN semua kegiatan wajib
             # capai minimal (sama dengan halaman Kandidat, semua dicentang).
             'direkomendasikan': direkomendasikan,
@@ -235,10 +300,14 @@ class CapaianContext:
                     'label': semester_label(jenis.semester),
                     'kode_tes': jenis.kode_tes,
                     'nama': jenis.nama,
-                    'minimal': (
-                        format_decimal(self.minimal[jenis.kode_tes])
-                        if self.minimal.get(jenis.kode_tes) is not None
-                        else None
+                    **serialize_minimal(
+                        self.aturan.rentang(
+                            daftar_angkatan,
+                            lambda parameter, kode=jenis.kode_tes: minimal_tes(
+                                kode,
+                                parameter,
+                            ),
+                        ),
                     ),
                     'n': kegiatan_n[jenis.kode_tes],
                     'capai': kegiatan_capai[jenis.kode_tes],
@@ -316,6 +385,13 @@ class CapaianContext:
             if student is not None:
                 per_angkatan[student.angkatan].append(nim)
         return [
-            {'angkatan': angkatan, **self.stats(per_angkatan[angkatan])}
+            {
+                'angkatan': angkatan,
+                'batas_lulus': format_decimal(
+                    self.aturan_angkatan(angkatan)['batas'],
+                ),
+                'target_persen': float(self.aturan_angkatan(angkatan)['target']),
+                **self.stats(per_angkatan[angkatan]),
+            }
             for angkatan in sorted(per_angkatan)
         ]

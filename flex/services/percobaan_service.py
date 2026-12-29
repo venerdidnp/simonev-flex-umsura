@@ -17,9 +17,12 @@ MAKS_PERCOBAAN = 1
 PESAN_SEKALI = 'Public Test hanya satu kali, tidak ada tes ulang (tes ke-2).'
 
 
-def aturan_kelulusan(jalur=Jalur.NON_FAI):
-    """(kode_tes_kelulusan, batas_lulus) dari aturan aktif jalur."""
-    _, parameter = active_rule_parameter(jalur)
+def aturan_kelulusan(jalur=Jalur.NON_FAI, angkatan=None):
+    """(kode_tes_kelulusan, batas_lulus) aturan aktif untuk angkatan.
+
+    Tanpa angkatan: aturan untuk angkatan tahun ini.
+    """
+    _, parameter = active_rule_parameter(jalur, angkatan)
     kode_tes = parameter.get('kode_tes_kelulusan', 'TOEIC_INTERNASIONAL')
     batas = parameter.get(
         'nilai_min_kelulusan',

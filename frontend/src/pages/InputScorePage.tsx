@@ -28,6 +28,7 @@ import {
   semesterPada,
   todayIso,
 } from '../services/periodeS5'
+import { labelMulai, minimalUntukNim } from '../services/aturanAngkatan'
 import { TAMPILKAN_IMPOR_PER_TES } from '../fitur'
 import styles from './InputScorePage.module.css'
 
@@ -201,19 +202,35 @@ function formatDateTime(value: string): string {
 }
 
 /** Pilihan jenis tes, dikelompokkan per jalur (Non-FAI / FAI). */
-/** Nilai di bawah minimal aturan aktif (informasi saja, tetap boleh disimpan). */
+/**
+ * Nilai di bawah minimal aturan yang berlaku untuk angkatan pada NIM
+ * (informasi saja, tetap boleh disimpan).
+ */
 function dibawahMinimal(
   nilai: string | number | null | undefined,
   jenis: JenisTes | null | undefined,
+  nim: string | null | undefined,
 ): boolean {
   if (nilai === null || nilai === undefined || nilai === '') return false
-  if (jenis?.minimal == null) return false
+  const minimal = minimalUntukNim(jenis, nim)
+  if (minimal === null) return false
   const angka = Number(nilai)
-  return Number.isFinite(angka) && angka < Number(jenis.minimal)
+  return Number.isFinite(angka) && angka < Number(minimal)
 }
 
-const teksMinimal = (jenis: JenisTes | null | undefined): string =>
-  jenis?.minimal == null ? '' : ` • minimal ${Number(jenis.minimal)}`
+function teksMinimal(jenis: JenisTes | null | undefined): string {
+  const daftar = jenis?.minimal_angkatan ?? []
+  const semuaMulai = daftar.map((item) => item.mulai_angkatan)
+  if (new Set(daftar.map((item) => item.minimal)).size > 1) {
+    return ` • minimal ${daftar
+      .map(
+        (item) =>
+          `${item.minimal === null ? 'tidak ada' : Number(item.minimal)} (angkatan ${labelMulai(item.mulai_angkatan, semuaMulai)})`,
+      )
+      .join(', ')}`
+  }
+  return jenis?.minimal == null ? '' : ` • minimal ${Number(jenis.minimal)}`
+}
 
 function JenisTesOptions({ jenisTes }: { jenisTes: JenisTes[] | undefined }) {
   const jalurList: Jalur[] = ['NON_FAI', 'FAI']
@@ -363,7 +380,7 @@ function InputScorePage() {
   const validCount = preview?.baris.filter((row) => row.valid).length ?? 0
   const dibawahCount =
     preview?.baris.filter(
-      (row) => row.valid && dibawahMinimal(row.nilai, selectedJenis),
+      (row) => row.valid && dibawahMinimal(row.nilai, selectedJenis, row.nim),
     ).length ?? 0
   const newStudentCount =
     preview?.baris.filter((row) => row.valid && row.mahasiswa_baru).length ??
@@ -1068,8 +1085,8 @@ function InputScorePage() {
 
               {dibawahCount > 0 && (
                 <p className={styles.warnText}>
-                  ▼ {dibawahCount} nilai valid di bawah minimal{' '}
-                  {Number(selectedJenis?.minimal)} (aturan aktif). Tetap bisa
+                  ▼ {dibawahCount} nilai valid di bawah minimal aturan
+                  angkatannya. Tetap bisa
                   disimpan; hanya sebagai informasi untuk rekomendasi.
                 </p>
               )}
@@ -1126,19 +1143,19 @@ function InputScorePage() {
                           <td>{row.nama || '—'}</td>
                           <td
                             className={`${styles.n} ${styles.s5} ${
-                              row.valid && dibawahMinimal(row.nilai, selectedJenis)
+                              row.valid && dibawahMinimal(row.nilai, selectedJenis, row.nim)
                                 ? styles.warnText
                                 : ''
                             }`}
                             title={
-                              row.valid && dibawahMinimal(row.nilai, selectedJenis)
-                                ? `Di bawah minimal ${Number(selectedJenis?.minimal)}`
+                              row.valid && dibawahMinimal(row.nilai, selectedJenis, row.nim)
+                                ? `Di bawah minimal ${Number(minimalUntukNim(selectedJenis, row.nim))}`
                                 : undefined
                             }
                           >
                             {row.nilai ?? '—'}
                             {row.valid &&
-                              dibawahMinimal(row.nilai, selectedJenis) &&
+                              dibawahMinimal(row.nilai, selectedJenis, row.nim) &&
                               ' ▼'}
                           </td>
                           <td>
@@ -1320,14 +1337,14 @@ function InputScorePage() {
                 </div>
                 <p
                   className={`${styles.semInfo} ${styles.komponenInfo} ${
-                    dibawahMinimal(manualTotal, manualJenis) ? styles.semWarn : ''
+                    dibawahMinimal(manualTotal, manualJenis, manualNim) ? styles.semWarn : ''
                   }`}
                 >
                   {manualJenis?.nama} diisi per bagian: Listening dan Reading{' '}
                   ({KOMPONEN_MIN}–{KOMPONEN_MAKS}). Total = Listening + Reading,
                   dihitung sistem.
-                  {dibawahMinimal(manualTotal, manualJenis) &&
-                    ` Di bawah minimal ${Number(manualJenis?.minimal)} (tetap bisa disimpan).`}
+                  {dibawahMinimal(manualTotal, manualJenis, manualNim) &&
+                    ` Di bawah minimal ${Number(minimalUntukNim(manualJenis, manualNim))} (tetap bisa disimpan).`}
                 </p>
               </>
             ) : (
@@ -1347,9 +1364,10 @@ function InputScorePage() {
                   value={manualNilai}
                   onChange={(event) => setManualNilai(event.target.value)}
                 />
-                {dibawahMinimal(manualNilai, manualJenis) && (
+                {dibawahMinimal(manualNilai, manualJenis, manualNim) && (
                   <span className={`${styles.semInfo} ${styles.semWarn}`}>
-                    Di bawah minimal {Number(manualJenis?.minimal)} (tetap bisa
+                    Di bawah minimal{' '}
+                    {Number(minimalUntukNim(manualJenis, manualNim))} (tetap bisa
                     disimpan)
                   </span>
                 )}

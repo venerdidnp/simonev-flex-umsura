@@ -27,9 +27,10 @@ from flex.services.periode_service import (
     status_s5,
 )
 from flex.services.rekomendasi_service import (
-    active_rule_parameter,
+    AturanJalur,
     kandidat_untuk_ekspor,
     minimal_tes,
+    rentang_nilai,
     parse_jalur,
 )
 from flex.services.skor_service import (
@@ -585,11 +586,21 @@ def _rekap_kegiatan(filters, jenis_tes):
     # Public Test: tampilkan semester saat tes diambil dan statusnya.
     kode_lulus, _ = aturan_kelulusan(jenis_tes.jalur)
     kelulusan = jenis_tes.kode_tes == kode_lulus
-    # Nilai minimal kegiatan ini dari aturan aktif (None = tanpa minimal).
-    minimal = minimal_tes(
-        jenis_tes.kode_tes,
-        active_rule_parameter(jenis_tes.jalur)[1],
-    )
+    # Nilai minimal kegiatan ini menurut aturan angkatan tiap mahasiswa
+    # (None = tanpa minimal).
+    aturan = AturanJalur(jenis_tes.jalur)
+    minimal_angkatan = {
+        angkatan: minimal_tes(jenis_tes.kode_tes, aturan.untuk(angkatan)[1])
+        for angkatan in {mahasiswa.angkatan for mahasiswa in students}
+        or {timezone.localdate().year}
+    }
+    rentang_minimal = rentang_nilai(minimal_angkatan)
+    ada_minimal = any(item['nilai'] is not None for item in rentang_minimal)
+
+    def capai_minimal(mahasiswa):
+        minimal = minimal_angkatan[mahasiswa.angkatan]
+        return minimal is None or nilai[mahasiswa.nim] >= minimal
+
     tanggal = {}
     if kelulusan:
         for nim, tanggal_tes in Skor.objects.filter(
@@ -614,9 +625,9 @@ def _rekap_kegiatan(filters, jenis_tes):
             if mahasiswa.nim in nilai
             else '\u2014',
         )
-        if minimal is not None:
+        if ada_minimal:
             values.append(
-                ('Ya' if nilai[mahasiswa.nim] >= minimal else 'Belum')
+                ('Ya' if capai_minimal(mahasiswa) else 'Belum')
                 if mahasiswa.nim in nilai
                 else '\u2014',
             )
@@ -632,8 +643,12 @@ def _rekap_kegiatan(filters, jenis_tes):
     if include_prodi:
         headers.append('Prodi')
     headers.extend(['Angkatan', 'Nilai'])
-    if minimal is not None:
-        headers.append(f'Capai \u2265 {_angka(minimal)}')
+    if ada_minimal:
+        headers.append(
+            f'Capai {_teks_minimal(rentang_minimal)}'
+            if len(rentang_minimal) == 1
+            else 'Capai Minimal',
+        )
     if kelulusan:
         headers.append('Smt Tes')
     judul_tes = nama_dengan_label(jenis_tes)
@@ -649,11 +664,17 @@ def _rekap_kegiatan(filters, jenis_tes):
         ['Sudah Mengikuti Tes', len(sudah_semua)],
         ['Belum Mengikuti Tes', len(belum)],
     ]
-    if minimal is not None:
-        capai = sum(1 for nilai_mhs in nilai.values() if nilai_mhs >= minimal)
+    if ada_minimal:
+        capai = sum(1 for mahasiswa in sudah_semua if capai_minimal(mahasiswa))
+        if len(rentang_minimal) > 1:
+            info.append(['Nilai Minimal', _teks_minimal(rentang_minimal)])
         info.append(
             [
-                f'Capai Minimal (\u2265 {_angka(minimal)})',
+                (
+                    f'Capai Minimal ({_teks_minimal(rentang_minimal)})'
+                    if len(rentang_minimal) == 1
+                    else 'Capai Minimal'
+                ),
                 f'{capai} dari {len(sudah_semua)} yang sudah tes',
             ],
         )
@@ -886,6 +907,18 @@ def _angka(value):
     return f'{Decimal(str(value)).normalize():f}'
 
 
+def _teks_minimal(rentang, tanpa='tanpa minimal'):
+    """'≥ 440', atau '≥ 440 (2025–2026), ≥ 500 (2027)' bila berbeda."""
+    def teks(nilai):
+        return f'≥ {_angka(nilai)}' if nilai is not None else tanpa
+
+    if len(rentang) == 1:
+        return teks(rentang[0]['nilai'])
+    return ', '.join(
+        f"{teks(item['nilai'])} ({item['angkatan']})" for item in rentang
+    )
+
+
 def _urutkan_kandidat(hasil, urut):
     """Urutan sama dengan halaman Kandidat: urut = '5-desc' / '1-asc'.
 
@@ -998,10 +1031,12 @@ def _kandidat_data(filters):
                 if semester == 5
                 else f"{semester_label(semester)} {minimal[semester]['nama']} "
             )
-            + (
-                f"≥ {_angka(minimal[semester]['minimal'])}"
-                if minimal[semester]['minimal'] is not None
-                else 'ada nilai'
+            + _teks_minimal(
+                [
+                    {'angkatan': item['angkatan'], 'nilai': item['minimal']}
+                    for item in minimal[semester]['minimal_angkatan']
+                ],
+                tanpa='ada nilai',
             )
             for semester in data['kegiatan_dinilai']
             if semester in minimal

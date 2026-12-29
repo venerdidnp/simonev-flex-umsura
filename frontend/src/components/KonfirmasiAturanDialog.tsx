@@ -10,6 +10,8 @@ export type PerubahanAturan = {
 type Props = {
   judul: string
   perubahan: PerubahanAturan[]
+  /** Angkatan yang terpengaruh (aturan mahasiswa). */
+  keterangan?: string
   isSaving: boolean
   onCancel: () => void
   onConfirm: () => void
@@ -19,6 +21,7 @@ type Props = {
 function KonfirmasiAturanDialog({
   judul,
   perubahan,
+  keterangan,
   isSaving,
   onCancel,
   onConfirm,
@@ -45,6 +48,12 @@ function KonfirmasiAturanDialog({
         <p id="konfirmasi-aturan-isi">
           {judul} akan disimpan sebagai versi baru dan langsung berlaku. Versi
           sebelumnya tetap ada di daftar versi.
+          {keterangan && (
+            <>
+              {' '}
+              <b>{keterangan}</b>
+            </>
+          )}
         </p>
         <ul className={styles.list}>
           {perubahan.map((item) => (

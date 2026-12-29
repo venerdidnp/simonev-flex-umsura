@@ -28,6 +28,7 @@ import {
   STATUS_S5_TONE,
   labelSemester,
 } from '../services/periodeS5'
+import { teksBatas } from '../services/aturanAngkatan'
 import { TAMPILKAN_DOSEN_TENDIK } from '../fitur'
 import styles from './DashboardPage.module.css'
 
@@ -156,7 +157,9 @@ function MinimalStrip({ data }: { data: CapaianStats }) {
               {item.semester === SEMESTER_PUBLIC_TEST
                 ? item.nama
                 : `${item.label} ${item.nama}`}{' '}
-              {item.minimal === null ? '(tanpa minimal)' : `≥ ${formatScore(item.minimal)}`}
+              {item.minimal === null && (item.minimal_angkatan?.length ?? 0) <= 1
+                ? '(tanpa minimal)'
+                : teksBatas(item.minimal_angkatan, item.minimal, formatScore)}
               {' • '}
               {item.n > 0 ? `${item.capai}/${item.n}` : 'belum ada nilai'}
             </span>
@@ -604,8 +607,18 @@ function DashboardPage() {
         : 'Semua angkatan'
   const kelulusan = data?.kelulusan
   const peningkatan = kelulusan?.peningkatan ?? null
-  const batas = formatScore(kelulusan?.batas_lulus)
+  // Aturan bisa berbeda per angkatan, mis. "≥ 440 (2025–2026), ≥ 500 (2027)".
+  const batas = kelulusan
+    ? teksBatas(kelulusan.batas_angkatan, kelulusan.batas_lulus, formatScore)
+    : '≥ —'
   const target = kelulusan?.target_persen ?? 90
+  const targetAngkatan = kelulusan?.target_angkatan ?? []
+  const targetTeks =
+    targetAngkatan.length > 1
+      ? targetAngkatan
+          .map((item) => `${formatPercent(item.target_persen)} (${item.angkatan})`)
+          .join(', ')
+      : `${target}%`
   const namaTes = kelulusan?.nama_tes ?? 'Tes Kelulusan'
   const mappingStats = semesterOf(summary?.per_semester, 1)
   const mappingCapai = capaian?.kegiatan?.find((item) => item.semester === 1)
@@ -655,6 +668,12 @@ function DashboardPage() {
           capai: year.lulus,
           persen: year.persen_lulus,
           tercapai: year.tercapai,
+          target: year.target_persen ?? target,
+          minimal: teksBatas(
+            undefined,
+            year.batas_lulus ?? kelulusan?.batas_lulus,
+            formatScore,
+          ),
           rata: year.rata_rata,
           jumlah: year.jumlah_mahasiswa,
           belumPublic: year.status_s5?.belum_tes_boleh ?? 0,
@@ -670,6 +689,12 @@ function DashboardPage() {
         capai: kegiatan?.capai ?? 0,
         persen: kegiatan?.persen_capai ?? null,
         tercapai: false,
+        target,
+        minimal: teksBatas(
+          kegiatan?.minimal_angkatan,
+          kegiatan?.minimal,
+          formatScore,
+        ),
         rata: kegiatan?.rata_rata ?? null,
         jumlah: year.jumlah_mahasiswa,
         belumPublic: 0,
@@ -693,9 +718,14 @@ function DashboardPage() {
     yearsWithScores.length >= 3 && persenAwal !== null && persenAkhir !== null
       ? persenAkhir - persenAwal
       : null
-  const minimalBasis = capaian?.kegiatan?.find(
+  const kegiatanBasis = capaian?.kegiatan?.find(
     (item) => item.semester === basisSemester,
-  )?.minimal
+  )
+  const minimalBasis = teksBatas(
+    kegiatanBasis?.minimal_angkatan,
+    kegiatanBasis?.minimal,
+    formatScore,
+  )
   // Label baris kartu: "Kelulusan Public Test" atau "Capai Minimal Mapping S1".
   const labelTahun = tahunPublic
     ? 'Kelulusan Public Test'
@@ -907,8 +937,15 @@ function DashboardPage() {
             </div>
             <div className={styles.ksub}>
               Pre-test • {scaleText(mappingStats)}
-              {mappingCapai && mappingCapai.minimal !== null && mappingCapai.n > 0 &&
-                ` • ${mappingCapai.capai}/${mappingCapai.n} capai ≥ ${formatScore(mappingCapai.minimal)}`}
+              {mappingCapai &&
+                mappingCapai.n > 0 &&
+                (mappingCapai.minimal !== null ||
+                  (mappingCapai.minimal_angkatan?.length ?? 0) > 1) &&
+                ` • ${mappingCapai.capai}/${mappingCapai.n} capai ${teksBatas(
+                  mappingCapai.minimal_angkatan,
+                  mappingCapai.minimal,
+                  formatScore,
+                )}`}
             </div>
           </div>
           <div className={styles.kpi}>
@@ -951,7 +988,7 @@ function DashboardPage() {
           {/* Target kelulusan selalu dari semua angkatan dalam lingkup ini
               (fakultas/prodi tetap ikut): angkatan terbaru belum Public Test. */}
           <div className={styles.kpi}>
-            <div className={styles.cap}>Lulus {namaTes} (≥ {batas})</div>
+            <div className={styles.cap}>Lulus {namaTes} • {batas}</div>
             <div className={styles.kv}>
               <span className={styles.big}>
                 {formatPercent(semuaAngkatan?.persen_lulus)}
@@ -961,14 +998,14 @@ function DashboardPage() {
                   semuaAngkatan?.tercapai ? styles.pillOk : ''
                 }`}
               >
-                Target {target}%
+                Target {targetTeks}
               </span>
             </div>
             <div className={styles.ksub}>
               <b>
                 {semuaAngkatan && semuaAngkatan.n_tes > 0
                   ? `${semuaAngkatan.lulus} dari ${semuaAngkatan.n_tes} lulus • ${
-                      semuaAngkatan.tercapai ? 'Target tercapai' : `Belum capai ${target}%`
+                      semuaAngkatan.tercapai ? 'Target tercapai' : `Belum capai ${targetAngkatan.length > 1 ? 'target' : targetTeks}`
                     }`
                   : 'Belum ada nilai Public Test'}
               </b>
@@ -1085,7 +1122,7 @@ function DashboardPage() {
           <div className={styles.row}>
             <h2 className={styles.h2}>
               {tahunPublic
-                ? `Perkembangan Tahunan & Target ${target}%`
+                ? `Perkembangan Tahunan & Target ${targetTeks}`
                 : `Perkembangan Tahunan • ${basisNama}`}
             </h2>
             <span
@@ -1094,14 +1131,14 @@ function DashboardPage() {
               }`}
             >
               {!tahunPublic
-                ? `Minimal ≥ ${formatScore(minimalBasis)}`
+                ? `Minimal ${minimalBasis}`
                 : latestYear
-                  ? `Target: ${target}% • ${
+                  ? `Target: ${latestYear.target}% • ${
                       latestYear.tercapai
                         ? `Tercapai (${latestYear.angkatan})`
                         : 'Belum Tercapai'
                     }`
-                  : `Target: ${target}%`}
+                  : `Target: ${targetTeks}`}
             </span>
           </div>
           {isLoading && !data ? (
@@ -1141,7 +1178,7 @@ function DashboardPage() {
                     ? `${yearDelta >= 0 ? '+' : ''}${formatPercent(yearDelta)} dr ${previousYear.angkatan}`
                     : `${latestYear.capai}/${latestYear.n} mhs`}
                   {tahunPublic &&
-                    ` • ${latestYear.tercapai ? 'Tercapai' : `Target ${target}%`}`}
+                    ` • ${latestYear.tercapai ? 'Tercapai' : `Target ${latestYear.target}%`}`}
                 </span>
               </div>
               {/* Lingkaran angkatan di setiap kartu agar label sejajar. */}
@@ -1153,8 +1190,8 @@ function DashboardPage() {
                 <div className={styles.yv}>{formatScore(latestYear.rata)}</div>
                 <span className={styles.pill}>
                   {tahunPublic
-                    ? `Standar ≥ ${batas}`
-                    : `Minimal ≥ ${formatScore(minimalBasis)}`}
+                    ? `Standar ${latestYear.minimal}`
+                    : `Minimal ${latestYear.minimal}`}
                 </span>
               </div>
               {tahunPublic ? (
@@ -1226,7 +1263,7 @@ function DashboardPage() {
                                 {tahunPublic && (
                                   <span
                                     className={styles.ytarget}
-                                    style={{ left: `${Math.min(100, target)}%` }}
+                                    style={{ left: `${Math.min(100, year.target)}%` }}
                                   />
                                 )}
                               </div>
@@ -1256,7 +1293,7 @@ function DashboardPage() {
                         deltaAwalAkhir >= 0 ? '+' : ''
                       }${formatPercent(deltaAwalAkhir)}`}
                     {deltaAwalAkhir !== null && tahunPublic && ' • '}
-                    {tahunPublic && `Garis tipis = target ${target}%`}
+                    {tahunPublic && `Garis tipis = target ${targetTeks}`}
                   </p>
                 )}
               </div>

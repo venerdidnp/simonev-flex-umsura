@@ -402,6 +402,9 @@ class AturanRekomendasi(models.Model):
     versi = models.AutoField(primary_key=True)
     tujuan = models.CharField(max_length=30, choices=Tujuan.choices)
     parameter = models.JSONField()
+    # Aturan mahasiswa: berlaku untuk angkatan ini ke atas, sampai ada aturan
+    # aktif lain dengan angkatan mulai lebih baru. Kosong untuk dosen/tendik.
+    mulai_angkatan = models.PositiveSmallIntegerField(null=True, blank=True)
     berlaku_sejak = models.DateTimeField()
     dibuat_oleh = models.ForeignKey(Admin, on_delete=models.PROTECT)
     aktif = models.BooleanField(default=True)

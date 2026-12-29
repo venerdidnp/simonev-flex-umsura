@@ -30,8 +30,16 @@ export type JenisTes = {
   komponen?: boolean
   /** Batas lulus, hanya untuk tes kelulusan. */
   batas_lulus?: string | null
-  /** Nilai minimal aktif (Public Test = batas lulus); null = tanpa minimal. */
+  /** Nilai minimal untuk angkatan tahun ini (Public Test = batas lulus). */
   minimal?: string | null
+  /** Nilai minimal tiap aturan aktif, urut angkatan mulai; null = tanpa. */
+  minimal_angkatan?: { mulai_angkatan: number; minimal: string | null }[]
+}
+
+/** Nilai minimal per rentang angkatan, mis. "2025–2026"; null = tanpa minimal. */
+export type BatasAngkatan = {
+  angkatan: string
+  minimal: string | null
 }
 
 /** Jalur Program FLEX: Non-FSIP (TOEIC) atau FSIP (TOAFL); kode tetap NON_FAI/FAI. */
@@ -448,7 +456,9 @@ export type KegiatanCapaian = {
   label: string
   kode_tes: string
   nama: string
+  /** Null = tanpa minimal, atau berbeda per angkatan (lihat minimal_angkatan). */
   minimal: string | null
+  minimal_angkatan?: BatasAngkatan[]
   n: number
   capai: number
   persen_capai: string | null
@@ -495,8 +505,11 @@ export type DashboardData = {
   kelulusan: {
     kode_tes: string
     nama_tes: string
+    /** Batas dan target angkatan terbaru; per angkatan di *_angkatan. */
     batas_lulus: string
+    batas_angkatan?: BatasAngkatan[]
     target_persen: number
+    target_angkatan?: { angkatan: string; target_persen: number }[]
     peningkatan: {
       dari_semester: number
       dari_label: string
@@ -522,7 +535,12 @@ export type DashboardData = {
     belum_tes: number
     direkomendasikan: number
   }
-  tahunan: (CapaianStats & { angkatan: number })[]
+  tahunan: (CapaianStats & {
+    angkatan: number
+    /** Batas dan target aturan yang berlaku untuk angkatan ini. */
+    batas_lulus?: string
+    target_persen?: number
+  })[]
   ringkasan: {
     jumlah_mahasiswa: number
     jumlah_skor: number
@@ -976,6 +994,8 @@ export type Rule = {
   versi: number
   tujuan: string
   parameter: RuleParameter
+  /** Berlaku untuk angkatan ini ke atas; null untuk aturan dosen/tendik. */
+  mulai_angkatan?: number | null
   berlaku_sejak: string
   dibuat_oleh: {
     id_admin: number
@@ -985,7 +1005,10 @@ export type Rule = {
 }
 
 export type RuleResponse = {
+  /** Aturan untuk angkatan tahun ini; yang lain ada di versi (aktif). */
   aktif: Rule | null
+  /** Pilihan "berlaku mulai angkatan"; yang terakhir = angkatan terbaru. */
+  angkatan_pilihan?: number[]
   versi: Rule[]
   jalur?: Jalur | null
   /** Parameter bawaan bila jalur ini belum punya aturan aktif. */
@@ -1022,6 +1045,7 @@ export type MinimalKegiatan = {
   nilai_min: string
   nilai_maks: string
   minimal: string | null
+  minimal_angkatan?: BatasAngkatan[]
 }
 
 export type CalculateResponse = {
@@ -1032,6 +1056,8 @@ export type CalculateResponse = {
     angkatan: string | null
   }
   kegiatan_dinilai: number[]
+  /** Kegiatan wajib menurut aturan semua angkatan di lingkup ini. */
+  kegiatan_wajib?: number[]
   /** False bila hanya sebagian kegiatan dicentang (hasil tidak disimpan). */
   aturan_lengkap: boolean
   minimal: MinimalKegiatan[]
@@ -1481,12 +1507,17 @@ export const api = {
     )
   },
 
-  saveRule(tujuan: string, parameter: RuleParameter) {
+  /** mulaiAngkatan: hanya aturan mahasiswa; aturan angkatan lain tetap aktif. */
+  saveRule(tujuan: string, parameter: RuleParameter, mulaiAngkatan?: number) {
     return request<SaveRuleResponse>(
       `/aturan/${encodeURIComponent(tujuan)}`,
       {
         method: 'PUT',
-        body: jsonBody(parameter),
+        body: jsonBody(
+          mulaiAngkatan === undefined
+            ? parameter
+            : { parameter, mulai_angkatan: mulaiAngkatan },
+        ),
       },
     )
   },

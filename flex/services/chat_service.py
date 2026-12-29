@@ -12,7 +12,7 @@ from flex.services.groq_client import (
     chat_completion,
 )
 from flex.services.rekomendasi_service import (
-    active_rule_parameter,
+    AturanJalur,
     get_active_rule,
     serialize_rule,
 )
@@ -42,6 +42,8 @@ Aturan wajib:
 - Jangan menetapkan kelulusan sendiri; gunakan kategori dan status dari sistem.
 - Jangan mengurangkan skor dari tes yang skalanya berbeda (mis. Mapping dan
   TOEIC). Untuk peningkatan, pakai field peningkatan dari sistem saja.
+- Batas nilai bisa berbeda per angkatan (aturan_per_angkatan, batas_per_angkatan).
+  Sebutkan angkatannya; jangan memakai batas satu angkatan untuk angkatan lain.
 - Mahasiswa jalur FSIP dan Non-FSIP menempuh tes berbeda (TOAFL/Bahasa Arab vs
   TOEIC); skor keduanya tidak sebanding.
 - Untuk dosen dan tendik gunakan tool cari_dosen_tendik dan
@@ -163,6 +165,7 @@ TOOLS = [
             'description': (
                 'Ambil aturan kelulusan yang sedang aktif beserta '
                 'parameter dan versinya: KELULUSAN_FLEX (Non-FSIP, TOEIC), '
+                'aturan_per_angkatan (tiap angkatan bisa punya batas berbeda), '
                 'aturan_fai (FSIP, TOAFL), serta aturan_dosen_tendik '
                 '(batas lulus dan target TOEFL dosen & Office '
                 'Communication tendik).'
@@ -471,7 +474,9 @@ def _ringkas_capaian(data):
     kelulusan = data.get('kelulusan') or {}
     return {
         'batas_lulus_public_test': kelulusan.get('batas_lulus'),
+        'batas_per_angkatan': kelulusan.get('batas_angkatan'),
         'target_persen': kelulusan.get('target_persen'),
+        'target_per_angkatan': kelulusan.get('target_angkatan'),
         'sudah_public_test': capaian.get('n_tes'),
         'lulus_public_test': capaian.get('lulus'),
         'persen_lulus': capaian.get('persen_lulus'),
@@ -484,6 +489,7 @@ def _ringkas_capaian(data):
                 'label': item['label'],
                 'nama': item['nama'],
                 'minimal': item['minimal'],
+                'minimal_per_angkatan': item['minimal_angkatan'],
                 'capai': item['capai'],
                 'sudah_tes': item['n'],
             }
@@ -492,22 +498,37 @@ def _ringkas_capaian(data):
     }
 
 
+def _aturan_per_angkatan(aturan):
+    return [
+        {
+            'angkatan': label,
+            'versi': rule.versi if rule is not None else None,
+            'parameter': parameter,
+        }
+        for label, rule, parameter in aturan.label_angkatan()
+    ]
+
+
 def _tool_rule(_arguments):
     rule = get_active_rule('KELULUSAN_FLEX')
     if rule is None:
         return {'error': 'Aturan KELULUSAN_FLEX yang aktif tidak ditemukan.'}
     data = serialize_rule(rule)
     # Jalur FAI (FSIP, TOAFL) punya aturan sendiri.
-    rule_fai, parameter_fai = active_rule_parameter(Jalur.FAI)
+    aturan_fai = AturanJalur(Jalur.FAI)
+    rule_fai, parameter_fai = aturan_fai.untuk()
     return {
         'versi': data['versi'],
         'tujuan': data['tujuan'],
         'berlaku_sejak': data['berlaku_sejak'],
+        # Untuk angkatan tahun ini; angkatan lain lihat aturan_per_angkatan.
         'parameter': data['parameter'],
+        'aturan_per_angkatan': _aturan_per_angkatan(AturanJalur(Jalur.NON_FAI)),
         'aturan_fai': {
             'versi': rule_fai.versi if rule_fai is not None else None,
             'tujuan': 'KELULUSAN_FLEX_FAI',
             'parameter': parameter_fai,
+            'aturan_per_angkatan': _aturan_per_angkatan(aturan_fai),
         },
         'aturan_dosen_tendik': chat_peserta.aturan_peserta(),
     }
@@ -655,6 +676,13 @@ def _fallback_answer(results):
             )
         if result.get('parameter') is not None:
             parameter = result['parameter']
+            per_angkatan = result.get('aturan_per_angkatan') or []
+            if len(per_angkatan) > 1:
+                return 'Batas lulus TOEIC per angkatan: ' + ', '.join(
+                    f"{item['parameter'].get('nilai_min_kelulusan')} "
+                    f"(angkatan {item['angkatan']})"
+                    for item in per_angkatan
+                ) + '.'
             return (
                 f"Aturan KELULUSAN_FLEX versi {result.get('versi')} aktif: "
                 f"TOEIC minimal {parameter.get('nilai_min_kelulusan')} "

@@ -10,6 +10,7 @@ from flex.services.rekomendasi_service import (
     get_active_rule,
     jalur_for_tujuan,
     list_rules,
+    rentang_mulai_angkatan,
     save_rule,
     serialize_rule,
 )
@@ -34,6 +35,9 @@ def _update_rule(request, tujuan, data):
                 tujuan,
                 parameter,
                 request.flex_admin,
+                mulai_angkatan=(
+                    data.get('mulai_angkatan') if 'parameter' in data else None
+                ),
             ),
         },
     )
@@ -60,8 +64,13 @@ def aturan_list(request):
             },
         )
     jalur = jalur_for_tujuan(tujuan or 'KELULUSAN_FLEX')
+    angkatan_awal, angkatan_akhir = rentang_mulai_angkatan()
     return json_response(
         {
+            # 'aktif' = aturan untuk angkatan tahun ini; aturan angkatan lain
+            # yang juga aktif ada di 'versi'. Pilihan terakhir = angkatan
+            # terbaru, bawaan untuk perubahan aturan.
+            'angkatan_pilihan': list(range(angkatan_awal, angkatan_akhir + 1)),
             'aktif': serialize_rule(active) if active else None,
             'versi': list_rules(tujuan),
             'jalur': jalur,

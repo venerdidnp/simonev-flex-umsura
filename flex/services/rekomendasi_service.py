@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from flex.models import (
@@ -148,20 +148,118 @@ def jalur_mahasiswa(mahasiswa):
     return mahasiswa.kode_prodi.kode_fakultas.jalur
 
 
-def active_rule_parameter(jalur=Jalur.NON_FAI):
-    """(aturan aktif atau None, parameter) untuk jalur."""
-    rule = get_active_rule(tujuan_for_jalur(jalur))
-    parameter = rule.parameter if rule is not None else default_parameter(jalur)
-    return rule, parameter
+def rentang_nilai(nilai_per_angkatan):
+    """{angkatan: nilai} -> [{'angkatan': '2025–2026', 'nilai': 440}, ...].
+
+    Angkatan berurutan dengan nilai sama digabung, jadi satu isi berarti
+    nilainya sama untuk semua angkatan.
+    """
+    kelompok = []
+    for angkatan in sorted(nilai_per_angkatan):
+        nilai = nilai_per_angkatan[angkatan]
+        if kelompok and kelompok[-1][2] == nilai:
+            kelompok[-1][1] = angkatan
+        else:
+            kelompok.append([angkatan, angkatan, nilai])
+    return [
+        {
+            'angkatan': str(awal) if awal == akhir else f'{awal}–{akhir}',
+            'nilai': nilai,
+        }
+        for awal, akhir, nilai in kelompok
+    ]
+
+
+class AturanJalur:
+    """Aturan aktif satu jalur, dipilih menurut angkatan mahasiswa.
+
+    Aturan yang berlaku = aturan aktif dengan mulai_angkatan terbesar yang
+    tidak melebihi angkatan mahasiswa. Menambah aturan 2027 tidak mengubah
+    angkatan 2025 dan 2026. Tahun tesnya diambil tidak berpengaruh.
+    """
+
+    def __init__(self, jalur=Jalur.NON_FAI):
+        self.jalur = parse_jalur(jalur)
+        per_mulai = {}
+        for rule in (
+            AturanRekomendasi.objects.select_related('dibuat_oleh')
+            .filter(tujuan=tujuan_for_jalur(self.jalur), aktif=True)
+            .order_by('-berlaku_sejak', '-versi')
+        ):
+            mulai = rule.mulai_angkatan or settings.FLEX_ANGKATAN_AWAL
+            per_mulai.setdefault(mulai, rule)
+        # [(mulai_angkatan, aturan atau None, parameter)], urut naik.
+        self.daftar = [
+            (mulai, rule, rule.parameter)
+            for mulai, rule in sorted(per_mulai.items())
+        ]
+        if not self.daftar or self.daftar[0][0] > settings.FLEX_ANGKATAN_AWAL:
+            self.daftar.insert(
+                0,
+                (
+                    settings.FLEX_ANGKATAN_AWAL,
+                    None,
+                    default_parameter(self.jalur),
+                ),
+            )
+
+    def untuk(self, angkatan=None):
+        """(aturan atau None, parameter) untuk angkatan.
+
+        None = angkatan tahun ini. Angkatan sebelum aturan pertama memakai
+        aturan pertama.
+        """
+        if angkatan is None:
+            angkatan = timezone.localdate().year
+        _, rule, parameter = self.daftar[0]
+        for mulai, calon, calon_parameter in self.daftar:
+            if mulai <= int(angkatan):
+                rule, parameter = calon, calon_parameter
+        return rule, parameter
+
+    def label_angkatan(self):
+        """[(label angkatan, aturan atau None, parameter)] tiap aturan aktif."""
+        hasil = []
+        for index, (mulai, rule, parameter) in enumerate(self.daftar):
+            if index + 1 == len(self.daftar):
+                label = f'{mulai} ke atas'
+            else:
+                akhir = self.daftar[index + 1][0] - 1
+                label = str(mulai) if akhir == mulai else f'{mulai}–{akhir}'
+            hasil.append((label, rule, parameter))
+        return hasil
+
+    def rentang(self, daftar_angkatan, ambil):
+        """rentang_nilai dari ambil(parameter) untuk tiap angkatan."""
+        return rentang_nilai(
+            {
+                angkatan: ambil(self.untuk(angkatan)[1])
+                for angkatan in daftar_angkatan
+            },
+        )
+
+
+def active_rule_parameter(jalur=Jalur.NON_FAI, angkatan=None):
+    """(aturan aktif atau None, parameter) untuk jalur dan angkatan.
+
+    Tanpa angkatan: aturan untuk angkatan tahun ini.
+    """
+    return AturanJalur(jalur).untuk(angkatan)
 
 
 def ensure_active_rule(jalur, admin):
-    """Aturan aktif jalur; dibuat dari default bila belum ada."""
-    rule = get_active_rule(tujuan_for_jalur(jalur))
-    if rule is None:
-        save_rule(tujuan_for_jalur(jalur), dict(default_parameter(jalur)), admin)
-        rule = get_active_rule(tujuan_for_jalur(jalur))
-    return rule
+    """AturanJalur dengan aturan dasar tersimpan (dibuat dari default bila
+    belum ada), supaya setiap angkatan punya versi aturan."""
+    aturan = AturanJalur(jalur)
+    if aturan.daftar[0][1] is None:
+        save_rule(
+            tujuan_for_jalur(jalur),
+            dict(default_parameter(jalur)),
+            admin,
+            mulai_angkatan=settings.FLEX_ANGKATAN_AWAL,
+        )
+        aturan = AturanJalur(jalur)
+    return aturan
 
 
 def serialize_rule(rule):
@@ -169,6 +267,7 @@ def serialize_rule(rule):
         'versi': rule.versi,
         'tujuan': rule.tujuan,
         'parameter': rule.parameter,
+        'mulai_angkatan': rule.mulai_angkatan,
         'berlaku_sejak': rule.berlaku_sejak.isoformat(),
         'dibuat_oleh': {
             'id_admin': rule.dibuat_oleh_id,
@@ -178,7 +277,9 @@ def serialize_rule(rule):
     }
 
 
-def get_active_rule(tujuan='KELULUSAN_FLEX'):
+def get_active_rule(tujuan='KELULUSAN_FLEX', angkatan=None):
+    if tujuan in TUJUAN_JALUR.values():
+        return AturanJalur(jalur_for_tujuan(tujuan)).untuk(angkatan)[0]
     return (
         AturanRekomendasi.objects.select_related('dibuat_oleh')
         .filter(tujuan=tujuan, aktif=True)
@@ -196,7 +297,69 @@ def list_rules(tujuan=None):
     return [serialize_rule(rule) for rule in queryset]
 
 
-def save_rule(tujuan, parameter, admin):
+def angkatan_terbaru():
+    """Angkatan berikutnya yang akan masuk: perubahan aturan mulai dari sini.
+
+    Mahasiswa baru masuk di awal semester ganjil (September), jadi Desember
+    2026 maupun Januari 2027 sama-sama berarti angkatan 2027.
+    """
+    today = timezone.localdate()
+    bulan_masuk = getattr(settings, 'FLEX_BULAN_MULAI_GANJIL', 9)
+    tahun = today.year + (1 if today.month >= bulan_masuk else 0)
+    return max(tahun, settings.FLEX_ANGKATAN_AWAL)
+
+
+def rentang_mulai_angkatan():
+    """Angkatan mulai yang boleh dipilih; yang terakhir = bawaan perubahan."""
+    return settings.FLEX_ANGKATAN_AWAL, angkatan_terbaru()
+
+
+def _validasi_mulai_angkatan(value, tujuan):
+    """Angkatan mulai aturan mahasiswa; None untuk aturan dosen/tendik.
+
+    Kosong = angkatan terbaru ke atas, supaya angkatan lama tidak berubah.
+    """
+    if tujuan not in TUJUAN_JALUR.values():
+        return None
+    if value in (None, ''):
+        return angkatan_terbaru()
+    awal, akhir = rentang_mulai_angkatan()
+    try:
+        angkatan = int(str(value).strip())
+    except ValueError as error:
+        raise APIError('Angkatan mulai harus berupa tahun.', 400) from error
+    if not awal <= angkatan <= akhir:
+        raise APIError(
+            f'Angkatan mulai harus antara {awal} dan {akhir}.',
+            400,
+        )
+    return angkatan
+
+
+def _aturan_sesudahnya(tujuan, parameter, mulai_angkatan):
+    """Parameter yang harus dipertahankan untuk angkatan mulai_angkatan + 1.
+
+    None bila tidak perlu: aturan dosen/tendik, angkatan terbaru (memang
+    berlaku seterusnya), angkatan berikutnya sudah punya aturan sendiri, atau
+    isinya sama. Dipanggil sebelum aturan lama dinonaktifkan.
+    """
+    if mulai_angkatan is None or mulai_angkatan >= angkatan_terbaru():
+        return None
+    aturan = AturanJalur(jalur_for_tujuan(tujuan))
+    berikutnya = mulai_angkatan + 1
+    if any(mulai == berikutnya for mulai, _, _ in aturan.daftar):
+        return None
+    berlaku = aturan.untuk(berikutnya)[1]
+    return dict(berlaku) if berlaku != parameter else None
+
+
+def save_rule(tujuan, parameter, admin, mulai_angkatan=None):
+    """Simpan versi aturan baru.
+
+    Angkatan terbaru: berlaku untuk angkatan itu dan seterusnya. Angkatan
+    lama: hanya angkatan itu yang berubah; angkatan sesudahnya dipertahankan
+    pada aturan yang sekarang berlaku untuknya.
+    """
     valid_tujuan = {choice[0] for choice in AturanRekomendasi.Tujuan.choices}
     if tujuan not in valid_tujuan:
         raise APIError('Tujuan aturan tidak valid.', 400)
@@ -245,25 +408,33 @@ def save_rule(tujuan, parameter, admin):
                 parameter['kode_tes_kelulusan'],
             )
 
+    mulai_angkatan = _validasi_mulai_angkatan(mulai_angkatan, tujuan)
+    sasaran = Q(mulai_angkatan=mulai_angkatan)
+    if mulai_angkatan is None or mulai_angkatan == settings.FLEX_ANGKATAN_AWAL:
+        sasaran |= Q(mulai_angkatan__isnull=True)
+
     with transaction.atomic():
         # Isi sama dengan aturan aktif: tidak perlu versi baru (mencegah
         # versi kembar karena klik ganda atau permintaan berulang).
         aktif = (
             AturanRekomendasi.objects.select_for_update()
-            .filter(tujuan=tujuan, aktif=True)
+            .filter(sasaran, tujuan=tujuan, aktif=True)
             .order_by('-berlaku_sejak', '-versi')
             .first()
         )
         if aktif is not None and aktif.parameter == parameter:
             return serialize_rule(aktif)
 
+        dipertahankan = _aturan_sesudahnya(tujuan, parameter, mulai_angkatan)
         AturanRekomendasi.objects.filter(
+            sasaran,
             tujuan=tujuan,
             aktif=True,
         ).update(aktif=False)
         rule = AturanRekomendasi.objects.create(
             tujuan=tujuan,
             parameter=parameter,
+            mulai_angkatan=mulai_angkatan,
             berlaku_sejak=timezone.now(),
             dibuat_oleh=admin,
             aktif=True,
@@ -273,9 +444,32 @@ def save_rule(tujuan, parameter, admin):
             LogAudit.Aksi.UBAH_ATURAN,
             (
                 f'Menyimpan aturan tujuan {tujuan} sebagai versi '
-                f'{rule.versi}.'
+                f'{rule.versi}'
+                + (
+                    f', berlaku mulai angkatan {mulai_angkatan}.'
+                    if mulai_angkatan is not None
+                    else '.'
+                )
             ),
         )
+        if dipertahankan is not None:
+            lanjutan = AturanRekomendasi.objects.create(
+                tujuan=tujuan,
+                parameter=dipertahankan,
+                mulai_angkatan=mulai_angkatan + 1,
+                berlaku_sejak=timezone.now(),
+                dibuat_oleh=admin,
+                aktif=True,
+            )
+            log_action(
+                admin,
+                LogAudit.Aksi.UBAH_ATURAN,
+                (
+                    f'Mempertahankan aturan tujuan {tujuan} sebagai versi '
+                    f'{lanjutan.versi}, berlaku mulai angkatan '
+                    f'{lanjutan.mulai_angkatan}.'
+                ),
+            )
     return serialize_rule(rule)
 
 
@@ -543,8 +737,34 @@ def evaluate_score_map(score_map, parameter, rule=None, kegiatan=None):
     }
 
 
-def daftar_minimal(jalur, parameter):
-    """Kegiatan S1-Public Test jalur beserta nilai minimalnya."""
+def serialize_minimal(rentang):
+    """Nilai minimal untuk API dari hasil AturanJalur.rentang.
+
+    minimal: nilainya bila sama untuk semua angkatan; None bila tanpa minimal
+    atau berbeda per angkatan (lihat minimal_angkatan).
+    """
+    daftar = [
+        {
+            'angkatan': item['angkatan'],
+            'minimal': (
+                format_decimal(item['nilai'])
+                if item['nilai'] is not None
+                else None
+            ),
+        }
+        for item in rentang
+    ]
+    return {
+        'minimal': daftar[0]['minimal'] if len(daftar) == 1 else None,
+        'minimal_angkatan': daftar,
+    }
+
+
+def daftar_minimal(aturan, daftar_angkatan, parameter=None):
+    """Kegiatan S1-Public Test jalur beserta nilai minimalnya.
+
+    parameter: simulasi, dipakai untuk semua angkatan.
+    """
     return [
         {
             'semester': jenis.semester,
@@ -552,13 +772,19 @@ def daftar_minimal(jalur, parameter):
             'nama': jenis.nama,
             'nilai_min': format_decimal(jenis.nilai_min),
             'nilai_maks': format_decimal(jenis.nilai_maks),
-            'minimal': (
-                format_decimal(minimal)
-                if (minimal := minimal_tes(jenis.kode_tes, parameter)) is not None
-                else None
+            **serialize_minimal(
+                aturan.rentang(
+                    daftar_angkatan,
+                    lambda milik, kode=jenis.kode_tes: minimal_tes(
+                        kode,
+                        parameter or milik,
+                    ),
+                ),
             ),
         }
-        for jenis in JenisTes.objects.filter(jalur=jalur).order_by('semester')
+        for jenis in JenisTes.objects.filter(
+            jalur=aturan.jalur,
+        ).order_by('semester')
     ]
 
 
@@ -575,7 +801,10 @@ def get_score_map(mahasiswa):
 
 def evaluate_student(mahasiswa, parameter=None, rule=None, score_map=None):
     if rule is None and parameter is None:
-        rule, parameter = active_rule_parameter(jalur_mahasiswa(mahasiswa))
+        rule, parameter = active_rule_parameter(
+            jalur_mahasiswa(mahasiswa),
+            mahasiswa.angkatan,
+        )
     if parameter is None:
         parameter = rule.parameter if rule is not None else DEFAULT_PARAMETER
     if score_map is None:
@@ -643,27 +872,28 @@ def calculate_recommendations(admin, filters):
         raise APIError('Parameter simulasi harus berupa objek JSON.', 400)
 
     kegiatan = parse_kegiatan(filters.get('kegiatan'))
-    rule = ensure_active_rule(jalur, admin)
-    parameter = parameter_simulation or rule.parameter
     hasil = _hitung_kandidat(
         jalur,
         tujuan,
-        rule,
-        parameter,
+        ensure_active_rule(jalur, admin),
         filters,
         kegiatan,
-        simulasi=parameter_simulation is not None,
+        parameter_simulasi=parameter_simulation,
     )
     # Hasil resmi hanya disimpan untuk aturan lengkap; centang sebagian
     # kegiatan adalah tampilan sementara (tidak menimpa hasil tersimpan).
     if hasil['lengkap']:
-        student_ids = [row.nim_id for row in hasil['rows']]
+        # Tiap angkatan bisa memakai versi aturan yang berbeda.
+        nim_per_versi = defaultdict(list)
+        for row in hasil['rows']:
+            nim_per_versi[row.versi_id].append(row.nim_id)
         with transaction.atomic():
-            HasilRekomendasi.objects.filter(
-                nim_id__in=student_ids,
-                tujuan=tujuan,
-                versi=rule,
-            ).delete()
+            for versi, nims in nim_per_versi.items():
+                HasilRekomendasi.objects.filter(
+                    nim_id__in=nims,
+                    tujuan=tujuan,
+                    versi_id=versi,
+                ).delete()
             HasilRekomendasi.objects.bulk_create(hasil['rows'])
     return hasil['data']
 
@@ -676,13 +906,11 @@ def kandidat_untuk_ekspor(filters):
     kegiatan = parse_kegiatan(filters.get('kegiatan'))
     hasil = []
     for jalur in daftar_jalur:
-        rule, parameter = active_rule_parameter(jalur)
         hasil.append(
             _hitung_kandidat(
                 jalur,
                 tujuan_for_jalur(jalur),
-                rule,
-                parameter,
+                AturanJalur(jalur),
                 filters,
                 kegiatan,
             )['data'],
@@ -693,11 +921,10 @@ def kandidat_untuk_ekspor(filters):
 def _hitung_kandidat(
     jalur,
     tujuan,
-    rule,
-    parameter,
+    aturan,
     filters,
     kegiatan,
-    simulasi=False,
+    parameter_simulasi=None,
 ):
     students = list(
         _student_queryset(
@@ -718,13 +945,31 @@ def _hitung_kandidat(
         for skor in skor_rows:
             score_map_by_nim[skor.nim_id][skor.kode_tes.semester] = skor
 
+    # Angkatan dalam lingkup ini; bila kosong, angkatan pada filter/tahun ini.
+    daftar_angkatan = {student.angkatan for student in students}
+    if not daftar_angkatan:
+        daftar_angkatan = {
+            int(filters.get('angkatan') or timezone.localdate().year),
+        }
+    aturan_angkatan = {}
+    for angkatan in daftar_angkatan:
+        rule, parameter = aturan.untuk(angkatan)
+        aturan_angkatan[angkatan] = (rule, parameter_simulasi or parameter)
+    wajib = set().union(
+        *(kegiatan_wajib(parameter) for _, parameter in aturan_angkatan.values()),
+    )
+    # Pilihan sama dengan kegiatan wajib: nilai menurut aturan angkatannya.
+    if kegiatan is not None and set(kegiatan) == wajib:
+        kegiatan = None
+
     # Lengkap = semua kegiatan wajib aturan (+ Public Test) ikut dinilai;
     # kegiatan tambahan yang dicentang tetap ikut dinilai.
-    lengkap = kegiatan is None or set(kegiatan) >= kegiatan_wajib(parameter)
+    lengkap = kegiatan is None or set(kegiatan) >= wajib
 
     hasil_rows = []
     hasil_data = []
     for student in students:
+        rule, parameter = aturan_angkatan[student.angkatan]
         evaluation = evaluate_score_map(
             score_map_by_nim[student.nim],
             parameter,
@@ -732,7 +977,7 @@ def _hitung_kandidat(
             kegiatan=kegiatan,
         )
         rincian = evaluation['rincian']
-        if simulasi:
+        if parameter_simulasi is not None:
             rincian['simulasi'] = True
         hasil_rows.append(
             HasilRekomendasi(
@@ -804,7 +1049,9 @@ def _hitung_kandidat(
         ),
     }
 
-    dinilai = kegiatan or sorted(kegiatan_wajib(parameter))
+    # Wakil untuk 'aturan'/'parameter': aturan angkatan terbaru di lingkup ini.
+    # Nilai minimal per angkatan ada di 'minimal'.
+    rule, parameter = aturan_angkatan[max(daftar_angkatan)]
     return {
         'lengkap': lengkap,
         'rows': hasil_rows,
@@ -816,9 +1063,14 @@ def _hitung_kandidat(
                 'angkatan': filters.get('angkatan') or None,
                 'jalur': jalur,
             },
-            'kegiatan_dinilai': dinilai,
+            'kegiatan_dinilai': kegiatan or sorted(wajib),
+            'kegiatan_wajib': sorted(wajib),
             'aturan_lengkap': lengkap,
-            'minimal': daftar_minimal(jalur, parameter),
+            'minimal': daftar_minimal(
+                aturan,
+                daftar_angkatan,
+                parameter_simulasi,
+            ),
             'ringkasan': summary,
             'hasil': hasil_data,
         },

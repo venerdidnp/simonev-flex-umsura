@@ -18,6 +18,7 @@ import type {
   RuleParameter,
 } from '../services/api'
 import { labelSemester } from '../services/periodeS5'
+import { teksBatas } from '../services/aturanAngkatan'
 import { TAMPILKAN_SIMULASI_STANDAR } from '../fitur'
 import styles from './CandidatesPage.module.css'
 
@@ -167,6 +168,7 @@ function CandidatesPage() {
         const response = await api.calculate({ jalur: 'NON_FAI' })
         if (active) {
           setResult(response)
+          setKegiatan(response.kegiatan_wajib ?? kegiatanWajib(parameter))
           setActiveThreshold(
             Number(response.parameter.nilai_min_kelulusan ?? threshold),
           )
@@ -209,17 +211,25 @@ function CandidatesPage() {
   const prodiOptions = (references?.prodi ?? []).filter((item) =>
     fakultas ? item.kode_fakultas === fakultas : fakultasJalur.has(item.kode_fakultas),
   )
-  const wajib = kegiatanWajib(ruleParameter)
+  // Wajib menurut aturan semua angkatan di lingkup hasil yang tampil.
+  const wajib = result?.kegiatan_wajib ?? kegiatanWajib(ruleParameter)
   // Sama dengan aturan: tidak perlu dikirim (backend pakai aturan aktif).
   const sesuaiAturan = samaKegiatan(kegiatan, wajib)
   // Mencakup semua kegiatan wajib: hasil resmi (disimpan).
   const mencakupWajib = wajib.every((semester) => kegiatan.includes(semester))
   const kegiatanParam = sesuaiAturan ? undefined : kegiatan
   const minimalList = result?.minimal ?? []
-  const minimalOf = (semester: number): string | null =>
-    semester === 5
-      ? String(Number(standard) || activeThreshold)
-      : (minimalList.find((item) => item.semester === semester)?.minimal ?? null)
+  const minimalOf = (semester: number): string => {
+    // Simulasi standar: satu batas Public Test untuk semua angkatan.
+    if (semester === 5 && Number(standard) !== ruleThreshold) {
+      return teksBatas(undefined, standard, formatScore)
+    }
+    const item = minimalList.find((minimal) => minimal.semester === semester)
+    if (!item && semester === 5) {
+      return teksBatas(undefined, String(activeThreshold), formatScore)
+    }
+    return teksBatas(item?.minimal_angkatan, item?.minimal, formatScore)
+  }
   // Kegiatan yang dinilai pada hasil yang sedang tampil.
   const dinilai = new Set(result?.kegiatan_dinilai ?? SEMUA_KEGIATAN)
   // Urutan hanya untuk kegiatan yang sedang dinilai; selain itu kembali bawaan.
@@ -280,6 +290,7 @@ function CandidatesPage() {
       })
       if (nomor !== permintaanRef.current) return
       setResult(response)
+      setKegiatan(response.kegiatan_wajib ?? kegiatanWajib(parameter))
       setActiveThreshold(
         Number(response.parameter.nilai_min_kelulusan ?? threshold),
       )
@@ -325,6 +336,10 @@ function CandidatesPage() {
       })
       if (nomor !== permintaanRef.current) return
       setResult(response)
+      // Kegiatan wajib bisa berbeda per angkatan: centang ikut menyesuaikan.
+      if (sesuaiAturan && response.kegiatan_wajib) {
+        setKegiatan(response.kegiatan_wajib)
+      }
       setActiveThreshold(
         Number(response.parameter.nilai_min_kelulusan ?? selectedThreshold),
       )
@@ -560,7 +575,6 @@ function CandidatesPage() {
             <div className={styles.kegList}>
               {SEMUA_KEGIATAN.map((semester) => {
                 const checked = kegiatan.includes(semester)
-                const minimal = minimalOf(semester)
                 return (
                   <label
                     key={semester}
@@ -573,9 +587,7 @@ function CandidatesPage() {
                       onChange={() => toggleKegiatan(semester)}
                     />
                     {labelSemester(semester)} {testName(semester)}
-                    <small>
-                      {minimal === null ? 'tanpa minimal' : `≥ ${formatScore(minimal)}`}
-                    </small>
+                    <small>{minimalOf(semester)}</small>
                   </label>
                 )
               })}

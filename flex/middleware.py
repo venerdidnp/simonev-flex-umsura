@@ -11,6 +11,11 @@ LOGIN_PATHS = {
     '/api/v1/auth/login/',
 }
 
+# Public read access for embedded dashboard widgets.
+PUBLIC_READ_PREFIXES = (
+    '/api/v1/mahasiswa',
+)
+
 
 class AdminSessionMiddleware:
     def __init__(self, get_response):
@@ -18,7 +23,11 @@ class AdminSessionMiddleware:
 
     def __call__(self, request):
         path = request.path_info
-        if path.startswith('/api/v1/') and path not in LOGIN_PATHS:
+        if (
+            path.startswith('/api/v1/')
+            and path not in LOGIN_PATHS
+            and not path.startswith(PUBLIC_READ_PREFIXES)
+        ):
             response = self._authenticate_request(request)
             if response is not None:
                 return response

@@ -46,11 +46,6 @@ const initialScope: Scope = {
   nama: 'Tingkat Universitas',
 }
 
-/** Nama level tanpa terjemahan, mis. "Jayyid Jiddan (Baik Sekali)" → "Jayyid Jiddan". */
-function namaLevel(kategori: string): string {
-  return kategori.replace(/\s*\(.*\)$/, '')
-}
-
 /**
  * "TOEIC Public Test" (label sudah ada di nama) atau "Mapping S1", supaya
  * tidak tertulis dobel "TOEIC Public Test Public Test".
@@ -227,15 +222,6 @@ function StatusS5Strip({ data }: { data: StatusS5Ringkasan }) {
       )}
     </div>
   )
-}
-
-function categorySummary(capaian: CapaianStats): string {
-  if (capaian.n_tes === 0) return 'Belum ada nilai Public Test'
-  // Tampilkan level yang ada isinya saja, dengan nama lengkap.
-  return capaian.kategori
-    .filter((item) => item.jumlah > 0)
-    .map((item) => `${item.jumlah} ${namaLevel(item.kategori)}`)
-    .join(' • ')
 }
 
 /** Kelompok dengan rata-rata Public Test tertinggi lebih dulu; tanpa data di akhir. */
@@ -1056,7 +1042,7 @@ function DashboardPage() {
                           {formatScore(semesterOf(group.per_semester, 1)?.rata_rata)}
                         </span>
                       )}
-                      {/* Belum ada Public Test: cukup teks di kanan, tanpa pil kosong. */}
+                      {/* Belum ada Public Test: tidak ditampilkan, tanpa pil kosong. */}
                       {adaPublic && (
                         <span className={styles.b2}>
                           {namaTes}: {formatScore(group.capaian.rata_rata)}
@@ -1066,18 +1052,16 @@ function DashboardPage() {
                         </span>
                       )}
                     </div>
-                    <div className={styles.fr}>
-                      <span className={styles.cap}>
-                        {categorySummary(group.capaian)}
-                      </span>
-                      <span className={styles.lnk}>
-                        {current.level === 'universitas'
-                          ? 'Lihat Prodi →'
-                          : current.level === 'fakultas'
-                            ? 'Lihat Angkatan →'
+                    {/* Level per mahasiswa dilihat di halaman Cari Mahasiswa. */}
+                    {(canDrill || adaPublic) && (
+                      <div className={styles.fr}>
+                        <span className={styles.lnk}>
+                          {canDrill
+                            ? 'Lihat Detail →'
                             : `${formatPercent(group.capaian.persen_lulus)} lulus`}
-                      </span>
-                    </div>
+                        </span>
+                      </div>
+                    )}
                   </>
                 )
 

@@ -563,8 +563,6 @@ function SearchPage() {
                           {score.minimal == null
                             ? 'Tanpa minimal'
                             : `≥ ${formatScore(score.minimal)}`}
-                          {score.capai === true && ' ✓'}
-                          {score.capai === false && ' ✗'}
                         </td>
                       </tr>
                     ))}

@@ -802,6 +802,11 @@ button.sc:disabled {
   padding-right: 4px;
 }
 
+/* Daftar semua mahasiswa satu prodi: lebih panjang dari peringkat. */
+.candListTinggi {
+  max-height: 520px;
+}
+
 .cand {
   display: flex;
   flex-wrap: wrap;

@@ -2,6 +2,7 @@ from flex.api.common import api_view, json_response
 from flex.services.skor_service import (
     get_comparison,
     get_dashboard,
+    get_mahasiswa_prodi,
     get_references,
     get_terbaik_kegiatan,
 )
@@ -15,6 +16,11 @@ def dashboard(request):
 @api_view('GET')
 def terbaik(request):
     return json_response(get_terbaik_kegiatan(request.GET))
+
+
+@api_view('GET')
+def mahasiswa_prodi(request):
+    return json_response(get_mahasiswa_prodi(request.GET))
 
 
 @api_view('GET')

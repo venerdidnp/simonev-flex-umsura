@@ -758,6 +758,85 @@ def _terbaik_seluruh(students_queryset, jenis_list, jumlah):
     return dipilih, len(peringkat), hasil
 
 
+def get_mahasiswa_prodi(filters):
+    """Semua mahasiswa satu prodi, urut rata-rata capaian tertinggi.
+
+    Skala tes berbeda (0-100 dan 10-990), jadi tiap nilai dibagi nilai
+    minimal kegiatannya menurut aturan angkatan mahasiswa itu (100% = tepat
+    minimal), lalu dirata-rata dari kegiatan yang sudah ada nilainya.
+    Kegiatan tanpa minimal tampil di rincian tetapi tidak ikut dihitung.
+    Mahasiswa tanpa rata-rata ada di akhir, tanpa peringkat.
+    """
+    kode = (filters.get('kode') or '').strip() or None
+    angkatan = _parse_angkatan(filters.get('angkatan'))
+    students_queryset, prodi = _scope_queryset('prodi', kode, angkatan)
+    jalur = prodi.kode_fakultas.jalur
+    jenis_list = list(_jenis_tes_queryset(jalur))
+    aturan = AturanJalur(jalur)
+
+    nilai_by_nim = defaultdict(dict)
+    for nim, kode_tes, nilai in Skor.objects.filter(
+        nim_id__in=students_queryset.values('nim'),
+        kode_tes__in=jenis_list,
+        dipakai=True,
+    ).values_list('nim_id', 'kode_tes_id', 'nilai'):
+        nilai_by_nim[nim][kode_tes] = nilai
+
+    minimal_by_angkatan = {}
+    hasil = []
+    for mahasiswa in students_queryset.only('nim', 'nama', 'angkatan'):
+        if mahasiswa.angkatan not in minimal_by_angkatan:
+            parameter = aturan.untuk(mahasiswa.angkatan)[1]
+            minimal_by_angkatan[mahasiswa.angkatan] = {
+                jenis.kode_tes: minimal_tes(jenis.kode_tes, parameter)
+                for jenis in jenis_list
+            }
+        minimal = minimal_by_angkatan[mahasiswa.angkatan]
+        nilai = nilai_by_nim.get(mahasiswa.nim, {})
+        persen = [
+            nilai[kode_tes] * 100 / batas
+            for kode_tes, batas in minimal.items()
+            if kode_tes in nilai and batas
+        ]
+        hasil.append(
+            {
+                'nim': mahasiswa.nim,
+                'nama': mahasiswa.nama,
+                'angkatan': mahasiswa.angkatan,
+                'rata_persen': sum(persen) / len(persen) if persen else None,
+                'rincian': [
+                    {
+                        'label': semester_label(jenis.semester),
+                        'nama': jenis.nama,
+                        'nilai': format_decimal(nilai[jenis.kode_tes]),
+                    }
+                    for jenis in jenis_list
+                    if jenis.kode_tes in nilai
+                ],
+            },
+        )
+
+    hasil.sort(
+        key=lambda item: (
+            item['rata_persen'] is None,
+            -(item['rata_persen'] or 0),
+            item['nama'],
+            item['nim'],
+        ),
+    )
+    for nomor, item in enumerate(hasil, start=1):
+        ada = item['rata_persen'] is not None
+        item['peringkat'] = nomor if ada else None
+        item['rata_persen'] = (
+            format_decimal(item['rata_persen']) if ada else None
+        )
+    return {
+        'filter': {'kode': kode, 'angkatan': angkatan, 'jalur': jalur},
+        'total': len(hasil),
+        'hasil': hasil,
+    }
+
+
 def get_terbaik_kegiatan(filters):
     """Peringkat mahasiswa untuk satu kegiatan (tes satu semester).
 

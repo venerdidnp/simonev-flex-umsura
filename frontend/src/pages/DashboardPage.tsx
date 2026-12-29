@@ -10,6 +10,7 @@ import DosenDashboard from '../components/DosenDashboard'
 import type { DosenScope } from '../components/DosenDashboard'
 import ScoreTrendChart from '../components/ScoreTrendChart'
 import TendikDashboard from '../components/TendikDashboard'
+import DaftarMahasiswaProdi from '../components/DaftarMahasiswaProdi'
 import TerbaikKegiatan from '../components/TerbaikKegiatan'
 import type { TendikScope } from '../components/TendikDashboard'
 import { api, getErrorMessage } from '../services/api'
@@ -999,7 +1000,7 @@ function DashboardPage() {
               {current.level === 'prodi'
                 ? 'Rincian per angkatan'
                 : `Urut rata-rata ${basisNama} tertinggi • klik baris untuk melihat ${
-                    current.level === 'universitas' ? 'prodi' : 'angkatan'
+                    current.level === 'universitas' ? 'prodi' : 'mahasiswa'
                   }`}
             </span>
           </div>
@@ -1084,6 +1085,14 @@ function DashboardPage() {
           </div>
         </div>
       </section>
+
+      {current.level === 'prodi' && current.kode && angkatan !== null && (
+        <DaftarMahasiswaProdi
+          kode={current.kode}
+          nama={current.nama}
+          angkatan={angkatan}
+        />
+      )}
 
       <section className={`${styles.card} ${styles.col} ${styles.y}`}>
           <div className={styles.row}>

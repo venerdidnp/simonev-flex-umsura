@@ -594,6 +594,23 @@ export type TerbaikKegiatanData = {
   hasil: TerbaikKegiatanItem[]
 }
 
+/** Mahasiswa satu prodi, urut rata-rata capaian tertinggi. */
+export type MahasiswaProdiItem = {
+  nim: string
+  nama: string
+  angkatan: number
+  /** null bila belum ada nilai yang bisa dihitung. */
+  peringkat: number | null
+  /** Rata-rata nilai dibanding minimal kegiatannya; 100 = tepat minimal. */
+  rata_persen: string | null
+  rincian: { label: string; nama: string; nilai: string }[]
+}
+
+export type MahasiswaProdiData = {
+  total: number
+  hasil: MahasiswaProdiItem[]
+}
+
 export type ComparisonData = {
   dimensi: string
   filter: {
@@ -1323,6 +1340,12 @@ export const api = {
   }) {
     return request<TerbaikKegiatanData>(
       withQuery('/dashboard/terbaik', params),
+    )
+  },
+
+  getMahasiswaProdi(params: { kode: string; angkatan?: string | number }) {
+    return request<MahasiswaProdiData>(
+      withQuery('/dashboard/mahasiswa', params),
     )
   },
 

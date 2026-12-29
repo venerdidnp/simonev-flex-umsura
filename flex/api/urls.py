@@ -149,6 +149,11 @@ urlpatterns = [
         name='dashboard-terbaik',
     ),
     path(
+        'dashboard/mahasiswa',
+        dashboard.mahasiswa_prodi,
+        name='dashboard-mahasiswa',
+    ),
+    path(
         'dashboard/perbandingan',
         dashboard.perbandingan,
         name='dashboard-perbandingan',

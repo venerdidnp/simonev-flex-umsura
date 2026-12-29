@@ -131,13 +131,16 @@ function MinimalStrip({ data }: { data: CapaianStats }) {
         <span className={styles.cap}>
           Capaian Nilai Minimal per Kegiatan • sesuai halaman Aturan
         </span>
-        <span className={styles.ksub}>
-          Direkomendasikan (semua kegiatan wajib capai minimal):{' '}
-          <b>
-            {data.direkomendasikan ?? 0}/{data.jumlah_mahasiswa}
-          </b>{' '}
-          ({formatPercent(data.persen_direkomendasikan)})
-        </span>
+        {/* Tanpa nilai Public Test selalu 0, jadi belum perlu ditampilkan. */}
+        {data.n_tes > 0 && (
+          <span className={styles.ksub}>
+            Direkomendasikan (semua kegiatan wajib capai minimal):{' '}
+            <b>
+              {data.direkomendasikan ?? 0}/{data.jumlah_mahasiswa}
+            </b>{' '}
+            ({formatPercent(data.persen_direkomendasikan)})
+          </span>
+        )}
       </div>
       <ul className={styles.s5List}>
         {kegiatan.map((item) => (
@@ -188,20 +191,8 @@ function StatusS5Strip({ data }: { data: StatusS5Ringkasan }) {
     waktu.tanpa_tanggal > 0 ? `${waktu.tanpa_tanggal} tanpa tanggal tes` : '',
   ].filter(Boolean)
 
-  // Angkatan yang belum ada di semester 5 dan belum ada yang tes: cukup satu kalimat.
-  if (data.boleh_tes === 0 && data.sudah_tes === 0) {
-    return (
-      <div className={styles.s5Strip}>
-        <span className={styles.cap}>
-          Status Public Test • syarat ijazah, sekali tes, mulai semester {mulai}
-        </span>
-        <span className={styles.ksub}>
-          Belum ada mahasiswa yang sampai semester {mulai}, jadi belum ada yang
-          wajib Public Test.
-        </span>
-      </div>
-    )
-  }
+  // Belum ada yang sampai semester 5 dan belum ada yang tes: tidak ditampilkan.
+  if (data.boleh_tes === 0 && data.sudah_tes === 0) return null
 
   return (
     <div className={styles.s5Strip}>
@@ -627,7 +618,10 @@ function DashboardPage() {
     peningkatan?.ke_semester ?? 5,
   )
   const totalStudents = capaian?.jumlah_mahasiswa ?? 0
-  const groups = data?.kelompok ?? []
+  // Fakultas/prodi/angkatan tanpa mahasiswa tidak ditampilkan.
+  const groups = (data?.kelompok ?? []).filter(
+    (group) => group.jumlah_mahasiswa > 0,
+  )
   // Dasar peringkat "Skor per ...": kegiatan terakhir yang sudah punya nilai
   // di lingkup ini (mis. Mapping S1 sebelum ada Public Test).
   const kegiatanBerisi = (summary?.per_semester ?? [])
@@ -649,9 +643,6 @@ function DashboardPage() {
       : current.level === 'fakultas'
         ? 'Prodi'
         : 'Angkatan'
-  const groupsWithStudents = groups.filter(
-    (group) => group.jumlah_mahasiswa > 0,
-  ).length
   const yearsWithStudents = (data?.tahunan ?? []).filter(
     (year) => year.jumlah_mahasiswa > 0,
   )
@@ -703,14 +694,8 @@ function DashboardPage() {
     })
     .filter((year) => year.n > 0)
   const latestYear = yearsWithScores[yearsWithScores.length - 1]
-  const previousYear = yearsWithScores[yearsWithScores.length - 2]
-  const yearDelta =
-    latestYear && previousYear
-      ? (numberValue(latestYear.persen) ?? 0) -
-        (numberValue(previousYear.persen) ?? 0)
-      : null
   // Tabel semua angkatan: selisih angkatan pertama ke terakhir (>= 3 angkatan;
-  // untuk 2 angkatan sudah tampil di kartu).
+  // untuk 2 angkatan sudah ada di kolom Perubahan).
   const firstYear = yearsWithScores[0]
   const persenAwal = numberValue(firstYear?.persen)
   const persenAkhir = numberValue(latestYear?.persen)
@@ -924,7 +909,7 @@ function DashboardPage() {
               {angkatan
                 ? `Angkatan ${angkatan}`
                 : `${yearsWithStudents.length} Angkatan`}{' '}
-              • {groupsWithStudents} {groupUnit}
+              • {groups.length} {groupUnit}
             </div>
           </div>
           <div className={styles.kpi}>
@@ -936,16 +921,16 @@ function DashboardPage() {
               <span className={styles.pill}>n = {mappingStats?.n ?? 0}</span>
             </div>
             <div className={styles.ksub}>
-              Pre-test • {scaleText(mappingStats)}
               {mappingCapai &&
-                mappingCapai.n > 0 &&
-                (mappingCapai.minimal !== null ||
-                  (mappingCapai.minimal_angkatan?.length ?? 0) > 1) &&
-                ` • ${mappingCapai.capai}/${mappingCapai.n} capai ${teksBatas(
-                  mappingCapai.minimal_angkatan,
-                  mappingCapai.minimal,
-                  formatScore,
-                )}`}
+              mappingCapai.n > 0 &&
+              (mappingCapai.minimal !== null ||
+                (mappingCapai.minimal_angkatan?.length ?? 0) > 1)
+                ? `${mappingCapai.capai} dari ${mappingCapai.n} capai ${teksBatas(
+                    mappingCapai.minimal_angkatan,
+                    mappingCapai.minimal,
+                    formatScore,
+                  )}`
+                : scaleText(mappingStats)}
             </div>
           </div>
           <div className={styles.kpi}>
@@ -1083,9 +1068,7 @@ function DashboardPage() {
                     </div>
                     <div className={styles.fr}>
                       <span className={styles.cap}>
-                        {group.jumlah_mahasiswa === 0
-                          ? 'Belum ada mahasiswa'
-                          : categorySummary(group.capaian)}
+                        {categorySummary(group.capaian)}
                       </span>
                       <span className={styles.lnk}>
                         {current.level === 'universitas'
@@ -1149,22 +1132,9 @@ function DashboardPage() {
             </p>
           ) : (
             <>
+            {/* Baru satu angkatan: kartu. Dua atau lebih: cukup tabel. */}
+            {yearsWithScores.length === 1 && (
             <div className={styles.yg}>
-              {/* Tanpa angkatan sebelumnya: kartunya tidak ditampilkan. */}
-              {previousYear && (
-                <div className={styles.yc}>
-                  <div className={styles.yr}>{previousYear.angkatan}</div>
-                  <div className={styles.ylab}>{labelTahun}</div>
-                  <div className={styles.yv}>
-                    {formatPercent(previousYear.persen)}
-                  </div>
-                  <span className={styles.pill}>
-                    {previousYear.capai}/{previousYear.n} mhs
-                    {tahunPublic &&
-                      ` • ${previousYear.tercapai ? 'Tercapai' : 'Belum capai'}`}
-                  </span>
-                </div>
-              )}
               <div className={styles.yc}>
                 <div className={`${styles.yr} ${styles.hi}`}>
                   {latestYear.angkatan}
@@ -1174,9 +1144,7 @@ function DashboardPage() {
                   {formatPercent(latestYear.persen)}
                 </div>
                 <span className={`${styles.dpill} ${styles.dk}`}>
-                  {yearDelta !== null && previousYear
-                    ? `${yearDelta >= 0 ? '+' : ''}${formatPercent(yearDelta)} dr ${previousYear.angkatan}`
-                    : `${latestYear.capai}/${latestYear.n} mhs`}
+                  {latestYear.capai}/{latestYear.n} mhs
                   {tahunPublic &&
                     ` • ${latestYear.tercapai ? 'Tercapai' : `Target ${latestYear.target}%`}`}
                 </span>
@@ -1218,6 +1186,7 @@ function DashboardPage() {
                 </div>
               )}
             </div>
+            )}
             {/* Semua angkatan untuk kegiatan yang sama, agar perkembangan
                 dari angkatan pertama tetap terlihat. */}
             {yearsWithScores.length >= 2 && (
@@ -1230,7 +1199,7 @@ function DashboardPage() {
                     <tr>
                       <th scope="col">Angkatan</th>
                       <th scope="col">{tahunPublic ? 'Lulus' : 'Capai minimal'}</th>
-                      <th scope="col">{tahunPublic ? 'Lulus/ikut' : 'Capai/ikut'}</th>
+                      <th scope="col">{tahunPublic ? 'Lulus / sudah tes' : 'Capai / sudah tes'}</th>
                       <th scope="col">Rata-rata</th>
                       <th scope="col">Perubahan</th>
                     </tr>

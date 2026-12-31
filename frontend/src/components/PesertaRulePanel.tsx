@@ -5,8 +5,7 @@ import type { PesertaAturan, Rule, RuleParameter } from '../services/api'
 import styles from '../pages/RulesPage.module.css'
 import KonfirmasiAturanDialog from './KonfirmasiAturanDialog'
 import type { PerubahanAturan } from './KonfirmasiAturanDialog'
-import RuleIcon from './RuleIcons'
-import ScoreIcon from './ScoreIcons'
+import Ikon from './Ikon'
 
 type Config = {
   title: string
@@ -260,7 +259,7 @@ function PesertaRulePanel({ peserta, onSaved }: Props) {
   return (
     <>
       <div className={styles.banner}>
-        <RuleIcon name="badge" />
+        <Ikon name="seal-check" />
         <div className={styles.bt}>
           <b>Aturan {config.title}</b>
           <span>{bannerText}</span>
@@ -365,7 +364,7 @@ function PesertaRulePanel({ peserta, onSaved }: Props) {
 
           <div className={styles.acts2}>
             <button type="button" className={styles.rst} onClick={handleReset}>
-              <RuleIcon name="reset" />
+              <Ikon name="reset" />
               Reset Default
             </button>
             <button
@@ -374,7 +373,7 @@ function PesertaRulePanel({ peserta, onSaved }: Props) {
               disabled={isSaving || isLoading}
               onClick={() => void handleSave()}
             >
-              <ScoreIcon name="save" />
+              <Ikon name="save" />
               {isSaving ? 'Menyimpan...' : 'Simpan Perubahan Aturan'}
             </button>
           </div>

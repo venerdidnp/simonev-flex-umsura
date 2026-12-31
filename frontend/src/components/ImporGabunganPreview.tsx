@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import ScoreIcon from './ScoreIcons'
+import Ikon from './Ikon'
 import type {
   ImporGabunganPreview as Preview,
   ImporGabunganRow,
@@ -306,13 +306,13 @@ function ImporGabunganPreview({
     <>
       {preview.peringatan_kegiatan && (
         <div className={styles.warnBox} role="alert">
-          <span className={styles.ms}>warning</span>
+          <Ikon name="warning" className={styles.ms} />
           <span>{preview.peringatan_kegiatan}</span>
         </div>
       )}
       {(tanpaTanggal > 0 || peringatan > 0) && (
         <div className={styles.warnBox} role="status">
-          <span className={styles.ms}>event</span>
+          <Ikon name="calendar" className={styles.ms} />
           <span>
             {tanpaTanggal > 0 &&
               `${tanpaTanggal} nilai Public Test baru belum punya tanggal tes, jadi semester tesnya tidak tercatat. Isi Tanggal Public Test di atas lalu unggah ulang jika perlu. `}
@@ -324,7 +324,7 @@ function ImporGabunganPreview({
 
       {totalBeda > 0 && (
         <div className={styles.warnBox} role="alert">
-          <span className={styles.ms}>calculate</span>
+          <Ikon name="calculator" className={styles.ms} />
           <span>
             {totalBeda} nilai punya Total di file yang tidak sama dengan
             Listening + Reading (ditandai ⚠). Yang disimpan hasil hitungan
@@ -337,7 +337,7 @@ function ImporGabunganPreview({
       {ringkasan.berubah > 0 && (
         <div className={styles.gWarn} role="status">
           <div className={styles.am}>
-            <span className={styles.ms}>warning</span>
+            <Ikon name="warning" className={styles.ms} />
             <span>
               {ringkasan.berubah} nilai di file berbeda dengan data di sistem
               (ditandai kuning). Nilai lama tetap dipakai kecuali perubahannya
@@ -603,7 +603,7 @@ function ImporGabunganPreview({
 
         <div className={styles.foot}>
           <span className={styles.fl}>
-            <ScoreIcon name="info" />
+            <Ikon name="info" />
             Sel kosong tidak menghapus nilai lama. Perubahan bisa dibatalkan
             lewat Riwayat Impor.
           </span>
@@ -622,7 +622,7 @@ function ImporGabunganPreview({
               disabled={!bisaSimpan}
               onClick={() => onSave([...approved])}
             >
-              <ScoreIcon name="save" />
+              <Ikon name="save" />
               {isSaving
                 ? 'Menyimpan...'
                 : saveLabel

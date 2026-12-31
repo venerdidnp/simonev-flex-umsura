@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Ikon from './Ikon'
 import styles from './PdfPreviewModal.module.css'
 
 type PdfPreviewModalProps = {
@@ -66,9 +67,7 @@ export function PdfPreviewModal({
       >
         <header className={styles.head}>
           <div className={styles.titleWrap}>
-            <span className={styles.ms} aria-hidden="true">
-              picture_as_pdf
-            </span>
+            <Ikon name="file-text" className={styles.ms} />
             <div>
               <b id="pdf-preview-title">Pratinjau PDF</b>
               <span className={styles.filename}>{filename}</span>
@@ -81,9 +80,7 @@ export function PdfPreviewModal({
               onClick={() => void handleDownload()}
               disabled={isSaving}
             >
-              <span className={styles.ms} aria-hidden="true">
-                download
-              </span>
+              <Ikon name="download" className={styles.ms} />
               {isSaving ? 'Mengunduh...' : 'Unduh PDF'}
             </button>
             <button
@@ -93,9 +90,7 @@ export function PdfPreviewModal({
               onClick={onClose}
               aria-label="Tutup pratinjau"
             >
-              <span className={styles.ms} aria-hidden="true">
-                close
-              </span>
+              <Ikon name="close" className={styles.ms} />
             </button>
           </div>
         </header>
@@ -106,9 +101,7 @@ export function PdfPreviewModal({
           <iframe className={styles.frame} src={url} title={filename} />
         ) : (
           <div className={styles.fallback}>
-            <span className={styles.bigIcon} aria-hidden="true">
-              picture_as_pdf
-            </span>
+            <Ikon name="file-text" className={styles.bigIcon} />
             <p>
               Browser ini tidak bisa menampilkan PDF di dalam halaman. Buka
               pratinjau di tab baru, lalu kembali ke sini untuk mengunduh.

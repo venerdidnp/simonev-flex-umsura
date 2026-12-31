@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 
+import Ikon from './Ikon'
 import { api, getErrorMessage } from '../services/api'
 import type { ChatReference } from '../services/api'
 import styles from './ChatAssistant.module.css'
@@ -256,7 +257,7 @@ function ChatAssistant() {
         <header className={styles.head}>
           <div className={styles.identity}>
             <span className={styles.avatar}>
-              <span className={styles.ms}>smart_toy</span>
+              <Ikon name="bot" className={styles.ms} />
             </span>
             <div>
               <b>Asisten AI FLEX</b>
@@ -269,7 +270,7 @@ function ChatAssistant() {
             onClick={closePanel}
             aria-label="Tutup Asisten AI"
           >
-            <span className={styles.ms}>close</span>
+            <Ikon name="close" className={styles.ms} />
           </button>
         </header>
 
@@ -344,19 +345,7 @@ function ChatAssistant() {
             aria-label="Kirim pertanyaan"
             disabled={isSending || !input.trim()}
           >
-            <svg
-              aria-hidden="true"
-              width="14"
-              height="14"
-              viewBox="0 0 14 14"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path
-                d="M1.75 11.6667V2.33333L12.8333 7L1.75 11.6667ZM2.91667 9.91667L9.82917 7L2.91667 4.08333V6.125L6.41667 7L2.91667 7.875V9.91667Z"
-                fill="white"
-              />
-            </svg>
+            <Ikon name="send" />
           </button>
         </form>
       </section>
@@ -371,9 +360,7 @@ function ChatAssistant() {
         title="Tanya AI FLEX"
         onClick={() => setIsOpen((current) => !current)}
       >
-        <span className={styles.ms} aria-hidden="true">
-          smart_toy
-        </span>
+        <Ikon name="bot" className={styles.ms} />
         <span className={styles.triggerText}>Tanya AI FLEX</span>
       </button>
     </div>

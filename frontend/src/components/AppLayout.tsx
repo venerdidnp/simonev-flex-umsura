@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
+import Ikon from './Ikon'
+import type { IkonName } from './Ikon'
 import { useAuth } from '../auth/auth-context'
 import ChatAssistant from './ChatAssistant'
 import { clearChatSession } from './chatSession'
@@ -20,7 +22,7 @@ export type NavKey =
 
 type NavItem = {
   key: NavKey
-  icon: string
+  icon: IkonName
   label: string
   to: string
 }
@@ -38,19 +40,19 @@ const navGroups: { title: string | null; items: NavItem[] }[] = [
     items: [
       {
         key: 'search',
-        icon: 'person_search',
+        icon: 'user-search',
         label: 'Cari Mahasiswa',
         to: '/cari-mahasiswa',
       },
       {
         key: 'input',
-        icon: 'upload_file',
+        icon: 'file-upload',
         label: 'Input & Impor Skor',
         to: '/input-skor',
       },
       {
         key: 'candidates',
-        icon: 'workspace_premium',
+        icon: 'award',
         label: 'Kandidat Rekomendasi',
         to: '/kandidat-rekomendasi',
       },
@@ -59,7 +61,7 @@ const navGroups: { title: string | null; items: NavItem[] }[] = [
   {
     title: 'Dosen',
     items: [
-      { key: 'dosen', icon: 'badge', label: 'Skor TOEFL', to: '/dosen' },
+      { key: 'dosen', icon: 'id-card', label: 'Skor TOEFL', to: '/dosen' },
     ],
   },
   {
@@ -67,7 +69,7 @@ const navGroups: { title: string | null; items: NavItem[] }[] = [
     items: [
       {
         key: 'tendik',
-        icon: 'support_agent',
+        icon: 'headset',
         label: 'Office Communication',
         to: '/tendik',
       },
@@ -76,7 +78,7 @@ const navGroups: { title: string | null; items: NavItem[] }[] = [
   {
     title: 'Sistem',
     items: [
-      { key: 'rules', icon: 'tune', label: 'Aturan Kelulusan', to: '/aturan' },
+      { key: 'rules', icon: 'sliders', label: 'Aturan Kelulusan', to: '/aturan' },
       { key: 'audit', icon: 'history', label: 'Log Audit', to: '/log-audit' },
     ],
   },
@@ -184,7 +186,7 @@ function AppLayout({
           aria-controls="app-sidebar"
           onClick={() => setIsMenuOpen(true)}
         >
-          <span className={styles.ms}>menu</span>
+          <Ikon name="menu" className={styles.ms} />
         </button>
         <Link
           to="/dashboard"
@@ -226,7 +228,7 @@ function AppLayout({
               aria-label="Tutup menu"
               onClick={() => closeMenu(true)}
             >
-              <span className={styles.ms}>close</span>
+              <Ikon name="close" className={styles.ms} />
             </button>
           </div>
           <nav className={styles.menu} aria-label="Menu utama">
@@ -264,7 +266,7 @@ function AppLayout({
                       }
                       onClick={() => closeMenu()}
                     >
-                      <span className={styles.ms}>{item.icon}</span>
+                      <Ikon name={item.icon} className={styles.ms} />
                       <span>{item.label}</span>
                     </Link>
                   ))}
@@ -289,7 +291,7 @@ function AppLayout({
             disabled={isLoggingOut}
             onClick={handleLogout}
           >
-            <span className={styles.ms}>logout</span>
+            <Ikon name="logout" className={styles.ms} />
             {isLoggingOut ? 'Keluar...' : 'Keluar'}
           </button>
         </div>

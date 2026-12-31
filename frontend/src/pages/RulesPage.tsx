@@ -5,8 +5,7 @@ import AppLayout from '../components/AppLayout'
 import KonfirmasiAturanDialog from '../components/KonfirmasiAturanDialog'
 import type { PerubahanAturan } from '../components/KonfirmasiAturanDialog'
 import PesertaRulePanel from '../components/PesertaRulePanel'
-import RuleIcon from '../components/RuleIcons'
-import ScoreIcon from '../components/ScoreIcons'
+import Ikon from '../components/Ikon'
 import {
   JALUR_LABEL,
   LEVEL_JALUR,
@@ -565,7 +564,7 @@ function RulesPage() {
       <AppLayout
         activeNav="rules"
         label="Aturan Evaluasi"
-        labelIcon={<RuleIcon name="tune" />}
+        labelIcon={<Ikon name="sliders" />}
         actions={pesertaSwitch}
       >
         <PesertaRulePanel key={peserta} peserta={peserta} onSaved={showToast} />
@@ -578,11 +577,11 @@ function RulesPage() {
     <AppLayout
       activeNav="rules"
       label="Aturan Evaluasi"
-      labelIcon={<RuleIcon name="tune" />}
+      labelIcon={<Ikon name="sliders" />}
       actions={pesertaSwitch}
     >
       <div className={styles.banner}>
-        <RuleIcon name="badge" />
+        <Ikon name="seal-check" />
         <div className={styles.bt}>
           <b>Aturan Evaluasi Aktif</b>
           <span>
@@ -765,7 +764,7 @@ function RulesPage() {
                     onChange={() => toggleSemester(semester.semester)}
                   />
                   <span className={styles.box}>
-                    <RuleIcon name="check" />
+                    <Ikon name="check" />
                   </span>
                   <span className={styles.tx}>
                     <b>{semester.title}</b>
@@ -841,7 +840,7 @@ function RulesPage() {
               className={styles.rst}
               onClick={handleReset}
             >
-              <RuleIcon name="reset" />
+              <Ikon name="reset" />
               Reset Default
             </button>
             <button
@@ -850,7 +849,7 @@ function RulesPage() {
               disabled={selectedCount === 0 || isSaving || isLoading}
               onClick={() => void handleSave()}
             >
-              <ScoreIcon name="save" />
+              <Ikon name="save" />
               {isSaving ? 'Menyimpan...' : 'Simpan Perubahan Aturan'}
             </button>
           </div>

@@ -28,17 +28,9 @@
 }
 
 .ms {
-  font-family: 'Material Symbols Outlined';
-  font-weight: 600;
-  font-style: normal;
-  font-size: 16px;
-  line-height: 16px;
   width: 16px;
   height: 16px;
-  overflow: hidden;
-  display: inline-block;
-  white-space: nowrap;
-  letter-spacing: -0.1px;
+  flex: none;
 }
 
 .trigger {
@@ -303,6 +295,7 @@
 }
 
 .send svg {
+  color: #fff;
   width: 14px;
   height: 14px;
 }
@@ -372,8 +365,6 @@
   }
 
   .trigger .ms {
-    font-size: 22px;
-    line-height: 22px;
     width: 22px;
     height: 22px;
   }

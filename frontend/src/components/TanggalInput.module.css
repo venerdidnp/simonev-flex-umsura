@@ -40,10 +40,6 @@
 .kal svg {
   width: 18px;
   height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
 }
 
 /* Input date bawaan hanya untuk membuka pemilih kalender; tidak terlihat. */

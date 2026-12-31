@@ -7,17 +7,9 @@
 }
 
 .ms {
-  font-family: 'Material Symbols Outlined';
-  font-weight: 600;
-  font-size: 16px;
-  line-height: 16px;
   width: 16px;
   height: 16px;
-  overflow: hidden;
-  letter-spacing: -0.1px;
-  font-style: normal;
-  display: inline-block;
-  white-space: nowrap;
+  flex: none;
 }
 
 .card {

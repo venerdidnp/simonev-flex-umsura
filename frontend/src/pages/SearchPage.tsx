@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
+import Ikon from '../components/Ikon'
 import cariMahasiswaIcon from '../assets/icons/cari-mahasiswa.svg'
 import downloadReportIcon from '../assets/icons/download-report.svg'
 import recommendedIcon from '../assets/icons/recommended.svg'
@@ -309,7 +310,7 @@ function SearchPage() {
     >
       <section className={`${styles.card} ${styles.search}`}>
         <form className={styles.sbox} role="search" onSubmit={handleSearch}>
-          <span className={styles.ms}>search</span>
+          <Ikon name="search" className={styles.ms} />
           <input
             type="search"
             value={query}

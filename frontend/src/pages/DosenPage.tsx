@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ChangeEvent, DragEvent, FormEvent, ReactNode } from 'react'
 
 import AppLayout from '../components/AppLayout'
-import ScoreIcon from '../components/ScoreIcons'
+import Ikon from '../components/Ikon'
 import {
   ApiError,
   DOSEN_TANPA_PRODI,
@@ -451,14 +451,14 @@ function DosenPage() {
       {error && (
         <div className={styles.alert} role="alert">
           <div className={styles.am}>
-            <span className={styles.ms}>error</span>
+            <Ikon name="alert" className={styles.ms} />
             <span>{error}</span>
           </div>
         </div>
       )}
       {notice && (
         <div className={styles.notice} role="status">
-          <ScoreIcon name="info" />
+          <Ikon name="info" />
           <span>{notice}</span>
         </div>
       )}
@@ -469,18 +469,18 @@ function DosenPage() {
     {
       key: 'daftar',
       label: 'Daftar Dosen',
-      icon: <span className={styles.ms}>groups</span>,
+      icon: <Ikon name="users" className={styles.ms} />,
     },
-    { key: 'excel', label: 'Impor Excel', icon: <ScoreIcon name="excel" /> },
-    { key: 'manual', label: 'Input Manual', icon: <ScoreIcon name="manual" /> },
-    { key: 'riwayat', label: 'Riwayat Impor', icon: <ScoreIcon name="history" /> },
+    { key: 'excel', label: 'Impor Excel', icon: <Ikon name="table" /> },
+    { key: 'manual', label: 'Input Manual', icon: <Ikon name="pencil" /> },
+    { key: 'riwayat', label: 'Riwayat Impor', icon: <Ikon name="history" /> },
   ]
 
   return (
     <AppLayout
       activeNav="dosen"
       label="Data TOEFL Dosen"
-      labelIcon={<ScoreIcon name="upload" />}
+      labelIcon={<Ikon name="file-upload" />}
     >
       <div className={styles.tabs} role="tablist" aria-label="Data dosen">
         {tabs.map((tab) => (
@@ -696,7 +696,7 @@ function DosenPage() {
                 </p>
               </div>
               <button type="button" className={styles.dl} onClick={handleTemplate}>
-                <ScoreIcon name="template" />
+                <Ikon name="download" />
                 Unduh Template (.xlsx)
               </button>
             </div>
@@ -715,7 +715,7 @@ function DosenPage() {
                 disabled={isUploading}
               />
               <span className={styles.dic}>
-                <span className={styles.ms}>cloud_upload</span>
+                <Ikon name="cloud-upload" className={styles.ms} />
               </span>
               <b>
                 {isUploading
@@ -796,9 +796,10 @@ function DosenPage() {
                         </td>
                         <td>
                           <span className={`${styles.v} ${row.valid ? '' : styles.x}`}>
-                            <span className={styles.ms}>
-                              {row.valid ? 'check_circle' : 'cancel'}
-                            </span>
+                            <Ikon
+                              name={row.valid ? 'check-circle' : 'x-circle'}
+                              className={styles.ms}
+                            />
                             {row.status}
                           </span>
                           {row.valid && row.dosen_baru && (
@@ -816,7 +817,7 @@ function DosenPage() {
 
               <div className={styles.foot}>
                 <span className={styles.fl}>
-                  <ScoreIcon name="info" />
+                  <Ikon name="info" />
                   Hanya baris valid yang disimpan setelah dikonfirmasi.
                 </span>
                 <div className={styles.footActions}>
@@ -834,7 +835,7 @@ function DosenPage() {
                     disabled={previewValid === 0 || isSaving}
                     onClick={() => void handleSaveImport()}
                   >
-                    <ScoreIcon name="save" />
+                    <Ikon name="save" />
                     {isSaving ? 'Menyimpan...' : 'Simpan Baris Valid'}
                   </button>
                 </div>
@@ -1049,7 +1050,7 @@ function DosenPage() {
                 className={styles.save}
                 disabled={isManualSaving}
               >
-                <ScoreIcon name="save" />
+                <Ikon name="save" />
                 {isManualSaving
                   ? 'Menyimpan...'
                   : editingId !== null
@@ -1079,7 +1080,7 @@ function DosenPage() {
               onClick={() => void loadBatches()}
               disabled={isHistoryLoading}
             >
-              <ScoreIcon name="history" />
+              <Ikon name="history" />
               {isHistoryLoading ? 'Memuat...' : 'Muat Ulang'}
             </button>
           </div>
@@ -1137,7 +1138,7 @@ function DosenPage() {
                             disabled={cancellingBatchId === batch.id_batch}
                             onClick={() => void handleCancelBatch(batch)}
                           >
-                            <ScoreIcon name="delete" />
+                            <Ikon name="trash" />
                             {cancellingBatchId === batch.id_batch
                               ? 'Membatalkan...'
                               : 'Batalkan'}

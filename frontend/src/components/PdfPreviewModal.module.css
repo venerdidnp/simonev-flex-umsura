@@ -23,11 +23,8 @@
 }
 
 .ms {
-  font-family: 'Material Symbols Outlined';
-  font-weight: 500;
-  font-style: normal;
-  font-size: 20px;
-  line-height: 1;
+  width: 20px;
+  height: 20px;
   flex: none;
 }
 
@@ -49,7 +46,8 @@
 
 .titleWrap > .ms {
   color: var(--green);
-  font-size: 24px;
+  width: 24px;
+  height: 24px;
 }
 
 .titleWrap b {
@@ -159,9 +157,8 @@
 }
 
 .bigIcon {
-  font-family: 'Material Symbols Outlined';
-  font-size: 56px;
-  line-height: 1;
+  width: 56px;
+  height: 56px;
   color: var(--green);
 }
 

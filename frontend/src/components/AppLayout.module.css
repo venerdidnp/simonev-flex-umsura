@@ -1,15 +1,7 @@
 .ms {
-  font-family: 'Material Symbols Outlined';
-  font-weight: 600;
-  font-size: 16px;
-  line-height: 16px;
   width: 16px;
   height: 16px;
-  overflow: hidden;
-  letter-spacing: -0.1px;
-  font-style: normal;
-  display: inline-block;
-  white-space: nowrap;
+  flex: none;
 }
 
 .cap {
@@ -80,8 +72,6 @@
 
 .burger .ms,
 .closeMenu .ms {
-  font-size: 20px;
-  line-height: 20px;
   width: 20px;
   height: 20px;
 }

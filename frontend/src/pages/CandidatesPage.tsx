@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import chevronDownIcon from '../assets/icons/chevron-down.svg'
 import AppLayout from '../components/AppLayout'
 import { usePdfPreview } from '../components/usePdfPreview'
-import RecommendationIcon from '../components/RecommendationIcons'
+import Ikon from '../components/Ikon'
 import {
   JALUR_LABEL,
   TUJUAN_JALUR,
@@ -382,7 +382,7 @@ function CandidatesPage() {
     <AppLayout
       activeNav="candidates"
       label="Kandidat Rekomendasi"
-      labelIcon={<RecommendationIcon name="candidate" />}
+      labelIcon={<Ikon name="award" />}
     >
       {error && (
         <p className={styles.state} role="alert">
@@ -617,7 +617,7 @@ function CandidatesPage() {
               onClick={() => void handleCalculate()}
               disabled={isLoading}
             >
-              <RecommendationIcon name="calculate" />
+              <Ikon name="calculator" />
               {isLoading ? 'Menghitung...' : 'Hitung'}
             </button>
             <button
@@ -626,7 +626,7 @@ function CandidatesPage() {
               onClick={() => void handleExport()}
               disabled={isExporting}
             >
-              <RecommendationIcon name="print" />
+              <Ikon name="print" />
               {isExporting ? 'Menyiapkan...' : 'Ekspor PDF'}
             </button>
           </div>

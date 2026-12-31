@@ -1,15 +1,7 @@
 .ms {
-  font-family: 'Material Symbols Outlined';
-  font-weight: 600;
-  font-size: 16px;
-  line-height: 16px;
   width: 16px;
   height: 16px;
-  overflow: hidden;
-  letter-spacing: -0.1px;
-  font-style: normal;
-  display: inline-block;
-  white-space: nowrap;
+  flex: none;
 }
 
 .cap {
@@ -191,8 +183,6 @@
 }
 
 .dic .ms {
-  font-size: 24px;
-  line-height: 24px;
   width: 24px;
   height: 24px;
 }
@@ -455,8 +445,6 @@
 }
 
 .v .ms {
-  font-size: 12px;
-  line-height: 12px;
   width: 12px;
   height: 12px;
 }

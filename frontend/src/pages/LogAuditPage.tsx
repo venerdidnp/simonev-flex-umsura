@@ -4,8 +4,7 @@ import chevronDownIcon from '../assets/icons/chevron-down.svg'
 import AppLayout from '../components/AppLayout'
 import TanggalInput from '../components/TanggalInput'
 import { usePdfPreview } from '../components/usePdfPreview'
-import RecommendationIcon from '../components/RecommendationIcons'
-import ScoreIcon from '../components/ScoreIcons'
+import Ikon from '../components/Ikon'
 import {
   api,
   getErrorMessage,
@@ -168,7 +167,7 @@ function LogAuditPage() {
     <AppLayout
       activeNav="audit"
       label="Log Audit"
-      labelIcon={<ScoreIcon name="history" />}
+      labelIcon={<Ikon name="history" />}
     >
       <section className={styles.card}>
         <div className={styles.fgrid}>
@@ -245,7 +244,7 @@ function LogAuditPage() {
             onClick={() => void handleExport()}
             disabled={isExporting}
           >
-            <RecommendationIcon name="print" />
+            <Ikon name="print" />
             {isExporting ? 'Menyiapkan...' : 'Ekspor PDF'}
           </button>
         </div>

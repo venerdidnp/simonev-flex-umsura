@@ -4,7 +4,7 @@ import type { ChangeEvent, DragEvent, FormEvent } from 'react'
 import AppLayout from '../components/AppLayout'
 import TanggalInput from '../components/TanggalInput'
 import ImporGabunganPreview from '../components/ImporGabunganPreview'
-import ScoreIcon from '../components/ScoreIcons'
+import Ikon from '../components/Ikon'
 import {
   ApiError,
   JALUR_LABEL,
@@ -118,7 +118,7 @@ function TanggalBanner({
   if (tanpaTanggal === 0 && peringatan === 0) return null
   return (
     <div className={styles.warnBox} role="status">
-      <span className={styles.ms}>event</span>
+      <Ikon name="calendar" className={styles.ms} />
       <span>
         {tanpaTanggal > 0 &&
           `${tanpaTanggal} nilai Public Test baru belum punya tanggal tes, jadi semester tesnya tidak tercatat. Isi Tanggal Public Test lalu unggah ulang jika perlu. `}
@@ -812,7 +812,7 @@ function InputScorePage() {
     <AppLayout
       activeNav="input"
       label="Input & Impor Skor Mahasiswa"
-      labelIcon={<ScoreIcon name="upload" />}
+      labelIcon={<Ikon name="file-upload" />}
     >
       <div className={styles.tabs} role="tablist" aria-label="Metode input skor">
         <button
@@ -826,7 +826,7 @@ function InputScorePage() {
           }`}
           onClick={() => openTab('excel')}
         >
-          <ScoreIcon name="excel" />
+          <Ikon name="table" />
           Impor Excel
         </button>
         <button
@@ -840,7 +840,7 @@ function InputScorePage() {
           }`}
           onClick={() => openTab('manual')}
         >
-          <ScoreIcon name="manual" />
+          <Ikon name="pencil" />
           Input Manual
         </button>
         <button
@@ -854,7 +854,7 @@ function InputScorePage() {
           }`}
           onClick={() => openTab('riwayat')}
         >
-          <ScoreIcon name="history" />
+          <Ikon name="history" />
           Riwayat Impor
         </button>
       </div>
@@ -877,7 +877,7 @@ function InputScorePage() {
                 </p>
               </div>
               <button type="button" className={styles.dl} onClick={handleTemplate}>
-                <ScoreIcon name="template" />
+                <Ikon name="download" />
                 Unduh Template (.xlsx)
               </button>
             </div>
@@ -1026,7 +1026,7 @@ function InputScorePage() {
                 disabled={isUploading}
               />
               <span className={styles.dic}>
-                <span className={styles.ms}>cloud_upload</span>
+                <Ikon name="cloud-upload" className={styles.ms} />
               </span>
               <b>
                 {isUploading
@@ -1043,7 +1043,7 @@ function InputScorePage() {
           {error && (
             <div className={styles.alert} role="alert">
               <div className={styles.am}>
-                <span className={styles.ms}>error</span>
+                <Ikon name="alert" className={styles.ms} />
                 <span>{error}</span>
               </div>
             </div>
@@ -1051,7 +1051,7 @@ function InputScorePage() {
 
           {notice && (
             <div className={styles.notice} role="status">
-              <ScoreIcon name="info" />
+              <Ikon name="info" />
               <span>{notice}</span>
             </div>
           )}
@@ -1061,7 +1061,7 @@ function InputScorePage() {
               {badCount > 0 && (
                 <div className={styles.alert} role="alert">
                   <div className={styles.am}>
-                    <span className={styles.ms}>error</span>
+                    <Ikon name="alert" className={styles.ms} />
                     <span>
                       {badCount} dari {preview.baris.length} baris memiliki
                       kesalahan data. Hanya baris valid yang akan disimpan.
@@ -1072,7 +1072,7 @@ function InputScorePage() {
                     className={styles.del}
                     onClick={handleRemoveInvalid}
                   >
-                    <ScoreIcon name="delete" />
+                    <Ikon name="trash" />
                     Hapus Baris Bermasalah
                   </button>
                 </div>
@@ -1164,9 +1164,10 @@ function InputScorePage() {
                                 row.valid ? '' : styles.x
                               }`}
                             >
-                              <span className={styles.ms}>
-                                {row.valid ? 'check_circle' : 'cancel'}
-                              </span>
+                              <Ikon
+                              name={row.valid ? 'check-circle' : 'x-circle'}
+                              className={styles.ms}
+                            />
                               {row.status}
                             </span>
                             {row.valid && row.mahasiswa_baru && (
@@ -1188,7 +1189,7 @@ function InputScorePage() {
 
                 <div className={styles.foot}>
                   <span className={styles.fl}>
-                    <ScoreIcon name="info" />
+                    <Ikon name="info" />
                     Data valid tersimpan setelah dikonfirmasi.
                   </span>
                   <div className={styles.footActions}>
@@ -1206,7 +1207,7 @@ function InputScorePage() {
                       disabled={!canSave}
                       onClick={handleSave}
                     >
-                      <ScoreIcon name="save" />
+                      <Ikon name="save" />
                       {isSaving ? 'Menyimpan...' : 'Simpan Baris Valid'}
                     </button>
                   </div>
@@ -1257,14 +1258,14 @@ function InputScorePage() {
           {error && (
             <div className={styles.alert} role="alert">
               <div className={styles.am}>
-                <span className={styles.ms}>error</span>
+                <Ikon name="alert" className={styles.ms} />
                 <span>{error}</span>
               </div>
             </div>
           )}
           {notice && (
             <div className={styles.notice} role="status">
-              <ScoreIcon name="info" />
+              <Ikon name="info" />
               <span>{notice}</span>
             </div>
           )}
@@ -1414,7 +1415,7 @@ function InputScorePage() {
                 className={styles.save}
                 disabled={isManualSaving}
               >
-                <ScoreIcon name="save" />
+                <Ikon name="save" />
                 {isManualSaving ? 'Menyimpan...' : 'Simpan Skor'}
               </button>
             </div>
@@ -1455,7 +1456,7 @@ function InputScorePage() {
               onClick={() => void loadBatches()}
               disabled={isHistoryLoading}
             >
-              <ScoreIcon name="history" />
+              <Ikon name="history" />
               {isHistoryLoading ? 'Memuat...' : 'Muat Ulang'}
             </button>
           </div>
@@ -1463,7 +1464,7 @@ function InputScorePage() {
           {historyError && (
             <div className={styles.alert} role="alert">
               <div className={styles.am}>
-                <span className={styles.ms}>error</span>
+                <Ikon name="alert" className={styles.ms} />
                 <span>{historyError}</span>
               </div>
             </div>
@@ -1530,7 +1531,7 @@ function InputScorePage() {
                             disabled={cancellingBatchId === batch.id_batch}
                             onClick={() => void handleCancelBatch(batch)}
                           >
-                            <ScoreIcon name="delete" />
+                            <Ikon name="trash" />
                             {cancellingBatchId === batch.id_batch
                               ? 'Membatalkan...'
                               : 'Batalkan'}
